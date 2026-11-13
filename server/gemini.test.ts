@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getAiClient, reconcileShotPlanResult } from './gemini.ts';
+
+test('getAiClient defaults to v1beta so speechConfig and speechMetadata are supported', () => {
+  const prev = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-dummy-key';
+  try {
+    const ai = getAiClient();
+    const version = (ai as unknown as { apiClient: { getApiVersion: () => string } }).apiClient.getApiVersion();
+    assert.equal(version, 'v1beta');
+  } finally {
+    if (prev === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prev;
+  }
+});
+
+test('getAiClient throws clear message when GEMINI_API_KEY is missing', () => {
+  const prev = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    assert.throws(() => getAiClient(), /GEMINI_API_KEY is not configured/);
+  } finally {
+    if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
+  }
+});
+
+test('reconcileShotPlanResult builds custom script characters with appearance overrides and aligns shots by index', () => {
+  const plan = reconcileShotPlanResult({
+    raw: {
+      characters: [
+        {
+          id: 'detective_ray',
+          name: 'Detective Ray',
+          role: 'Sleuth',
+          presetId: 'detective',
+          appearance: { topColor: '#3b4a5e', hat: 'cap', hairColor: '#1d1d1f' },
+        },
+        {
+          id: 'queen_lyra',
+          name: 'Queen Lyra',
+          role: 'Ruler',
+          presetId: 'queen_royal',
+          appearance: { hat: 'crown', dressColor: '#9b1c52' },
+        },
+      ],
+      shots: [
+        // Deliberately out of order to verify index alignment
+        {
+          index: 1,
+          title: 'Royal confrontation',
+          sceneDescription: 'Queen Lyra confronts Ray',
+          lighting: 'night',
+          fxHints: ['burst'],
+          actors: [{ characterId: 'Queen Lyra', view: 'front', x: 0, z: 16, mode: 'stand', expression: 'stern' }],
+        },
+        {
+          index: 0,
+          title: 'Clue at dusk',
+          sceneDescription: 'Detective Ray inspects the cobblestones',
+          lighting: 'golden',
+          actors: [{ characterId: 'detective_ray', view: 'side', x: -1, z: 15, mode: 'walk', expression: 'worried' }],
+        },
+      ],
+    },
+    existingCharacters: [
+      {
+        id: 'hero',
+        name: 'Lead Character',
+        role: 'Protagonist',
+        outfitKey: 'gentleman',
+        outfit: { jacket: '#31445c', pants: '#22262e', hat: 'tophat', hair: '#2a1d17' },
+        seed: 7,
+      },
+    ],
+    preserveExistingCharacters: false,
+    phraseWindows: [
+      { index: 0, text: 'Detective Ray searched the empty plaza.', startFrame: 0, endFrame: 45 },
+      { index: 1, text: 'Queen Lyra demanded answers immediately.', startFrame: 45, endFrame: 90 },
+    ],
+    chosenBiome: 'town_square',
+    musicMood: 'mystery_box',
+  });
+
+  assert.equal(plan.characters.length, 2);
+  assert.equal(plan.characters[0].name, 'Detective Ray');
+  assert.equal(plan.characters[0].outfit.hat, 'cap');
+  assert.equal(plan.characters[0].outfit.jacket, '#3b4a5e');
+  assert.equal(plan.characters[1].outfit.hat, 'crown');
+  assert.equal(plan.characters[1].outfit.dress, '#9b1c52');
+
+  assert.equal(plan.shots[0].title, 'Clue at dusk');
+  assert.equal(plan.shots[0].narration, 'Detective Ray searched the empty plaza.');
+  assert.equal(plan.shots[0].actors[0].characterId, 'detective_ray');
+
+  assert.equal(plan.shots[1].title, 'Royal confrontation');
+  assert.equal(plan.shots[1].actors[0].characterId, 'queen_lyra');
+  assert.equal(plan.shots[1].lighting, 'night');
+});
+
+test('reconcileShotPlanResult preserves locked existing user characters when preserveExistingCharacters is true', () => {
+  const locked = [
+    {
+      id: 'mira',
+      name: 'Mira',
+      role: 'Botanist',
+      outfitKey: 'modern_woman',
+      outfit: { dress: '#2d8a68', hat: 'long_hair' as const, hair: '#4a2b18' },
+      seed: 12,
+    },
+  ];
+  const plan = reconcileShotPlanResult({
+    raw: {
+      characters: [{ id: 'mira', name: 'Mira', role: 'Botanist', presetId: 'bonnet_lady' }],
+      shots: [{ index: 0, title: 'Examining flora', actors: [{ characterId: 'mira', view: 'front', x: 0, z: 4, mode: 'stand', expression: 'soft' }] }],
+    },
+    existingCharacters: locked,
+    preserveExistingCharacters: true,
+    phraseWindows: [{ index: 0, text: 'Mira smiled at the glowing sprout.', startFrame: 0, endFrame: 60 }],
+    chosenBiome: 'lab_workshop',
+    musicMood: 'workshop_tick',
+  });
+
+  assert.equal(plan.characters[0].outfit.dress, '#2d8a68');
+  assert.equal(plan.characters[0].outfit.hat, 'long_hair');
+});
+
