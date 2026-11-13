@@ -1,0 +1,46 @@
+import { CartoonEngine } from './engine/CartoonEngine';
+import type { Project } from './shared/types';
+
+declare global {
+  interface Window {
+    ready?: boolean;
+    TOTAL?: number;
+    renderFrame?: (f: number) => string;
+    renderError?: string;
+  }
+}
+
+async function boot() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const projectId = params.get('projectId');
+    const w = Math.max(270, Number(params.get('w')) || 1080);
+    const h = Math.max(480, Number(params.get('h')) || 1920);
+
+    if (!projectId) {
+      throw new Error('Missing projectId query parameter');
+    }
+
+    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch project ${projectId}: ${res.status}`);
+    }
+    const project: Project = await res.json();
+    if (!project.shotPlan) {
+      throw new Error('Project has no shotPlan to render');
+    }
+
+    const canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+
+    const engine = new CartoonEngine(canvas, project.shotPlan, w, h);
+    window.TOTAL = project.shotPlan.totalFrames;
+    window.renderFrame = (f: number) => engine.renderFrame(f, true);
+    window.ready = true;
+  } catch (err) {
+    window.renderError = err instanceof Error ? err.message : String(err);
+    window.ready = false;
+  }
+}
+
+boot();

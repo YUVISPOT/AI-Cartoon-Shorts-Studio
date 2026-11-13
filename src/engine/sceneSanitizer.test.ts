@@ -1,0 +1,286 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { CharacterDef, ShotPlan } from '../shared/types';
+import { hydrateCharacterFromAi } from './cast';
+import {
+  isPlaceholderCharacterList,
+  resolveActorCharacterId,
+  sanitizeActorPosition,
+  sanitizeShotPlan,
+} from './sceneSanitizer';
+import { compileShotPlanFrameState } from './storyCompiler';
+import { groundAt } from './terrain';
+
+test('bridge_river groundAt keeps actors on wooden bridge deck at y=1.725 instead of river water', () => {
+  const deckY = groundAt(0, 0, 0, 'bridge_river');
+  assert.ok(Math.abs(deckY - 1.725) < 0.001, `expected deck y=1.725, got ${deckY}`);
+
+  const rampY = groundAt(0, 19.25, 0, 'bridge_river');
+  assert.ok(rampY >= 1.7 && rampY <= 2.4, `expected smooth approach ramp height between 1.7 and 2.4, got ${rampY}`);
+
+  const offBridgeY = groundAt(8, 0, 0, 'bridge_river');
+  assert.equal(offBridgeY, 0, `expected river bed at 0 off-bridge, got ${offBridgeY}`);
+});
+
+test('isPlaceholderCharacterList detects default blank placeholders vs custom script cast', () => {
+  assert.equal(isPlaceholderCharacterList([]), true);
+  assert.equal(
+    isPlaceholderCharacterList([
+      {
+        id: 'hero',
+        name: 'Lead Character',
+        role: 'Protagonist',
+        outfitKey: 'gentleman',
+        outfit: { jacket: '#31445c', pants: '#22262e', hat: 'tophat', hair: '#2a1d17' },
+        seed: 7,
+      },
+    ]),
+    true
+  );
+  assert.equal(
+    isPlaceholderCharacterList([
+      {
+        id: 'chef_marco',
+        name: 'Chef Marco',
+        role: 'Head Chef',
+        outfitKey: 'chef',
+        outfit: { jacket: '#f4f6f9', pants: '#343b46', hat: 'chef', hair: '#3b2417' },
+        seed: 3,
+      },
+    ]),
+    false
+  );
+});
+
+test('sanitizeActorPosition prevents actors from spawning inside obstacles or river water', () => {
+  // Town square fountain at (0, 8)
+  const [tx, tz] = sanitizeActorPosition(0.5, 8.2, 'town_square');
+  assert.ok(Math.hypot(tx - 0, tz - 8) >= 4.3, `actor stuck in town square fountain: (${tx}, ${tz})`);
+
+  // Lab workshop bench around x=[-3.5..3.5], z=[-3.7..-1.3] and room walls x=±16, z=-12
+  const [lx, lz] = sanitizeActorPosition(0, -2.1, 'lab_workshop');
+  assert.ok(lz >= -0.65 || lz <= -4.35, `actor inside lab workbench: (${lx}, ${lz})`);
+  const [wx, wz] = sanitizeActorPosition(30, -20, 'lab_workshop');
+  assert.ok(Math.abs(wx) <= 11.5 && wz >= -9.5, `actor outside lab walls: (${wx}, ${wz})`);
+
+  // Bridge river open water at (6, 2) -> clamped onto bridge deck x in [-1.75, 1.75]
+  const [bx, bz] = sanitizeActorPosition(6, 2, 'bridge_river');
+  assert.ok(Math.abs(bx) <= 1.75 && Math.abs(bz) < 18, `actor fell into river: (${bx}, ${bz})`);
+
+  // Mountain village notch & castle courtyard
+  const [mx, mz] = sanitizeActorPosition(10, 5, 'mountain_village');
+  assert.ok(Math.abs(mx) <= 2.8 && mz < 24, `actor embedded in mountain ridge: (${mx}, ${mz})`);
+  const [cx, cz] = sanitizeActorPosition(0, -30, 'castle_cliff');
+  assert.ok(cz >= -15.5, `actor inside castle keep: (${cx}, ${cz})`);
+});
+
+test('sanitizeShotPlan fixes camera height underground, off-target look, overlapping actors, and static holds', () => {
+  const hero = hydrateCharacterFromAi(
+    {
+      id: 'king_aldric',
+      name: 'King Aldric',
+      role: 'Monarch',
+      presetId: 'king_royal',
+      appearance: { hat: 'crown', beardColor: '#c8c4bc' },
+    },
+    0
+  );
+  const scientist = hydrateCharacterFromAi(
+    {
+      id: 'dr_nova',
+      name: 'Dr. Nova',
+      role: 'Inventor',
+      presetId: 'scientist',
+    },
+    1
+  );
+
+  const sanitized = sanitizeShotPlan({
+    biome: 'bridge_river',
+    fps: 30,
+    totalFrames: 90,
+    twistFrame: 45,
+    musicMood: 'mystery_box',
+    characters: [hero, scientist],
+    shots: [
+      {
+        id: 'shot_1',
+        index: 0,
+        title: 'Confrontation on the bridge',
+        startFrame: 0,
+        endFrame: 90,
+        narration: 'King Aldric confronted Dr. Nova on the wooden bridge.',
+        sceneDescription: 'They face each other on the bridge deck.',
+        environment: 'bridge_river',
+        lighting: 'day',
+        cameraAngle: 'Medium',
+        cameraMovement: 'push_in',
+        // Deliberately terrible Gemini values: camera underwater & static, look off-stage 30m away, stacked actors, name as characterId
+        camStartPos: [0, -2.0, 4],
+        camStartLook: [25, 1, 25],
+        camEndPos: [0, -2.0, 4],
+        camEndLook: [25, 1, 25],
+        fovStart: 40,
+        fovEnd: 40,
+        actors: [
+          { characterId: 'King Aldric', view: 'front', x: 5, z: 0, mode: 'stand', expression: 'stern' },
+          { characterId: 'dr_nova', view: 'front', x: 5, z: 0, mode: 'stand', expression: 'shock' },
+        ],
+        sfxCues: [],
+      },
+    ],
+  });
+
+  const shot = sanitized.shots[0];
+  assert.equal(shot.actors[0].characterId, 'king_aldric');
+  assert.equal(shot.actors[1].characterId, 'dr_nova');
+  // Spread apart & clamped onto bridge deck
+  assert.ok(Math.abs(shot.actors[0].x) <= 1.75);
+  assert.ok(Math.hypot(shot.actors[0].x - shot.actors[1].x, shot.actors[0].z - shot.actors[1].z) >= 0.9);
+  // Camera lifted above bridge deck (y >= 1.725 + 1.25 = 2.975)
+  const floorY = groundAt(shot.camStartPos[0], shot.camStartPos[2], 0, 'bridge_river');
+  assert.ok(shot.camStartPos[1] >= floorY + 1.24, `camera below ground: ${shot.camStartPos[1]} vs ${floorY}`);
+  // Look pulled back near actors instead of (25, 1, 25)
+  assert.ok(Math.hypot(shot.camStartLook[0], shot.camStartLook[2]) < 10);
+  // Non-static camera motion
+  assert.ok(
+    Math.hypot(
+      shot.camEndPos[0] - shot.camStartPos[0],
+      shot.camEndPos[1] - shot.camStartPos[1],
+      shot.camEndPos[2] - shot.camStartPos[2]
+    ) >= 0.2
+  );
+  // Two actors ~1.5m apart must have enough camera distance to fit in 9:16 portrait width
+  const camDist = Math.hypot(
+    shot.camEndPos[0] - shot.camEndLook[0],
+    shot.camEndPos[2] - shot.camEndLook[2]
+  );
+  assert.ok(camDist >= 6.5, `expected portrait framing distance >= 6.5m, got ${camDist}`);
+});
+
+test('hydrateCharacterFromAi accurately creates Pig and Rabbit animal models with species protection', () => {
+  // Test 1: Direct presetId
+  const oliverDirect = hydrateCharacterFromAi(
+    {
+      id: 'oliver',
+      name: 'Oliver',
+      role: 'Protagonist Pig',
+      presetId: 'pig',
+      appearance: { species: 'pig', furColor: '#f8a5b5' },
+    },
+    0
+  );
+  assert.equal(oliverDirect.outfit.species, 'pig');
+  assert.equal(oliverDirect.useExtendedBody, false);
+  assert.equal(oliverDirect.outfit.hat, 'none');
+  assert.equal(oliverDirect.outfit.skin, '#f8a5b5');
+
+  // Test 2: Name-based inference when presetId was mistakenly human
+  const oliverInferred = hydrateCharacterFromAi(
+    {
+      id: 'oliver_pig',
+      name: 'Oliver the Little Pig',
+      role: 'Curious Pig',
+      presetId: 'modern_man', // AI mistakenly passed human preset
+    },
+    1
+  );
+  assert.equal(oliverInferred.outfit.species, 'pig');
+  assert.equal(oliverInferred.outfitKey, 'pig');
+  assert.equal(oliverInferred.useExtendedBody, false);
+  assert.equal(oliverInferred.outfit.hat, 'none');
+
+  // Test 3: Rabbit character
+  const rabbitInferred = hydrateCharacterFromAi(
+    {
+      id: 'fluffy_rabbit',
+      name: 'Lost Bunny Rabbit',
+      role: 'Lost friend in forest',
+      presetId: 'modern_kid',
+    },
+    2
+  );
+  assert.equal(rabbitInferred.outfit.species, 'rabbit');
+  assert.equal(rabbitInferred.outfitKey, 'rabbit');
+  assert.equal(rabbitInferred.useExtendedBody, false);
+  assert.equal(rabbitInferred.outfit.hat, 'none');
+
+  // Test 4: Monkey, Lion, Robot inference
+  const monkey = hydrateCharacterFromAi({ id: 'm1', name: 'Bobo the Chimp', role: 'Guide', presetId: 'detective' }, 3);
+  assert.equal(monkey.outfit.species, 'monkey');
+  const lion = hydrateCharacterFromAi({ id: 'l1', name: 'Simba the Young Lion', role: 'King', presetId: 'king_royal' }, 4);
+  assert.equal(lion.outfit.species, 'lion');
+  const robot = hydrateCharacterFromAi({ id: 'r1', name: 'Rusty the Robot', role: 'Mechanic', presetId: 'scientist' }, 5);
+  assert.equal(robot.outfit.species, 'robot');
+});
+
+test('sanitizeShotPlan preserves static camera shots without forced artificial drift', () => {
+  const oliver = hydrateCharacterFromAi({ id: 'oliver', name: 'Oliver', role: 'Pig', presetId: 'pig' }, 0);
+  const bunny = hydrateCharacterFromAi({ id: 'bunny', name: 'Bunny', role: 'Rabbit', presetId: 'rabbit' }, 1);
+
+  const plan = sanitizeShotPlan({
+    biome: 'town_square',
+    fps: 30,
+    totalFrames: 60,
+    twistFrame: 30,
+    musicMood: 'folk_march',
+    characters: [oliver, bunny],
+    shots: [
+      {
+        id: 'shot_static',
+        index: 0,
+        title: 'Oliver meets Bunny',
+        startFrame: 0,
+        endFrame: 60,
+        narration: 'Oliver discovers the lost rabbit.',
+        sceneDescription: 'Static conversation shot.',
+        environment: 'town_square',
+        lighting: 'day',
+        cameraAngle: 'Medium close-up',
+        cameraMovement: 'static',
+        camStartPos: [0, 1.8, 22],
+        camStartLook: [0, 1.2, 16],
+        camEndPos: [0, 1.8, 22],
+        camEndLook: [0, 1.2, 16],
+        fovStart: 38,
+        fovEnd: 38,
+        actors: [
+          { characterId: 'oliver', view: 'front', x: -1.0, z: 16, mode: 'stand', expression: 'smile' },
+          { characterId: 'bunny', view: 'front', x: 1.0, z: 16, mode: 'stand', expression: 'soft' },
+        ],
+        sfxCues: [],
+      },
+    ],
+  });
+
+  const shot = plan.shots[0];
+  assert.equal(shot.cameraMovement, 'static');
+  // For static shots, camEndPos must equal camStartPos
+  assert.equal(shot.camEndPos[0], shot.camStartPos[0]);
+  assert.equal(shot.camEndPos[1], shot.camStartPos[1]);
+  assert.equal(shot.camEndPos[2], shot.camStartPos[2]);
+});
+
+test('compileShotPlanFrameState renders custom cast and never falls back to Mountain Man demo when empty', () => {
+  const chef = hydrateCharacterFromAi(
+    { id: 'chef_ben', name: 'Chef Ben', role: 'Chef', presetId: 'chef' },
+    0
+  );
+  const emptyPlan: ShotPlan = {
+    biome: 'lab_workshop',
+    fps: 30,
+    totalFrames: 60,
+    twistFrame: 30,
+    musicMood: 'workshop_tick',
+    characters: [chef],
+    shots: [],
+    usesMountainManDemo: false,
+  };
+
+  const fs = compileShotPlanFrameState(emptyPlan, 15);
+  assert.equal(fs.biome, 'lab_workshop');
+  assert.notEqual(fs.shot, 's01_hero');
+  assert.equal(fs.actors.length, 1);
+  assert.equal(fs.actors[0].outfit.hat, 'chef');
+  assert.equal(resolveActorCharacterId('Chef Ben', [chef]), 'chef_ben');
+});

@@ -1,0 +1,475 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, X } from 'lucide-react';
+import { ProjectDashboard } from './components/ProjectDashboard';
+import { StageAudio } from './components/StageAudio';
+import { StageCastShots } from './components/StageCastShots';
+import { StageExport } from './components/StageExport';
+import { StageIdeas } from './components/StageIdeas';
+import { StagePreview } from './components/StagePreview';
+import { StageScript } from './components/StageScript';
+import { STAGES, TopBar } from './components/TopBar';
+import { api, type AutoProducePayload, type ElevenLabsVoiceOption } from './lib/api';
+import type { EnvironmentBiome, Project, ShotPlan, StoryIdea } from './shared/types';
+
+export default function App() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeProject, setActiveProject] = useState<Project | null>(null);
+  const [activeStage, setActiveStage] = useState(1);
+  const [geminiConfigured, setGeminiConfigured] = useState(true);
+  const [elevenlabsConfigured, setElevenlabsConfigured] = useState(false);
+  const [elevenlabsVoices, setElevenlabsVoices] = useState<ElevenLabsVoiceOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [list, health, el] = await Promise.all([
+        api.listProjects(),
+        api.health(),
+        api.elevenlabsVoices().catch(() => ({ configured: false, voices: [] })),
+      ]);
+      setProjects(list);
+      setGeminiConfigured(health.geminiConfigured);
+      setElevenlabsConfigured(health.elevenlabsConfigured || el.configured);
+      setElevenlabsVoices(el.voices);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  // Poll active project render progress while rendering or auto-producing
+  const renderState = activeProject?.render.state;
+  const isRendering =
+    renderState === 'audio' ||
+    renderState === 'planning' ||
+    renderState === 'stills' ||
+    renderState === 'frames' ||
+    renderState === 'muxing' ||
+    renderState === 'qa';
+
+  useEffect(() => {
+    if (!activeProject || !isRendering) return;
+    const timer = setInterval(async () => {
+      try {
+        const fresh = await api.getProject(activeProject.id);
+        setActiveProject(fresh);
+        setProjects((prev) => prev.map((p) => (p.id === fresh.id ? fresh : p)));
+      } catch {
+        // ignore transient poll error
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [activeProject, isRendering]);
+
+  const syncUpdated = (updated: Project) => {
+    setActiveProject(updated);
+    setProjects((prev) => {
+      const exists = prev.some((p) => p.id === updated.id);
+      return exists ? prev.map((p) => (p.id === updated.id ? updated : p)) : [updated, ...prev];
+    });
+  };
+
+  const withErrorBoundary = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    setErrorMsg(null);
+    try {
+      return await fn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMsg(msg);
+      throw err;
+    }
+  };
+
+  const handleOpenProject = (proj: Project, stage?: number) => {
+    setErrorMsg(null);
+    setActiveProject(proj);
+    setActiveStage(stage ?? proj.stage ?? 1);
+  };
+
+  const handleCreateProject = async (data: {
+    title: string;
+    genre: string;
+    targetDurationSec: number;
+    biome: EnvironmentBiome;
+  }) => {
+    await withErrorBoundary(async () => {
+      const created = await api.createProject(data);
+      syncUpdated(created);
+      setActiveStage(1);
+    });
+  };
+
+  const handleQuickNewProject = async () => {
+    await handleCreateProject({
+      title: 'Untitled Cartoon Short',
+      genre: 'Historical Triumph',
+      targetDurationSec: 40,
+      biome: 'town_square',
+    });
+  };
+
+  const handleDeleteProject = async (id: string) => {
+    await withErrorBoundary(async () => {
+      await api.deleteProject(id);
+      setProjects((prev) => prev.filter((p) => p.id !== id));
+      if (activeProject?.id === id) setActiveProject(null);
+    });
+  };
+
+  const handleResetDemo = async () => {
+    await withErrorBoundary(async () => {
+      const demo = await api.resetDemo();
+      syncUpdated(demo);
+    });
+  };
+
+  const handleSelectStage = async (stage: number) => {
+    setActiveStage(stage);
+    if (activeProject && stage !== activeProject.stage) {
+      try {
+        const updated = await api.updateProject(activeProject.id, { stage });
+        syncUpdated(updated);
+      } catch {
+        // non-blocking
+      }
+    }
+  };
+
+  // Stage 1 actions
+  const handleGenerateIdeas = async (topic: string, genre: string, durationSec: number) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const { ideas } = await api.generateIdeas({
+        projectId: activeProject.id,
+        topic,
+        genre,
+        targetDurationSec: durationSec,
+      });
+      const updated = await api.updateProject(activeProject.id, {
+        genre,
+        targetDurationSec: durationSec,
+        ideas,
+      });
+      syncUpdated(updated);
+    });
+  };
+
+  const handleSelectIdea = async (idea: StoryIdea, autoGenerateScript: boolean) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      if (autoGenerateScript) {
+        const res = await api.generateScript({
+          projectId: activeProject.id,
+          idea,
+          targetDurationSec: idea.targetDurationSec || activeProject.targetDurationSec,
+        });
+        const fresh = await api.getProject(activeProject.id);
+        const updated = await api.updateProject(activeProject.id, {
+          ...fresh,
+          stage: 2,
+          script: res.script,
+          visualPlanSummary: res.visualPlanSummary,
+        });
+        syncUpdated(updated);
+        setActiveStage(2);
+      } else {
+        const updated = await api.updateProject(activeProject.id, {
+          title: idea.title,
+          genre: idea.genre,
+          selectedIdea: idea,
+          targetDurationSec: idea.targetDurationSec,
+          stage: 2,
+        });
+        syncUpdated(updated);
+        setActiveStage(2);
+      }
+    });
+  };
+
+  // Stage 2 actions
+  const handleSaveScript = async (
+    script: string,
+    visualPlanSummary: string,
+    approved: boolean,
+    advance = false
+  ) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const updated = await api.updateProject(activeProject.id, {
+        script,
+        visualPlanSummary,
+        scriptApproved: approved,
+        stage: advance ? 3 : activeProject.stage,
+      });
+      syncUpdated(updated);
+      if (advance) setActiveStage(3);
+    });
+  };
+
+  const handleRegenerateScript = async () => {
+    if (!activeProject?.selectedIdea) return;
+    await withErrorBoundary(async () => {
+      const res = await api.generateScript({
+        projectId: activeProject.id,
+        idea: activeProject.selectedIdea!,
+        targetDurationSec: activeProject.targetDurationSec,
+      });
+      const fresh = await api.getProject(activeProject.id);
+      syncUpdated({ ...fresh, script: res.script, visualPlanSummary: res.visualPlanSummary });
+    });
+  };
+
+  // Stage 3 actions
+  const handleGenerateTts = async (opts: {
+    provider: 'elevenlabs' | 'gemini';
+    voiceId?: string;
+    modelId?: string;
+    voiceName?: string;
+    voiceStyle?: string;
+  }) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const updated = await api.generateTts(activeProject.id, {
+        script: activeProject.script,
+        ...opts,
+      });
+      syncUpdated(updated);
+    });
+  };
+
+  // Auto-produce actions (Dashboard & Stage 2)
+  const handleAutoProduce = async (opts: AutoProducePayload) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      await api.autoProduce(activeProject.id, opts);
+      const fresh = await api.getProject(activeProject.id);
+      syncUpdated(fresh);
+      setActiveStage(6);
+    });
+  };
+
+  const handleAutoProduceFromDashboard = async (opts: AutoProducePayload) => {
+    await withErrorBoundary(async () => {
+      const words = opts.script.trim() ? opts.script.trim().split(/\s+/).length : 90;
+      const targetDurationSec = Math.max(15, Math.min(90, Math.round(words / 3.1)));
+      const created = await api.createProject({
+        title: opts.title || 'Auto-Produced Short',
+        genre: 'Custom Script',
+        targetDurationSec,
+        biome: opts.biome === 'auto' ? 'town_square' : opts.biome,
+      });
+      syncUpdated(created);
+      try {
+        await api.autoProduce(created.id, opts);
+        const fresh = await api.getProject(created.id);
+        syncUpdated(fresh);
+        setActiveStage(6);
+      } catch (err) {
+        // Keep created project open on Stage 2 with the pasted script so user doesn't lose their work
+        const saved = await api.updateProject(created.id, { script: opts.script, stage: 2 });
+        syncUpdated(saved);
+        setActiveStage(2);
+        throw err;
+      }
+    });
+  };
+
+  const handleUploadVoice = async (file: File) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const updated = await api.uploadVoice(activeProject.id, file);
+      syncUpdated(updated);
+    });
+  };
+
+  const handleMixAudio = async (
+    musicEnabled: boolean,
+    sfxEnabled: boolean,
+    musicMood: ShotPlan['musicMood']
+  ) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const updated = await api.mixAudio(activeProject.id, {
+        musicEnabled,
+        sfxEnabled,
+        musicMood,
+      });
+      syncUpdated(updated);
+    });
+  };
+
+  // Stage 4 actions
+  const handleGenerateShotPlan = async (biome: EnvironmentBiome, musicMood: ShotPlan['musicMood']) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const updated = await api.generateShotPlan(activeProject.id, { biome, musicMood });
+      syncUpdated(updated);
+    });
+  };
+
+  const handleUpdateShotPlan = async (shotPlan: ShotPlan) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const updated = await api.updateProject(activeProject.id, { shotPlan });
+      syncUpdated(updated);
+    });
+  };
+
+  // Stage 5 actions
+  const handleGenerateContactSheet = async () => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const updated = await api.generateContactSheet(activeProject.id);
+      syncUpdated(updated);
+    });
+  };
+
+  // Stage 6 actions
+  const handleStartRender = async (resolution: '1080x1920' | '540x960', allowInstrumental: boolean) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      await api.startRender(activeProject.id, { resolution, allowInstrumental });
+      const fresh = await api.getProject(activeProject.id);
+      syncUpdated(fresh);
+    });
+  };
+
+  const handleCancelRender = async () => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      await api.cancelRender(activeProject.id);
+      const fresh = await api.getProject(activeProject.id);
+      syncUpdated(fresh);
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0B0D12] text-[#F1F5F9] flex flex-col">
+      <TopBar
+        project={activeProject}
+        activeStage={activeStage}
+        onSelectStage={handleSelectStage}
+        onBackHome={() => {
+          setActiveProject(null);
+          setErrorMsg(null);
+        }}
+        onNewProject={handleQuickNewProject}
+      />
+
+      {/* Mobile Stage Tabs when inside a project */}
+      {activeProject ? (
+        <div className="md:hidden border-b border-white/[0.08] bg-[#13161E] px-3 py-2 grid grid-cols-3 gap-1.5">
+          {STAGES.map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => handleSelectStage(st.id)}
+              className={`px-2 py-1.5 rounded text-[11px] font-medium whitespace-nowrap text-center transition-colors ${
+                activeStage === st.id
+                  ? 'bg-amber-500 text-slate-950 font-semibold'
+                  : 'bg-[#0B0D12] text-slate-300 border border-white/[0.06]'
+              }`}
+            >
+              {st.id}. {st.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Global Error Banner */}
+      {errorMsg ? (
+        <div className="max-w-6xl w-full mx-auto px-4 lg:px-6 pt-4">
+          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorMsg(null)}
+              className="text-rose-300 hover:text-white shrink-0"
+              aria-label="Dismiss error"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <main className="flex-1">
+        {loading ? (
+          <div className="max-w-6xl mx-auto px-6 py-20 text-center text-xs text-slate-400 font-mono">
+            Loading AI Cartoon Shorts Studio...
+          </div>
+        ) : !activeProject ? (
+          <ProjectDashboard
+            projects={projects}
+            geminiConfigured={geminiConfigured}
+            elevenlabsConfigured={elevenlabsConfigured}
+            elevenlabsVoices={elevenlabsVoices}
+            onOpenProject={handleOpenProject}
+            onCreateProject={handleCreateProject}
+            onAutoProduceNew={handleAutoProduceFromDashboard}
+            onDeleteProject={handleDeleteProject}
+            onResetDemo={handleResetDemo}
+          />
+        ) : (
+          <div className="max-w-6xl mx-auto px-4 lg:px-6 py-7">
+            {activeStage === 1 ? (
+              <StageIdeas
+                project={activeProject}
+                onGenerateIdeas={handleGenerateIdeas}
+                onSelectIdea={handleSelectIdea}
+              />
+            ) : activeStage === 2 ? (
+              <StageScript
+                project={activeProject}
+                elevenlabsConfigured={elevenlabsConfigured}
+                elevenlabsVoices={elevenlabsVoices}
+                onSaveScript={handleSaveScript}
+                onRegenerateScript={handleRegenerateScript}
+                onAutoProduce={handleAutoProduce}
+              />
+            ) : activeStage === 3 ? (
+              <StageAudio
+                project={activeProject}
+                elevenlabsConfigured={elevenlabsConfigured}
+                elevenlabsVoices={elevenlabsVoices}
+                onGenerateTts={handleGenerateTts}
+                onUploadVoice={handleUploadVoice}
+                onMixAudio={handleMixAudio}
+                onAdvance={() => handleSelectStage(4)}
+              />
+            ) : activeStage === 4 ? (
+              <StageCastShots
+                project={activeProject}
+                onGenerateShotPlan={handleGenerateShotPlan}
+                onUpdateShotPlan={handleUpdateShotPlan}
+                onAdvanceToPreview={() => handleSelectStage(5)}
+              />
+            ) : activeStage === 5 ? (
+              <StagePreview
+                project={activeProject}
+                onGenerateContactSheet={handleGenerateContactSheet}
+                onAdvanceToExport={() => handleSelectStage(6)}
+              />
+            ) : (
+              <StageExport
+                project={activeProject}
+                onStartRender={handleStartRender}
+                onCancelRender={handleCancelRender}
+                onGoToAudio={() => handleSelectStage(3)}
+              />
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
