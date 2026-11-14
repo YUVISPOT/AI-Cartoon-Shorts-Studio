@@ -429,6 +429,21 @@ export const FACE: Record<string, FaceSpec> = {
   pained: { eye: ['squeeze', 'lid'], brow: [-3, 2], mouth: 'teeth' },
   smile: { eye: ['dot', 'dot'], brow: [0, -1], mouth: 'smirk' },
   smile_closed: { eye: ['happy', 'happy'], brow: [0, -1], mouth: 'smile' },
+  happy: { eye: ['happy', 'happy'], brow: [-2, -2], mouth: 'smile' },
+  joyful: { eye: ['happy', 'happy'], brow: [-3, -3], mouth: 'grin' },
+  cheer: { eye: ['happy', 'happy'], brow: [-3, -2], mouth: 'smileWide' },
+  excited: { eye: ['dot', 'dot'], brow: [-4, -4], mouth: 'grin' },
+  warm: { eye: ['happy', 'happy'], brow: [-2, 1], mouth: 'smile' },
+  curious: { eye: ['dot', 'dot'], brow: [-4, 2], mouth: 'o' },
+  thinking: { eye: ['lid', 'dot'], brow: [2, -3], mouth: 'dash' },
+  determined: { eye: ['dot', 'dot'], brow: [4, -3], mouth: 'dash' },
+  proud: { eye: ['happy', 'happy'], brow: [-2, -2], mouth: 'smirk' },
+  angry: { eye: ['lid', 'lid'], brow: [6, -3], mouth: 'frown' },
+  furious: { eye: ['slit', 'slit'], brow: [7, -4], mouth: 'teeth' },
+  scared: { eye: ['shock', 'shock'], brow: [-6, 3], mouth: 'O' },
+  afraid: { eye: ['small', 'small'], brow: [-5, 3], mouth: 'wave' },
+  surprised: { eye: ['shock', 'shock'], brow: [-6, -5], mouth: 'O' },
+  amazed: { eye: ['shock', 'shock'], brow: [-6, -6], mouth: 'grin' },
   lick: { eye: ['dot', 'dot'], brow: [0, -1], mouth: 'lick' },
 };
 
@@ -1063,9 +1078,337 @@ export interface BodyFrontOpts {
   swirl?: number;
   hammer?: string | null;
   pot?: boolean;
+  flash?: boolean;
 }
 
+const drawPigLeg = (
+  p: Pen,
+  hip: Pt,
+  ank: Pt,
+  knee: Pt,
+  topW: number,
+  botW: number,
+  legCol: string,
+  hoofCol: string,
+  pitch = 0,
+  u = 1.9
+) => {
+  const seg = (a: Pt, b: Pt, wa: number, wb: number): Pt[] => {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    const nx = -dy / l;
+    const ny = dx / l;
+    return [
+      [a[0] + (nx * wa) / 2, a[1] + (ny * wa) / 2],
+      [b[0] + (nx * wb) / 2, b[1] + (ny * wb) / 2],
+      [b[0] - (nx * wb) / 2, b[1] - (ny * wb) / 2],
+      [a[0] - (nx * wa) / 2, a[1] - (ny * wa) / 2],
+    ];
+  };
+  const midW = topW * 0.72 + botW * 0.28;
+  const upper = seg(hip, knee, topW, midW);
+  const lower = seg(knee, ank, midW * 0.96, botW);
+  const legPoly: Pt[] = [upper[0], knee, lower[1], lower[2], lower[3], upper[2], upper[3]];
+  p.poly(
+    [
+      [hip[0] + (upper[0][0] - hip[0]), hip[1] + (upper[0][1] - hip[1])],
+      [knee[0] + (upper[1][0] - knee[0]), knee[1] + (upper[1][1] - knee[1])],
+      lower[1],
+      lower[2],
+      [knee[0] + (lower[3][0] - knee[0]), knee[1] + (lower[3][1] - knee[1])],
+      upper[3],
+    ],
+    legCol,
+    3.6 * u
+  );
+  void legPoly;
+  p.dot(hip[0], hip[1], topW * 0.44, legCol);
+  // Cloven pig hoof
+  const hw = botW * 0.62;
+  const hh = 8.5 * u;
+  const c = Math.cos(pitch);
+  const s = Math.sin(pitch);
+  const hp = (dx: number, dy: number): Pt => [ank[0] + dx * c - dy * s, ank[1] + dx * s + dy * c];
+  p.poly([hp(-hw * 0.85, -2), hp(hw * 0.85, -2), hp(hw * 1.1, hh), hp(0.8 * u, hh), hp(0, hh - 3 * u), hp(-0.8 * u, hh), hp(-hw, hh)], hoofCol, 3.0 * u);
+};
+
+const drawPigFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) => {
+  const {
+    phase = 0,
+    expr = 'neutral',
+    mode = 'march',
+    look = 0,
+    blink = false,
+    lift = 42,
+    tilt = 0,
+    headTilt = 0,
+    light = DEF_LIGHT,
+    facing = 0,
+    seed = 1,
+  } = opts;
+  const skin = o.skin ?? '#f7b0be';
+  const bodyCol = o.jacket && o.jacket !== skin ? o.jacket : skin;
+  const bellyCol = o.belly || '#fad4dc';
+  const farCol = shade(skin, 0.76);
+  const hoofCol = o.boots || '#8b4558';
+  const farHoofCol = shade(hoofCol, 0.78);
+  const two = Math.PI * 2;
+  const lid = lidOf(blink);
+  const H: BlobSpec = { ...headBlob(seed, 98, facing), rot: 0 };
+  const W = 2 * H.a;
+  const u = W / 100;
+  const thick = thickAngle(light);
+  const ow = 4.6 * u;
+  const sole = 975;
+  const isWalky = mode === 'march' || mode === 'walk' || mode === 'stroll';
+  const stepLift = isWalky ? (mode === 'march' ? lift * 1.05 : mode === 'stroll' ? lift * 0.55 : lift * 0.78) : 0;
+  const bob = isWalky ? -8 * Math.abs(Math.sin(two * 2 * phase)) : 0;
+  const sway = isWalky ? 2.2 * Math.sin(two * phase) : 0;
+  const A = tilt + sway;
+
+  const legLift = (ph: number, k = 1) => (isWalky ? Math.max(0, Math.sin(two * (phase + ph))) * stepLift * k : 0);
+
+  p.rot = null;
+  // 1. Rear pair of legs behind barrel torso (wider stance & slightly higher horizon)
+  const rearAnkBase = sole - 26;
+  const bodyY = mode === 'sit' ? 792 : mode === 'fall' ? 718 : 744 + bob;
+  for (const [side, ph] of [[-1, 0.58], [1, 0.08]] as [number, number][]) {
+    const up = mode === 'fall' ? 28 : legLift(ph, 0.8);
+    const hx = 300 + side * 66;
+    const hy = bodyY + 12;
+    const fx = 300 + side * 78;
+    const fy = (mode === 'sit' ? sole - 20 : rearAnkBase) - up;
+    const kx = (hx + fx) / 2 + side * (6 + up * 0.15);
+    const ky = (hy + fy) / 2 - up * 0.12;
+    drawPigLeg(p, [hx, hy], [fx, fy], [kx, ky], 30, 19, farCol, farHoofCol, 0, u);
+  }
+
+  // 2. Tail peeking gently above left hip in front view
+  if (mode !== 'sit') {
+    const wag = Math.sin(phase * Math.PI * 4) * 3;
+    const tx = 300 - 98;
+    const ty = bodyY - 22 + wag;
+    const curl: Pt[] = [[tx + 8, ty + 8], [tx - 10, ty + 2], [tx - 16, ty - 10], [tx - 6, ty - 16], [tx + 2, ty - 9], [tx - 14, ty - 18]];
+    p.stroke(curl, 7.5, INK);
+    p.stroke(curl, 4.2, o.ear || '#f28ca2');
+  }
+
+  // 3. Plump rounded quadruped torso
+  p.rot = A ? [rad(A), 300, bodyY] : null;
+  const T: BlobSpec = { a: 112, b: 86, nTop: 2.0, nBot: 2.4, egg: 0.14, asym: 0.03 * facing, rot: 0, noise: 0.006, seed: seed + 7 };
+  const tcx = 300 + 3 * facing;
+  const tp = blobPts(tcx, bodyY, T);
+  p.gradFill(tp, bodyCol, mul(bodyCol, SH_CLOTH), light);
+  p.clip(tp, () => {
+    p.ell(tcx + 4 * facing, bodyY + 26, T.a * 0.66, T.b * 0.66, bellyCol, 0);
+  });
+  p.inkRing(tp, ow, thick);
+
+  // 4. Front pair of legs anchored to chest in foreground, hooves touching sole = 975
+  const frontAnkBase = sole - 16;
+  for (const [side, ph] of [[-1, 0], [1, 0.5]] as [number, number][]) {
+    const up = mode === 'fall' ? 38 : legLift(ph, 1);
+    const hx = tcx + side * 42;
+    const hy = bodyY + 42;
+    const fx = 300 + side * (mode === 'fall' ? 58 : 44);
+    const fy = (mode === 'sit' ? sole - 16 : frontAnkBase) - up;
+    const kx = (hx + fx) / 2 + side * (2 + up * 0.12);
+    const ky = (hy + fy) / 2 - up * 0.1;
+    drawPigLeg(p, [hx, hy], [fx, fy], [kx, ky], 32, 20, skin, hoofCol, 0, u);
+  }
+
+  // 5. Pig head centered forward/low on chest (no human neck gap)
+  const hc = mode === 'sit' ? 635 : mode === 'fall' ? 600 : 614 + bob;
+  const [cpx, cpy] = rotAbout([300, hc + H.b * 0.7], rad(A), [300, bodyY]);
+  const Ah = A + headTilt;
+  p.rot = Ah ? [rad(Ah), 300, hc + H.b * 0.7, cpx - 300, cpy - (hc + H.b * 0.7)] : null;
+  animalHeadBehind(p, o, H, 300, hc, light, thick, ow, false);
+  const hp = blobPts(300, hc, H);
+  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+  p.inkRing(hp, ow, thick);
+  hatOn(p, o, hp, H, 300, hc, light, seed, facing, false);
+  const brim = !!o.hat && o.hat !== 'none' && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap';
+  faceFront(p, 300, hc, W, expr, facing, look, lid, brim, skin, o.moustache, false, o);
+  p.rot = null;
+};
+
+const drawPigSide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) => {
+  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, stride = 1, light = DEF_LIGHT, seed = 1 } = opts;
+  const skin = o.skin ?? '#f7b0be';
+  const bodyCol = o.jacket && o.jacket !== skin ? o.jacket : skin;
+  const bellyCol = o.belly || '#fad4dc';
+  const farCol = shade(skin, 0.76);
+  const hoofCol = o.boots || '#8b4558';
+  const farHoofCol = shade(hoofCol, 0.78);
+  const two = Math.PI * 2;
+  const lid = lidOf(blink);
+  const H: BlobSpec = { ...headBlob(seed, 94, 1), asym: 0.1, rot: rad(2) };
+  const W = 2 * H.a;
+  const u = W / 100;
+  const thick = thickAngle(light);
+  const ow = 4.6 * u;
+  const sole = 975;
+  const ankY = sole - 16;
+
+  if (mode === 'sit') {
+    // Haunches down at sole, torso angled up, front legs braced forward
+    drawPigLeg(p, [202, 855], [272, ankY], [250, 916], 34, 20, farCol, farHoofCol, 0, u);
+    drawPigLeg(p, [310, 816], [336, ankY], [326, 892], 32, 20, farCol, farHoofCol, 0, u);
+
+    const wag = Math.sin(phase * Math.PI * 4) * 3;
+    const curl: Pt[] = [[164, 835], [142, 824 + wag], [136, 808 + wag], [148, 800 + wag], [156, 812 + wag], [134, 796 + wag]];
+    p.stroke(curl, 7.5, INK);
+    p.stroke(curl, 4.2, o.ear || '#f28ca2');
+
+    const T: BlobSpec = { a: 120, b: 78, nTop: 2.0, nBot: 2.2, egg: -0.06, asym: 0.05, rot: rad(-28), noise: 0.006, seed: seed + 7 };
+    const tp = blobPts(268, 792, T);
+    p.gradFill(tp, bodyCol, mul(bodyCol, SH_CLOTH), light);
+    p.clip(tp, () => p.ell(286, 818, 88, 48, bellyCol, 0, 0, 360, -28));
+    p.inkRing(tp, ow, thick);
+
+    drawPigLeg(p, [214, 868], [292, ankY], [268, 922], 36, 20, skin, hoofCol, 0, u);
+    drawPigLeg(p, [328, 804], [358, ankY], [344, 886], 34, 20, skin, hoofCol, 0, u);
+
+    const hx = 360;
+    const hy = 612;
+    animalHeadBehind(p, o, H, hx, hy, light, thick, ow, true);
+    const hp = blobPts(hx, hy, H);
+    p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+    p.inkRing(hp, ow, thick);
+    hatOn(p, o, hp, H, hx, hy, light, seed, 1, true);
+    faceSide(p, hx, hy, W, expr, lid, false, skin, o.moustache, false, o);
+    p.rot = null;
+    return;
+  }
+
+  const isWalky = mode === 'march' || mode === 'walk' || mode === 'stroll';
+  const S = isWalky ? (mode === 'march' ? 128 : mode === 'stroll' ? 92 : 112) * stride : 0;
+  const liftH = isWalky ? (mode === 'march' ? 38 : mode === 'stroll' ? 22 : 30) : 0;
+  const st = (ph: number, baseX: number) => {
+    if (!isWalky) return { x: baseX, y: ankY, pitch: 0, lift: 0 };
+    const c = (((phase + ph) % 1) + 1) % 1;
+    if (c < 0.56) {
+      const s = c / 0.56;
+      return { x: baseX + S / 2 - S * s, y: ankY, pitch: 0, lift: 0 };
+    }
+    const s = (c - 0.56) / 0.44;
+    const xOff = -S / 2 + S * s - (S / Math.PI) * Math.sin(2 * Math.PI * s) * 0.25;
+    const h = liftH * Math.sin(Math.PI * s);
+    return { x: baseX + xOff, y: ankY - h, pitch: rad(20 * Math.sin(Math.PI * s)), lift: h };
+  };
+
+  const bob = mode === 'fall' ? -56 : isWalky ? -8 * Math.abs(Math.sin(two * 2 * phase)) : 0;
+  const bodyY = 716 + bob;
+  const tcx = 264;
+  const bodyTilt = mode === 'fall' ? 18 : isWalky ? 2.5 * Math.cos(two * phase) : 0;
+
+  // 4-leg quadruped gait: diagonal pairs (near-front + far-hind, far-front + near-hind)
+  const farHind = st(0.08, isWalky ? 192 : 178);
+  const farFront = st(0.5, isWalky ? 338 : 326);
+  const nearHind = st(0.58, isWalky ? 196 : 210);
+  const nearFront = st(0.0, isWalky ? 344 : 356);
+
+  const fallY = mode === 'fall' ? -38 : 0;
+  // 1. Far legs (behind barrel)
+  drawPigLeg(
+    p,
+    [188, bodyY + 42],
+    [farHind.x - (mode === 'fall' ? 28 : 0), farHind.y + fallY],
+    [(188 + farHind.x) / 2 + 12, (bodyY + 42 + farHind.y + fallY) / 2],
+    34,
+    20,
+    farCol,
+    farHoofCol,
+    farHind.pitch,
+    u
+  );
+  drawPigLeg(
+    p,
+    [336, bodyY + 42],
+    [farFront.x + (mode === 'fall' ? 22 : 0), farFront.y + fallY],
+    [(336 + farFront.x) / 2 - (4 + farFront.lift * 0.25), (bodyY + 42 + farFront.y + fallY) / 2],
+    32,
+    19,
+    farCol,
+    farHoofCol,
+    farFront.pitch,
+    u
+  );
+
+  // 2. Curly tail at rear of torso
+  p.rot = bodyTilt ? [rad(bodyTilt), tcx, bodyY] : null;
+  const wag = Math.sin(phase * Math.PI * 4) * 5;
+  const tx = tcx - 118;
+  const ty = bodyY - 12 + wag;
+  const curl: Pt[] = [
+    [tx + 8, ty + 4],
+    [tx - 12, ty - 2],
+    [tx - 20, ty - 16],
+    [tx - 8, ty - 24],
+    [tx + 2, ty - 14],
+    [tx - 10, ty - 8],
+    [tx - 28, ty - 22],
+  ];
+  p.stroke(curl, 8, INK);
+  p.stroke(curl, 4.5, o.ear || '#f28ca2');
+
+  // 3. Plump horizontal quadruped pig torso
+  const T: BlobSpec = { a: 128, b: 78, nTop: 2.0, nBot: 2.2, egg: -0.05, asym: 0.05, rot: 0, noise: 0.006, seed: seed + 7 };
+  const tp = blobPts(tcx, bodyY, T);
+  p.gradFill(tp, bodyCol, mul(bodyCol, SH_CLOTH), light);
+  p.clip(tp, () => {
+    p.ell(tcx + 10, bodyY + 34, T.a * 0.72, T.b * 0.56, bellyCol, 0);
+  });
+  p.inkRing(tp, ow, thick);
+
+  // 4. Near legs (in foreground shoulder & thigh)
+  p.rot = null;
+  drawPigLeg(
+    p,
+    [200, bodyY + 40],
+    [nearHind.x - (mode === 'fall' ? 18 : 0), nearHind.y + fallY],
+    [(200 + nearHind.x) / 2 + 12, (bodyY + 40 + nearHind.y + fallY) / 2],
+    36,
+    20,
+    skin,
+    hoofCol,
+    nearHind.pitch,
+    u
+  );
+  drawPigLeg(
+    p,
+    [346, bodyY + 40],
+    [nearFront.x + (mode === 'fall' ? 30 : 0), nearFront.y + fallY],
+    [(346 + nearFront.x) / 2 - (4 + nearFront.lift * 0.25), (bodyY + 40 + nearFront.y + fallY) / 2],
+    34,
+    20,
+    skin,
+    hoofCol,
+    nearFront.pitch,
+    u
+  );
+
+  // 5. Pig head tucked forward at chest/shoulder
+  const hx = 382;
+  const hy = 618 + bob * 1.1;
+  const headRot = bodyTilt * 0.6 + (isWalky ? 2.5 * Math.sin(two * 2 * phase) : 0);
+  p.rot = headRot ? [rad(headRot), 350, 675 + bob] : null;
+  animalHeadBehind(p, o, H, hx, hy, light, thick, ow, true);
+  const hp = blobPts(hx, hy, H);
+  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+  p.inkRing(hp, ow, thick);
+  hatOn(p, o, hp, H, hx, hy, light, seed, 1, true);
+  const brim = !!o.hat && o.hat !== 'none' && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap';
+  faceSide(p, hx, hy, W, expr, lid, brim, skin, o.moustache, false, o);
+  p.rot = null;
+};
+
 export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) => {
+  if (o.species === 'pig') {
+    drawPigFront(p, o, opts);
+    return;
+  }
   const {
     phase = 0,
     expr = 'neutral',
@@ -1255,6 +1598,10 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
   if (rifle) {
     p.band([R0, R1], '#7a4b2a', 5 * u, 1.5 * u, 'round');
     p.band([lerp2(R0, R1, 0.6), R1], '#8d949c', 2.4 * u, 1.2 * u, 'round');
+    if (opts.flash) {
+      p.ell(R1[0], R1[1], 18 * u, 18 * u, '#fef08a', 2.5 * u);
+      p.ell(R1[0], R1[1], 10 * u, 10 * u, '#ffffff', 0);
+    }
   }
   if (o.sword && mode !== 'sit') {
     const s0: Pt = [tcx - 0.75 * T.a, torsoBot - 0.2 * HH];
@@ -1414,6 +1761,10 @@ export interface BodySideOpts {
 }
 
 export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) => {
+  if (o.species === 'pig') {
+    drawPigSide(p, o, opts);
+    return;
+  }
   const { phase = 0, expr = 'neutral', mode = 'march', blink = false, stomp = 1, pose = 0, stride = 1, light = DEF_LIGHT, seed = 1, k = 0, armR, pot = false } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;

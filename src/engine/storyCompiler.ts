@@ -1048,10 +1048,14 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState
       ];
   const cam = camKeys(keys, f);
   const terrP = shot.terrainProgress ?? 0;
-  // Subtle continuous breathing push for moving shots; zero for locked-off static shots
-  const creep = shot.cameraMovement === 'static' ? 0 : 0.04 * Math.sin((f - a) * 0.04);
-  const camGround = groundAt(cam.pos[0] + creep, cam.pos[2], terrP, biome);
-  cam.pos = [cam.pos[0] + creep, Math.max(cam.pos[1], camGround + 0.45), cam.pos[2]];
+  // Subtle vertical breathing for moving shots (avoid lateral X oscillation which can flip Z-aligned side billboards)
+  const breathY = shot.cameraMovement === 'static' ? 0 : 0.025 * Math.sin((f - a) * 0.04);
+  let camGround = groundAt(cam.pos[0], cam.pos[2], terrP, biome);
+  for (const [dx, dz] of [[0.65, 0], [-0.65, 0], [0, 0.65], [0, -0.65]] as const) {
+    const h = groundAt(cam.pos[0] + dx, cam.pos[2] + dz, terrP, biome);
+    if (h > camGround) camGround = h;
+  }
+  cam.pos = [cam.pos[0], Math.max(cam.pos[1] + breathY, camGround + 0.72), cam.pos[2]];
 
   const L = LIGHT_PRESETS[shot.lighting] || LIGHT_PRESETS.day;
 
@@ -1089,8 +1093,19 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState
     const light = act.view === 'front' ? -2.2 : lightAng(cam, L, mir);
     const id = idle(f, seed);
 
+    // Dialogue-style mouth animation: only the marked speaker animates, with a
+    // deterministic syllabic cadence so preview and final render stay identical.
+    const isSpeaker = act.speaking ?? (idx === 0 && Boolean(shot.narration?.trim()));
+    const activeWord = (shot.speechWordFrames || []).find(([wordStart, wordEnd]) => f >= wordStart && f < wordEnd);
+    const speechFrame = activeWord ? f - activeWord[0] : Math.max(0, f - a);
+    const speechBeat = activeWord
+      ? (speechFrame / Math.max(1, activeWord[1] - activeWord[0])) * 3
+      : (speechFrame % 12) / 12;
+    const speakingNow = !shot.speechWordFrames?.length || Boolean(activeWord);
+    const speakingExpression = !speakingNow ? (act.expression || 'neutral') :
+      (speechBeat % 1 < 0.28 ? 'neutral' : speechBeat % 1 < 0.68 ? 'whistle' : 'laugh');
     const opts: Record<string, unknown> = {
-      expr: act.expression || 'neutral',
+      expr: isSpeaker ? speakingExpression : (act.expression || 'neutral'),
       blink: blinkAt(f, seed),
       seed,
       light,
@@ -1098,9 +1113,10 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState
       headTilt: q(id.head * 0.7, 1),
     };
 
-    if (act.mode === 'walk' || act.mode === 'march' || act.mode === 'stroll') {
-      opts.mode = act.view === 'side' ? 'walk' : act.mode;
-      opts.phase = walkPhase(dWalk + (f - a) * 0.045 + idx * 0.25);
+    if (act.mode === 'walk' || act.mode === 'run' || act.mode === 'march' || act.mode === 'stroll') {
+      opts.mode = act.view === 'side' ? 'walk' : act.mode === 'run' ? 'walk' : act.mode;
+      if (act.mode === 'run') opts.stride = 1.45;
+      opts.phase = walkPhase(dWalk + (f - a) * (act.mode === 'run' ? 0.085 : 0.045) + idx * 0.25);
     } else if (act.mode === 'hammer') {
       const period = act.repeatStrikePeriod || 18;
       const k = act.strikeFrame !== undefined ? strike(f, act.strikeFrame, 5, 16, 0.4) : hammerCycle(f, period, idx * 3);
@@ -1124,7 +1140,12 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState
     if (act.armR) opts.armR = act.armR;
     if (act.prop === 'pot') opts.pot = true;
     else if (act.prop === 'hammer') opts.hammer = 'shoulder';
+    else if (act.prop === 'rifle' || act.prop === 'musket' || act.prop === 'shotgun' || act.prop === 'pistol') {
+      opts.rifle = true;
+      opts.prop = act.prop;
+    }
     else if (act.prop) opts.prop = act.prop;
+    if (shot.flashAtStart && f < a + 4) opts.flash = true;
     if (act.swirl) opts.swirl = q(((f - a) / 14) % 1, 0.08);
 
     actors.push({

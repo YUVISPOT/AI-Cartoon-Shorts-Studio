@@ -284,3 +284,109 @@ test('compileShotPlanFrameState renders custom cast and never falls back to Moun
   assert.equal(fs.actors[0].outfit.hat, 'chef');
   assert.equal(resolveActorCharacterId('Chef Ben', [chef]), 'chef_ben');
 });
+
+test('sanitizeShotPlan centers single off-center quadruped pig, avoids town_square fountain, and avoids X-creep flips', () => {
+  const pig = hydrateCharacterFromAi({ id: 'oliver', name: 'Oliver', role: 'Pig', presetId: 'pig' }, 0);
+  const plan = sanitizeShotPlan({
+    biome: 'town_square',
+    fps: 30,
+    totalFrames: 60,
+    twistFrame: 30,
+    musicMood: 'folk_march',
+    characters: [pig],
+    shots: [
+      {
+        id: 'pig_walk',
+        index: 0,
+        title: 'Pig trot',
+        startFrame: 0,
+        endFrame: 60,
+        narration: 'Oliver trots across the square.',
+        sceneDescription: 'Oliver trots along.',
+        environment: 'town_square',
+        lighting: 'day',
+        cameraAngle: 'Medium shot',
+        cameraMovement: 'pan_smooth',
+        // Deliberately inside fountain (0, 8) and looking far off-center (-5, 16)
+        camStartPos: [0.2, 1.4, 8.1],
+        camStartLook: [-5.0, 2.5, 16.0],
+        camEndPos: [0.2, 1.5, 8.2],
+        camEndLook: [-5.0, 2.5, 22.0],
+        fovStart: 40,
+        fovEnd: 40,
+        actors: [
+          { characterId: 'oliver', view: 'side', x: 0.0, z: 16.0, moveToX: 0.0, moveToZ: 22.0, mode: 'walk', expression: 'smile' },
+        ],
+        sfxCues: [],
+      },
+    ],
+  });
+
+  const s = plan.shots[0];
+  // Camera pushed outside town_square stone fountain (center 0, 8, radius >= 4.45)
+  assert.ok(Math.hypot(s.camStartPos[0] - 0, s.camStartPos[2] - 8) >= 4.4, `camera inside fountain: ${s.camStartPos}`);
+  // Look pulled toward single actor instead of staying at x=-5 off-screen
+  assert.ok(Math.abs(s.camStartLook[0]) <= 2.2, `single actor look too far off-center: ${s.camStartLook}`);
+  // Quadruped pig eye-height target stays low (y <= 1.2m on flat y=0 plaza)
+  assert.ok(s.camStartLook[1] <= 1.2, `pig look Y too high: ${s.camStartLook[1]}`);
+
+  // No horizontal X-creep during compileShotPlanFrameState
+  const f1 = compileShotPlanFrameState(plan, 10);
+  const f2 = compileShotPlanFrameState(plan, 40);
+  assert.equal(f1.actors[0].pos[0], 0);
+  assert.equal(f2.actors[0].pos[0], 0);
+  assert.ok(Number.isFinite(f2.cam.pos[0]));
+});
+
+test('Quadruped pig front and side rigs draw inside 600x1000 bounds grounded at sole=975 with 4 legs', async () => {
+  const { Pen, bodyFront, bodySide } = await import('./toonbase');
+  const pigOutfit = hydrateCharacterFromAi({ id: 'oliver', name: 'Oliver', role: 'Pig', presetId: 'pig' }, 0).outfit;
+
+  const makeMockCtx = () => {
+    const pts: [number, number][] = [];
+    const grad = { addColorStop: () => undefined };
+    return {
+      pts,
+      ctx: {
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        lineCap: 'round',
+        lineJoin: 'round',
+        save: () => undefined,
+        restore: () => undefined,
+        clip: () => undefined,
+        beginPath: () => undefined,
+        closePath: () => undefined,
+        fill: () => undefined,
+        stroke: () => undefined,
+        createRadialGradient: () => grad,
+        createLinearGradient: () => grad,
+        moveTo: (x: number, y: number) => pts.push([x, y]),
+        lineTo: (x: number, y: number) => pts.push([x, y]),
+        arc: (x: number, y: number, r: number) => {
+          pts.push([x - r, y - r], [x + r, y + r]);
+        },
+      } as unknown as CanvasRenderingContext2D,
+    };
+  };
+
+  for (const mode of ['stand', 'walk', 'sit', 'fall'] as const) {
+    const mf = makeMockCtx();
+    bodyFront(new Pen(mf.ctx), pigOutfit, { mode, phase: 0.2, expr: 'smile', seed: 3 });
+    const xs = mf.pts.map((p) => p[0]);
+    const ys = mf.pts.map((p) => p[1]);
+    assert.ok(Math.min(...xs) > 40 && Math.max(...xs) < 560, `front pig X out of bounds for ${mode}`);
+    assert.ok(Math.min(...ys) > 400 && Math.max(...ys) <= 990, `front pig Y out of bounds for ${mode}: [${Math.min(...ys)}, ${Math.max(...ys)}]`);
+
+    const ms = makeMockCtx();
+    bodySide(new Pen(ms.ctx), pigOutfit, { mode, phase: 0.35, expr: 'smile', seed: 3 });
+    const sxs = ms.pts.map((p) => p[0]);
+    const sys = ms.pts.map((p) => p[1]);
+    assert.ok(Math.min(...sxs) > 40 && Math.max(...sxs) < 560, `side pig X out of bounds for ${mode}`);
+    assert.ok(Math.min(...sys) > 400 && Math.max(...sys) <= 990, `side pig Y out of bounds for ${mode}: [${Math.min(...sys)}, ${Math.max(...sys)}]`);
+    if (mode === 'stand' || mode === 'walk') {
+      assert.ok(Math.max(...sys) >= 970, `side pig hooves must ground near 975, maxY=${Math.max(...sys)}`);
+    }
+  }
+});

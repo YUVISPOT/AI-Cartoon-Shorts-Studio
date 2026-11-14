@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getAiClient, reconcileShotPlanResult } from './gemini.ts';
+import type { GenerateContentResponse } from '@google/genai';
+import {
+  getAiClient,
+  normalizeBatchShots,
+  parseJsonFromGeminiResponse,
+  reconcileShotPlanResult,
+} from './gemini.ts';
 
 test('getAiClient defaults to v1beta so speechConfig and speechMetadata are supported', () => {
   const prev = process.env.GEMINI_API_KEY;
@@ -23,6 +29,52 @@ test('getAiClient throws clear message when GEMINI_API_KEY is missing', () => {
   } finally {
     if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
   }
+});
+
+test('parseJsonFromGeminiResponse strips markdown fences, skips thought parts, and captures finishReason', () => {
+  const mockResp = {
+    text: undefined,
+    candidates: [
+      {
+        finishReason: 'STOP',
+        content: {
+          parts: [
+            { thought: true, text: 'Let me think...' },
+            { text: '```json\n{"shots":[{"index":0,"title":"Pig in Patch"}]}\n```' },
+          ],
+        },
+      },
+    ],
+  } as unknown as GenerateContentResponse;
+
+  const parsed = parseJsonFromGeminiResponse<{ shots: { index: number; title: string }[] }>(mockResp);
+  assert.equal(parsed.finishReason, 'STOP');
+  assert.equal(parsed.data?.shots.length, 1);
+  assert.equal(parsed.data?.shots[0].title, 'Pig in Patch');
+});
+
+test('normalizeBatchShots maps relative batch indices cleanly onto global phrase window indices', () => {
+  const batchWindows = [
+    { index: 8, text: 'Soldiers arrived.', startFrame: 536, endFrame: 569 },
+    { index: 9, text: 'Then warships.', startFrame: 580, endFrame: 609 },
+  ];
+  const relNormalized = normalizeBatchShots(batchWindows, [
+    { index: 0, title: 'Soldiers march ashore' },
+    { index: 1, title: 'Warships on the horizon' },
+  ]);
+  assert.deepEqual(
+    relNormalized.map((s) => s.index),
+    [8, 9]
+  );
+
+  const globalNormalized = normalizeBatchShots(batchWindows, [
+    { index: 8, title: 'Soldiers march ashore' },
+    { index: 9, title: 'Warships on the horizon' },
+  ]);
+  assert.deepEqual(
+    globalNormalized.map((s) => s.index),
+    [8, 9]
+  );
 });
 
 test('reconcileShotPlanResult builds custom script characters with appearance overrides and aligns shots by index', () => {

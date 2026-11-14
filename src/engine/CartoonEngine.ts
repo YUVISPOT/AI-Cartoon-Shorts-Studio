@@ -21,6 +21,7 @@ interface CardEntry {
   blob: THREE.Mesh;
   key: string;
   pullU: { value: number };
+  lastMirror?: number;
 }
 
 interface FxEntry {
@@ -62,6 +63,9 @@ export class CartoonEngine {
   private routeShort: RouteLine | null = null;
   private slab: THREE.Mesh | null = null;
   private plug: THREE.Mesh[] = [];
+  private biomeWorlds = new Map<EnvironmentBiome, THREE.Group>();
+  private activeBuildRoot: THREE.Group | null = null;
+  private matProxy: Record<string, THREE.Material> = {};
   private clouds: THREE.Mesh[] = [];
   private sky: THREE.Mesh;
   private skyMat: THREE.ShaderMaterial;
@@ -90,6 +94,7 @@ export class CartoonEngine {
   private readonly _shadowC = new THREE.Vector3();
 
   private shotPlan: ShotPlan;
+  private contextLost = false;
 
   constructor(canvas: HTMLCanvasElement, shotPlan: ShotPlan, width = 1080, height = 1920) {
     this.canvas = canvas;
@@ -101,6 +106,13 @@ export class CartoonEngine {
 
     canvas.width = width;
     canvas.height = height;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+    });
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -175,9 +187,9 @@ export class CartoonEngine {
           .replace(
             '#include <map_fragment>',
             `{
-              vec3 bw = pow(abs(vTN), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
+              vec3 bw = pow(max(abs(vTN), vec3(1e-4)), vec3(4.0)); bw /= max(bw.x + bw.y + bw.z, 1e-5);
               vec3 tc = texture2D(tTri, vTP.zy * triS).rgb * bw.x + texture2D(tTri, vTP.xz * triS).rgb * bw.y + texture2D(tTri, vTP.xy * triS).rgb * bw.z;
-              vec3 ta = textureLod(tTri, vec2(0.5), 12.0).rgb;
+              vec3 ta = textureLod(tTri, vec2(0.5), 7.0).rgb;
               tc = mix(tc, ta, smoothstep(70.0, 320.0, distance(vTP, cameraPosition)) * 0.85);
               diffuseColor.rgb *= tc;
             }`
@@ -201,7 +213,7 @@ export class CartoonEngine {
       get boulder() { return triToon(lazyTex('rock2', () => P.rockTex(23, texSize)), 4); },
       get grass() { return triToon(lazyTex('grass', () => P.grassTex(3, texSize)), 14); },
       get dirt() { return triToon(lazyTex('dirt', () => P.dirtTex(2, texSize)), 8); },
-      get lane() { return triToon(lazyTex('dirt', () => P.dirtTex(2, texSize)), 6, 0xf2e6d6); },
+      get lane() { return triToon(lazyTex('dirt', () => P.dirtTex(2, texSize)), 6, 0xf2e6d6, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); },
       get mud() { return triToon(lazyTex('mud', () => P.mudTex(4, texSize)), 4); },
       get mud2() { return triToon(lazyTex('mud2', () => P.mudTex(14, texSize, '#d8a874')), 4); },
       get mudW() { return triToon(lazyTex('mudW', () => P.mudTex(24, texSize, '#e9dcc4')), 4); },
@@ -240,8 +252,16 @@ export class CartoonEngine {
         },
       });
     }
+    this.matProxy = matProxy;
 
-    this.buildBiomeWorld(this.biome, matProxy, ctex);
+    const initialBiomes = new Set<EnvironmentBiome>([this.biome]);
+    for (const s of shotPlan.shots || []) {
+      if (s.environment) initialBiomes.add(s.environment);
+    }
+    for (const b of initialBiomes) {
+      this.ensureBiomeWorld(b);
+    }
+    this.setActiveBiome(this.biome);
 
     // Sky + Clouds
     this.skyMat = new THREE.ShaderMaterial({
@@ -259,7 +279,7 @@ export class CartoonEngine {
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
       fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform float sunSize; varying vec3 vD;
       void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(mix(hor, mid, smoothstep(0.0, 0.22, h)), top, smoothstep(0.18, 0.85, h));
-        float s = max(dot(normalize(vD), sunDir), 0.0); c += sunCol * (pow(s, 12.0) * 0.35 + smoothstep(1.0 - sunSize, 1.0 - sunSize * 0.7, s) * 2.0);
+        float s = max(dot(normalize(vD), sunDir), 0.0); c += sunCol * (pow(max(s, 1e-4), 12.0) * 0.35 + smoothstep(1.0 - sunSize, 1.0 - sunSize * 0.7, s) * 2.0);
         gl_FragColor = vec4(c, 1.0); }`,
     });
     this.disposables.push(this.skyMat);
@@ -326,7 +346,7 @@ export class CartoonEngine {
         vZ = min(-mv.z, 3500.0);
         gl_Position = projectionMatrix * mv;
       }`,
-      fragmentShader: 'varying vec3 vN; varying float vZ; void main(){ vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0); gl_FragColor = vec4(n, vZ); }',
+      fragmentShader: 'varying vec3 vN; varying float vZ; void main(){ float nl = length(vN); vec3 n = (nl > 1e-4 ? vN / nl : vec3(0.0, 0.0, 1.0)) * (gl_FrontFacing ? 1.0 : -1.0); gl_FragColor = vec4(n, vZ); }',
     });
     this.disposables.push(this.ndWorld);
 
@@ -344,6 +364,8 @@ export class CartoonEngine {
     const dofTaps = isSoftwareGl ? 10 : 32;
 
     this.inkMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
       uniforms: {
         tColor: { value: this.rtColor.texture },
         tND: { value: this.rtND.texture },
@@ -364,11 +386,11 @@ export class CartoonEngine {
       uniform float sat; uniform float expo; uniform vec3 lift; uniform vec3 gain; uniform float vign; uniform float flash; uniform float inkK; varying vec2 vUv;
       vec3 shoulder(vec3 x){ return mix(x, 0.78 + 0.3 * (1.0 - exp(-(x - 0.78) / 0.3)), step(0.78, x)); }
       void main(){
-        vec3 c = texture2D(tColor, vUv).rgb * expo;
-        vec4 nd = texture2D(tND, vUv); float zc = nd.a > 0.0 ? nd.a : 1e5; vec3 nc = nd.xyz;
+        vec3 c = max(texture2D(tColor, vUv).rgb * expo, vec3(0.0));
+        vec4 nd = texture2D(tND, vUv); float zc = (nd.a > 0.0 && nd.a < 1e6) ? nd.a : 1e5; vec3 nc = nd.xyz;
         float ink = 0.0;
         if (dot(nc, nc) > 0.25 && zc < 4000.0) {
-          float w = mix(4.5, 3.0, smoothstep(1.8, 4.5, log(zc))) * px;
+          float w = mix(4.5, 3.0, smoothstep(1.8, 4.5, log(max(zc, 0.05)))) * px;
           float bD = 99.0, bC = 99.0;
           for (int d = 0; d < 4; d++) {
             vec2 st = d == 0 ? vec2(1.0, 0.0) : d == 1 ? vec2(0.0, 1.0) : d == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071);
@@ -377,8 +399,10 @@ export class CartoonEngine {
               float fl = fs * (d > 1 ? 1.4142 : 1.0);
               if (fl > w + 1.0) break;
               vec2 o = st * texel * fs;
-              vec4 a = texture2D(tND, vUv + o), b = texture2D(tND, vUv - o);
-              if (a.a <= 0.0) a.a = 1e4; if (b.a <= 0.0) b.a = 1e4;
+              vec4 a = texture2D(tND, clamp(vUv + o, vec2(0.0), vec2(1.0)));
+              vec4 b = texture2D(tND, clamp(vUv - o, vec2(0.0), vec2(1.0)));
+              if (!(a.a > 0.0 && a.a < 1e5)) a.a = 1e4;
+              if (!(b.a > 0.0 && b.a < 1e5)) b.a = 1e4;
               float k = 2.0 - zc / a.a - zc / b.a;
               if (k > 0.02) bD = min(bD, fl);
               if (dot(a.xyz, a.xyz) > 0.25 && abs(a.a - zc) < zc * 0.03 && dot(a.xyz, nc) < 0.7) bC = min(bC, fl);
@@ -403,6 +427,8 @@ export class CartoonEngine {
     });
 
     this.dofMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
       uniforms: {
         tColor: { value: this.rtPost.texture },
         tND: { value: this.rtND.texture },
@@ -413,8 +439,8 @@ export class CartoonEngine {
       },
       vertexShader: FSV,
       fragmentShader: `uniform sampler2D tColor; uniform sampler2D tND; uniform vec2 texel; uniform float focus; uniform float cInf; uniform float cMax; varying vec2 vUv;
-      float coc(float z){ z = z > 0.0 ? z : 1e4; return min(cMax, cInf * abs(1.0 - focus / max(z, 0.05))); }
-      vec3 enc(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+      float coc(float z){ z = (z > 0.0 && z < 1e6) ? z : 1e4; return min(cMax, cInf * abs(1.0 - focus / max(z, 0.05))); }
+      vec3 enc(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
       void main(){
         vec3 c0 = texture2D(tColor, vUv).rgb;
         float cc = coc(texture2D(tND, vUv).a);
@@ -422,12 +448,12 @@ export class CartoonEngine {
         vec3 acc = c0; float ws = 1.0;
         for (int i = 0; i < ${dofTaps}; i++) {
           float fi = float(i) + 0.5, r = sqrt(fi / ${dofTaps}.0) * cc, a = fi * 2.39996;
-          vec2 uv = vUv + vec2(cos(a), sin(a)) * r * texel;
+          vec2 uv = clamp(vUv + vec2(cos(a), sin(a)) * r * texel, vec2(0.0), vec2(1.0));
           float cq = coc(texture2D(tND, uv).a);
           float w = clamp(cq - r + 1.0, 0.0, 1.0);
           acc += texture2D(tColor, uv).rgb * w; ws += w;
         }
-        gl_FragColor = vec4(enc(acc / ws), 1.0);
+        gl_FragColor = vec4(enc(acc / max(ws, 1e-4)), 1.0);
       }`,
     });
     this.disposables.push(this.inkMat, this.dofMat);
@@ -435,6 +461,35 @@ export class CartoonEngine {
 
   updateShotPlan(shotPlan: ShotPlan) {
     this.shotPlan = shotPlan;
+    const needed = new Set<EnvironmentBiome>([shotPlan.biome || this.biome]);
+    for (const s of shotPlan.shots || []) {
+      if (s.environment) needed.add(s.environment);
+    }
+    for (const b of needed) {
+      this.ensureBiomeWorld(b);
+    }
+  }
+
+  private ensureBiomeWorld(biome: EnvironmentBiome) {
+    if (this.biomeWorlds.has(biome)) return;
+    const root = new THREE.Group();
+    root.visible = false;
+    this.scene.add(root);
+    this.biomeWorlds.set(biome, root);
+    this.activeBuildRoot = root;
+    try {
+      this.buildBiomeWorld(biome, this.matProxy, root);
+    } finally {
+      this.activeBuildRoot = null;
+    }
+  }
+
+  private setActiveBiome(biome: EnvironmentBiome) {
+    this.ensureBiomeWorld(biome);
+    this.biome = biome;
+    for (const [b, g] of this.biomeWorlds) {
+      g.visible = b === biome;
+    }
   }
 
   setSize(width: number, height: number) {
@@ -460,7 +515,7 @@ export class CartoonEngine {
     mesh.receiveShadow = recv;
     mesh.layers.set(0);
     mesh.userData.isWorld = true;
-    this.scene.add(mesh);
+    (this.activeBuildRoot || this.scene).add(mesh);
     this.worldMeshes.push(mesh);
     return mesh;
   };
@@ -481,7 +536,7 @@ export class CartoonEngine {
     return this.addW(im, cast, recv);
   }
 
-  private buildBiomeWorld(biome: EnvironmentBiome, MAT: Record<string, THREE.Material>, _ctex: (c: HTMLCanvasElement, rep?: boolean) => THREE.CanvasTexture) {
+  private buildBiomeWorld(biome: EnvironmentBiome, MAT: Record<string, THREE.Material>, root: THREE.Group) {
     const rnd = P.rng(77);
 
     // Ground plane tailored to biome
@@ -489,7 +544,9 @@ export class CartoonEngine {
     const gPlane = new THREE.PlaneGeometry(2400, 2400, 1, 1);
     gPlane.rotateX(-Math.PI / 2);
     this.disposables.push(gPlane);
-    this.addW(new THREE.Mesh(gPlane, groundMat), false, true);
+    const gMesh = new THREE.Mesh(gPlane, groundMat);
+    if (biome === 'desert_dunes') gMesh.position.y = -0.35;
+    this.addW(gMesh, false, true);
 
     const blobTree = (x: number, z: number, s: number, mat: THREE.Material = MAT.leaf, trunkH = 0) => {
       const y0 = groundAt(x, z, 0, biome);
@@ -514,7 +571,7 @@ export class CartoonEngine {
           this.worldMeshes.push(o);
         }
       });
-      this.scene.add(g);
+      root.add(g);
       return g;
     };
 
@@ -548,7 +605,7 @@ export class CartoonEngine {
           this.worldMeshes.push(o);
         }
       });
-      this.scene.add(g);
+      root.add(g);
     };
 
     const roofGeo = (w: number, d: number, rise: number, over: number) => {
@@ -605,11 +662,11 @@ export class CartoonEngine {
           this.worldMeshes.push(o);
         }
       });
-      this.scene.add(g);
+      root.add(g);
       return g;
     };
 
-    const ribbon = (pts: [number, number][], w: number, mat: THREE.Material, lift = 0.06) => {
+    const ribbon = (pts: [number, number][], w: number, mat: THREE.Material, lift = 0.025) => {
       const curve = new THREE.CatmullRomCurve3(pts.map((pt) => new THREE.Vector3(pt[0], 0, pt[1])));
       const L = curve.getLength();
       const n = Math.max(8, Math.round(L / 1.5));
@@ -622,15 +679,17 @@ export class CartoonEngine {
         const d = curve.getTangentAt(t);
         const nx = -d.z;
         const nz = d.x;
+        const edgeLift = i === 0 || i === n ? -0.02 : lift;
         for (const s of [-1, 1]) {
           const x = pt.x + (nx * s * w) / 2;
           const z = pt.z + (nz * s * w) / 2;
-          pos.push(x, groundAt(x, z, 1, biome) + lift, z);
+          pos.push(x, groundAt(x, z, 1, biome) + edgeLift, z);
           uv.push(s * 0.5, (t * L) / w);
         }
         if (i < n) {
           const a = i * 2;
-          idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+          // Winding order facing +Y upward
+          idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
         }
       }
       const g = new THREE.BufferGeometry();
@@ -690,7 +749,7 @@ export class CartoonEngine {
       mesh.layers.set(NOINK);
       mesh.renderOrder = 2;
       mesh.visible = false;
-      this.scene.add(mesh);
+      root.add(mesh);
       return { mesh, mat, L };
     };
 
@@ -826,7 +885,7 @@ export class CartoonEngine {
             this.worldMeshes.push(o);
           }
         });
-        this.scene.add(g);
+        root.add(g);
       }
       for (const fl of VILLAGE.fields) {
         const g = new THREE.PlaneGeometry(fl[2], fl[3]);
@@ -871,7 +930,7 @@ export class CartoonEngine {
           this.worldMeshes.push(o);
         }
       });
-      this.scene.add(clinic);
+      root.add(clinic);
       blobTree(CLINIC[0] - 7, CLINIC[1] - 2, 2.2, MAT.leaf, 2.5);
 
       this.slab = new THREE.Mesh(bGeo, MAT.boulder);
@@ -895,8 +954,8 @@ export class CartoonEngine {
         }
       }
     } else if (biome === 'town_square') {
-      ribbon([[0, 60], [0, -40]], 7, MAT.lane, 0.03);
-      ribbon([[-50, 8], [50, 8]], 7, MAT.lane, 0.03);
+      ribbon([[0, 60], [0, -40]], 7, MAT.lane, 0.014);
+      ribbon([[-50, 8], [50, 8]], 7, MAT.lane, 0.022);
       const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 0.7, 16), MAT.stone);
       fountainBase.position.set(0, 0.35, 8);
       this.addW(fountainBase);
@@ -925,7 +984,7 @@ export class CartoonEngine {
       this.disposables.push(globeGeo, globeMat);
       const dummy = new THREE.Object3D();
       const postMats: THREE.Matrix4[] = [];
-      for (const [lx, lz] of [[-5, 16], [5, 16], [-5, 0], [5, 0], [-5, 30], [5, 30]]) {
+      for (const [lx, lz] of [[-6.8, 16], [6.8, 16], [-6.8, 0], [6.8, 0], [-6.8, 30], [6.8, 30]]) {
         dummy.position.set(lx, 1.6, lz);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
@@ -933,7 +992,7 @@ export class CartoonEngine {
         postMats.push(dummy.matrix.clone());
         const globe = new THREE.Mesh(globeGeo, globeMat);
         globe.position.set(lx, 3.3, lz);
-        this.scene.add(globe);
+        root.add(globe);
       }
       this.addInstanced(postGeo, MAT.metal, postMats, true, true);
       for (const [tx, tz] of [[-16, 18], [16, 18], [-15, -16], [15, -16]]) blobTree(tx, tz, 2.2, MAT.leaf, 2.4);
@@ -1014,13 +1073,15 @@ export class CartoonEngine {
       }
       this.addInstanced(bGeo, MAT.boulder, boulderMats, true, true);
     } else if (biome === 'desert_dunes') {
-      const dGeo = new THREE.PlaneGeometry(400, 400, 56, 56);
+      const dGeo = new THREE.PlaneGeometry(400, 400, 96, 96);
       dGeo.rotateX(-Math.PI / 2);
       const posAttr = dGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < posAttr.count; i++) {
         const x = posAttr.getX(i);
         const z = posAttr.getZ(i);
-        posAttr.setY(i, groundAt(x, z, 0, 'desert_dunes'));
+        const edge = Math.max(Math.abs(x), Math.abs(z));
+        const rimDrop = edge > 175 ? ((edge - 175) / 25) * 0.35 : 0;
+        posAttr.setY(i, groundAt(x, z, 0, 'desert_dunes') - rimDrop);
       }
       dGeo.computeVertexNormals();
       this.disposables.push(dGeo);
@@ -1051,7 +1112,7 @@ export class CartoonEngine {
       this.addW(coil);
       const globe = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
       globe.position.set(2.0, 1.65, -2.5);
-      this.scene.add(globe);
+      root.add(globe);
       const gear = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.2, 8, 18), MAT.metal);
       gear.position.set(0, 4.2, -11.4);
       this.addW(gear);
@@ -1077,7 +1138,7 @@ export class CartoonEngine {
       uniforms: { map: { value: map }, uPull: pullU },
       side: THREE.DoubleSide,
       vertexShader:
-        'uniform float uPull; varying vec2 vUv; varying float vZ; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); float d = length(mv.xyz); mv.xyz *= max(0.15, (d - uPull) / d); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+        'uniform float uPull; varying vec2 vUv; varying float vZ; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); float d = max(length(mv.xyz), 0.001); float pull = min(uPull, max(0.0, d - 0.55)); mv.xyz *= (d - pull) / d; vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
       fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying float vZ; void main(){ if (texture2D(map, vUv).a < 0.5) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, vZ); }',
     });
     this.disposables.push(m);
@@ -1090,6 +1151,13 @@ export class CartoonEngine {
     if (existing) {
       this.scene.remove(existing.mesh);
       this.scene.remove(existing.blob);
+      existing.tex.dispose();
+      existing.mesh.geometry.dispose();
+      (existing.mesh.material as THREE.Material).dispose();
+      existing.mesh.customDepthMaterial?.dispose();
+      (existing.mesh.userData.nd as THREE.Material | undefined)?.dispose();
+      existing.blob.geometry.dispose();
+      (existing.blob.material as THREE.Material).dispose();
     }
     const sc = DW > 600 ? 1.4 : 1.5;
     const cv = document.createElement('canvas');
@@ -1109,7 +1177,7 @@ export class CartoonEngine {
         .replace('#include <common>', '#include <common>\nuniform float uPull;')
         .replace(
           '#include <project_vertex>',
-          '#include <project_vertex>\n{ float d = length(mvPosition.xyz); mvPosition.xyz *= max(0.15, (d - uPull) / d); gl_Position = projectionMatrix * mvPosition; }'
+          '#include <project_vertex>\n{ float d = max(length(mvPosition.xyz), 0.001); float pull = min(uPull, max(0.0, d - 0.55)); mvPosition.xyz *= (d - pull) / d; gl_Position = projectionMatrix * mvPosition; }'
         );
     };
     const mesh = new THREE.Mesh(geo, mat);
@@ -1151,7 +1219,12 @@ export class CartoonEngine {
   private getFx(id: string, kind: FrameFx['kind']): FxEntry {
     const existing = this.fxCards.get(id);
     if (existing && existing.kind === kind) return existing;
-    if (existing) this.scene.remove(existing.mesh);
+    if (existing) {
+      this.scene.remove(existing.mesh);
+      existing.tex.dispose();
+      existing.mesh.geometry.dispose();
+      (existing.mesh.material as THREE.Material).dispose();
+    }
     const FXSIZE: Record<FrameFx['kind'], [number, number]> = {
       burst: [500, 500],
       puff: [300, 300],
@@ -1248,8 +1321,16 @@ export class CartoonEngine {
   }
 
   renderFrame(f: number, returnDataUrl = true): string {
+    if (this.contextLost || this.renderer.getContext().isContextLost()) {
+      throw new Error('WebGL context lost');
+    }
     const S = compileShotPlanFrameState(this.shotPlan, f);
-    this.setProgress(S.world.progress);
+    if (S.biome !== this.biome) {
+      this.setActiveBiome(S.biome);
+    }
+    if (S.biome === 'mountain_village') {
+      this.setProgress(S.world.progress);
+    }
 
     if (this.shortRoad) this.shortRoad.visible = !!S.world.short;
     for (const [r, v] of [
@@ -1301,7 +1382,7 @@ export class CartoonEngine {
       const DH = a.wide ? 1150 : 1000;
       const c = this.getCard(a.id, DW, DH);
       seen.add(a.id);
-      const key = a.kind + JSON.stringify(a.opts) + (a.outfitKey || '');
+      const key = a.kind + JSON.stringify(a.opts) + JSON.stringify(a.outfit) + (a.outfitKey || '');
       if (key !== c.key) {
         c.key = key;
         c.g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1312,18 +1393,31 @@ export class CartoonEngine {
         c.tex.needsUpdate = true;
       }
       const gy = groundAt(a.pos[0], a.pos[1], S.world.progress, S.biome);
-      const y = a.y ?? gy;
+      const gySlope = Math.max(
+        gy,
+        0.5 *
+          (groundAt(a.pos[0] + 0.25, a.pos[1], S.world.progress, S.biome) +
+            groundAt(a.pos[0] - 0.25, a.pos[1], S.world.progress, S.biome)),
+        0.5 *
+          (groundAt(a.pos[0], a.pos[1] + 0.25, S.world.progress, S.biome) +
+            groundAt(a.pos[0], a.pos[1] - 0.25, S.world.progress, S.biome))
+      );
+      const y = a.y ?? gySlope + 0.015;
       c.mesh.position.set(a.pos[0], y + (a.lift || 0), a.pos[1]);
       const s = a.scale || 1;
-      let mirror = 1;
-      if (a.kind === 'side' && a.dir) mirror = a.dir[0] * this._camR.x + a.dir[1] * this._camR.z < 0 ? -1 : 1;
+      let mirror = c.lastMirror ?? 1;
+      if (a.kind === 'side' && a.dir) {
+        const dot = a.dir[0] * this._camR.x + a.dir[1] * this._camR.z;
+        if (Math.abs(dot) > 0.08) mirror = dot < 0 ? -1 : 1;
+      }
+      c.lastMirror = mirror;
       c.mesh.scale.set(s * mirror, s, s);
       c.mesh.rotation.set(0, Math.atan2(this.camera.position.x - a.pos[0], this.camera.position.z - a.pos[1]), ((a.roll || 0) * Math.PI) / 180);
       (c.mesh.material as THREE.MeshBasicMaterial).color.setRGB(...S.light.card);
       c.pullU.value = a.pull ?? 0.3;
       c.mesh.visible = a.visible !== false;
       c.blob.visible = a.visible !== false && a.blob !== false && !a.lift;
-      c.blob.position.set(a.pos[0], gy + 0.03, a.pos[1]);
+      c.blob.position.set(a.pos[0], gySlope + 0.03, a.pos[1]);
       c.blob.scale.setScalar(s);
       c.blob.rotation.y = c.mesh.rotation.y;
     }
@@ -1415,6 +1509,7 @@ export class CartoonEngine {
     this.inkMat.uniforms.vign.value = S.vign ?? 0.18;
     this.fsQuad.material = this.inkMat;
     this.renderer.setRenderTarget(this.rtPost);
+    this.renderer.clear();
     this.renderer.render(this.fsScene, this.fsCam);
 
     // Pass 4: lens blur -> screen
@@ -1422,6 +1517,7 @@ export class CartoonEngine {
     this.dofMat.uniforms.cInf.value = S.dof.cInf * this.px;
     this.fsQuad.material = this.dofMat;
     this.renderer.setRenderTarget(null);
+    this.renderer.clear();
     this.renderer.render(this.fsScene, this.fsCam);
 
     return returnDataUrl ? this.canvas.toDataURL('image/jpeg', 0.86) : '';

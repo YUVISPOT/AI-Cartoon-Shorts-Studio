@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
 import { CHARACTER_CATALOG, hydrateCharacterFromAi, type AiCharacterAppearance } from '../src/engine/cast';
 import {
   isPlaceholderCharacterList,
@@ -36,6 +36,92 @@ export function getAiClient(apiVersion = 'v1beta'): GoogleGenAI {
   });
 }
 
+export interface ParsedGeminiJson<T> {
+  data: T | null;
+  rawText: string;
+  finishReason?: string;
+  blockReason?: string;
+}
+
+export function extractResponseText(response: GenerateContentResponse): string {
+  const direct = typeof response.text === 'string' ? response.text.trim() : '';
+  if (direct) return direct;
+  const parts = response.candidates?.[0]?.content?.parts || [];
+  const joined = parts
+    .filter((p) => !(p as { thought?: boolean }).thought && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join('')
+    .trim();
+  return joined;
+}
+
+export function parseJsonFromGeminiResponse<T>(response: GenerateContentResponse): ParsedGeminiJson<T> {
+  const finishReason = response.candidates?.[0]?.finishReason;
+  const blockReason = response.promptFeedback?.blockReason;
+  const rawText = extractResponseText(response);
+  if (!rawText) {
+    return { data: null, rawText: '', finishReason, blockReason };
+  }
+
+  const stripped = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    return { data: JSON.parse(stripped) as T, rawText, finishReason, blockReason };
+  } catch {
+    const start = stripped.indexOf('{');
+    const end = stripped.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return {
+          data: JSON.parse(stripped.slice(start, end + 1)) as T,
+          rawText,
+          finishReason,
+          blockReason,
+        };
+      } catch {
+        // fall through
+      }
+    }
+    return { data: null, rawText, finishReason, blockReason };
+  }
+}
+
+function isFatalGeminiError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes('GEMINI_API_KEY is not configured') ||
+    msg.includes('API_KEY_INVALID') ||
+    msg.includes('PERMISSION_DENIED') ||
+    msg.includes('NOT_FOUND')
+  );
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function withGeminiRetry<T>(
+  operationName: string,
+  fn: (attempt: number) => Promise<T>,
+  maxAttempts = 3
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn(attempt);
+    } catch (err) {
+      lastErr = err;
+      if (isFatalGeminiError(err) || attempt === maxAttempts) {
+        break;
+      }
+      await delay(500 * attempt);
+    }
+  }
+  const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
+  throw new Error(msg || `${operationName} failed after ${maxAttempts} attempts.`);
+}
+
 export async function generateIdeas(params: {
   topic?: string;
   genre?: string;
@@ -48,9 +134,10 @@ export async function generateIdeas(params: {
     : 'Cover diverse eras and themes: unsung historical feats, folklore twists, clever animals, impossible engineering, everyday kindness, or comic rivalries.';
   const genreHint = params.genre?.trim() ? `Preferred genre tone: ${params.genre.trim()}.` : '';
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: `You are a veteran cartoon shorts director creating vertical 9:16 animated shorts (${dur}s runtime, YouTube Shorts / Reels / TikTok).
+  const parsed = await withGeminiRetry('generateIdeas', async () => {
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: `You are a veteran cartoon shorts director creating vertical 9:16 animated shorts (${dur}s runtime, YouTube Shorts / Reels / TikTok).
 Generate 10 distinct, visually vivid cartoon short story ideas.
 ${topicHint}
 ${genreHint}
@@ -61,44 +148,48 @@ Rules for every idea:
 3. Include a punchy 1-sentence hookLine (under 18 words) that pulls viewers in during seconds 0–3.
 4. Include 3-4 specific visualMoments (concrete physical props, camera reveals, or character actions).
 5. Classify historicalStatus honestly ("Documented History", "Disputed Account", "Folklore", or "Original Fiction").`,
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          ideas: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                id: { type: Type.STRING },
-                title: { type: Type.STRING },
-                premise: { type: Type.STRING },
-                genre: { type: Type.STRING },
-                targetDurationSec: { type: Type.NUMBER },
-                hookLine: { type: Type.STRING },
-                twist: { type: Type.STRING },
-                visualMoments: { type: Type.ARRAY, items: { type: Type.STRING } },
-                historicalStatus: {
-                  type: Type.STRING,
-                  enum: ['Documented History', 'Disputed Account', 'Folklore', 'Original Fiction'],
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            ideas: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  title: { type: Type.STRING },
+                  premise: { type: Type.STRING },
+                  genre: { type: Type.STRING },
+                  targetDurationSec: { type: Type.NUMBER },
+                  hookLine: { type: Type.STRING },
+                  twist: { type: Type.STRING },
+                  visualMoments: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  historicalStatus: {
+                    type: Type.STRING,
+                    enum: ['Documented History', 'Disputed Account', 'Folklore', 'Original Fiction'],
+                  },
                 },
+                required: ['id', 'title', 'premise', 'genre', 'targetDurationSec', 'hookLine', 'twist', 'visualMoments', 'historicalStatus'],
               },
-              required: ['id', 'title', 'premise', 'genre', 'targetDurationSec', 'hookLine', 'twist', 'visualMoments', 'historicalStatus'],
             },
           },
+          required: ['ideas'],
         },
-        required: ['ideas'],
       },
-    },
+    });
+
+    const out = parseJsonFromGeminiResponse<{ ideas?: StoryIdea[] }>(response);
+    if (!out.data?.ideas?.length) {
+      const reason = out.blockReason || out.finishReason || 'empty response';
+      throw new Error(`Gemini returned an empty idea list (${reason}). Please try again.`);
+    }
+    return out.data.ideas;
   });
 
-  const parsed = JSON.parse(response.text || '{}') as { ideas?: StoryIdea[] };
-  if (!parsed.ideas?.length) {
-    throw new Error('Gemini returned an empty idea list. Please try again.');
-  }
-  return parsed.ideas.slice(0, 10).map((idea, idx) => ({
+  return parsed.slice(0, 10).map((idea, idx) => ({
     ...idea,
     id: idea.id || `idea-${Date.now()}-${idx}`,
     targetDurationSec: Math.round(idea.targetDurationSec || dur),
@@ -115,9 +206,10 @@ export async function generateScript(params: {
   const wps = params.voicePaceWps || 3.1;
   const targetWords = Math.round(dur * wps);
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: `Write a spoken narration script for a ${dur}-second vertical cartoon short based on:
+  const parsed = await withGeminiRetry('generateScript', async () => {
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: `Write a spoken narration script for a ${dur}-second vertical cartoon short based on:
 Title: ${params.idea.title}
 Premise: ${params.idea.premise}
 Hook: ${params.idea.hookLine}
@@ -135,34 +227,38 @@ Requirements:
   5. Payoff & Satisfying Closing Line
 - Also return a concise visualPlanSummary (2-3 sentences describing visual progression) and pick the best matching 3D environment biome from:
   mountain_village, town_square, bridge_river, castle_cliff, desert_dunes, lab_workshop`,
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          script: { type: Type.STRING },
-          visualPlanSummary: { type: Type.STRING },
-          recommendedBiome: {
-            type: Type.STRING,
-            enum: ['mountain_village', 'town_square', 'bridge_river', 'castle_cliff', 'desert_dunes', 'lab_workshop'],
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            script: { type: Type.STRING },
+            visualPlanSummary: { type: Type.STRING },
+            recommendedBiome: {
+              type: Type.STRING,
+              enum: ['mountain_village', 'town_square', 'bridge_river', 'castle_cliff', 'desert_dunes', 'lab_workshop'],
+            },
           },
+          required: ['script', 'visualPlanSummary', 'recommendedBiome'],
         },
-        required: ['script', 'visualPlanSummary', 'recommendedBiome'],
       },
-    },
+    });
+
+    const out = parseJsonFromGeminiResponse<{
+      script?: string;
+      visualPlanSummary?: string;
+      recommendedBiome?: EnvironmentBiome;
+    }>(response);
+    if (!out.data?.script?.trim()) {
+      const reason = out.blockReason || out.finishReason || 'empty response';
+      throw new Error(`Gemini returned an empty script (${reason}).`);
+    }
+    return out.data;
   });
 
-  const parsed = JSON.parse(response.text || '{}') as {
-    script?: string;
-    visualPlanSummary?: string;
-    recommendedBiome?: EnvironmentBiome;
-  };
-  if (!parsed.script?.trim()) {
-    throw new Error('Gemini returned an empty script.');
-  }
   return {
-    script: parsed.script.trim(),
+    script: parsed.script!.trim(),
     visualPlanSummary: parsed.visualPlanSummary?.trim() || '',
     recommendedBiome: parsed.recommendedBiome || 'town_square',
   };
@@ -275,11 +371,40 @@ export interface RawShotPlanResponse {
   shots?: Partial<ShotSpec>[];
 }
 
+export interface PhraseWindow {
+  index: number;
+  text: string;
+  startFrame: number;
+  endFrame: number;
+}
+
+/**
+ * Aligns shots returned for a batch window back to their exact global phrase indices,
+ * handling both global indices and 0-based relative indices emitted by a batch call.
+ */
+export function normalizeBatchShots(
+  batchWindows: PhraseWindow[],
+  returnedShots: Partial<ShotSpec>[]
+): Partial<ShotSpec>[] {
+  if (!returnedShots.length || !batchWindows.length) return [];
+  const validIndices = new Set(batchWindows.map((w) => w.index));
+  const globalMatches = returnedShots.filter(
+    (s) => typeof s.index === 'number' && validIndices.has(s.index)
+  );
+  if (globalMatches.length > 0) {
+    return globalMatches;
+  }
+  return returnedShots.slice(0, batchWindows.length).map((s, i) => ({
+    ...s,
+    index: batchWindows[i].index,
+  }));
+}
+
 export function reconcileShotPlanResult(params: {
   raw: RawShotPlanResponse;
   existingCharacters: CharacterDef[];
   preserveExistingCharacters: boolean;
-  phraseWindows: { index: number; text: string; startFrame: number; endFrame: number }[];
+  phraseWindows: PhraseWindow[];
   chosenBiome: EnvironmentBiome;
   musicMood: ShotPlan['musicMood'];
   fps?: number;
@@ -375,6 +500,132 @@ export function reconcileShotPlanResult(params: {
   });
 }
 
+const SHOT_ITEM_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    index: { type: Type.NUMBER },
+    title: { type: Type.STRING },
+    sceneDescription: { type: Type.STRING },
+    lighting: { type: Type.STRING, enum: ['day', 'morning', 'golden', 'night', 'memory'] },
+    cameraAngle: { type: Type.STRING },
+    cameraMovement: {
+      type: Type.STRING,
+      enum: [
+        'push_in',
+        'pull_back',
+        'crane_down',
+        'crane_up',
+        'pan_orbit',
+        'aerial_reveal',
+        'track_side',
+        'whip_dramatic',
+        'static',
+        'pan_smooth',
+        'dolly_smooth',
+        'tracking',
+      ],
+    },
+    camStartPos: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+    camStartLook: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+    camEndPos: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+    camEndLook: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+    fovStart: { type: Type.NUMBER },
+    fovEnd: { type: Type.NUMBER },
+    isTwist: { type: Type.BOOLEAN },
+    flashAtStart: { type: Type.BOOLEAN },
+    fxHints: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING, enum: ['burst', 'chips', 'puff', 'smoke', 'birds', 'glow', 'shards'] },
+    },
+    actors: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          characterId: { type: Type.STRING },
+          view: { type: Type.STRING, enum: ['front', 'side'] },
+          x: { type: Type.NUMBER },
+          z: { type: Type.NUMBER },
+          moveToX: { type: Type.NUMBER },
+          moveToZ: { type: Type.NUMBER },
+          mode: { type: Type.STRING, enum: ['stand', 'walk', 'run', 'march', 'stroll', 'hammer', 'sit', 'fall', 'push'] },
+          expression: {
+            type: Type.STRING,
+            enum: ['neutral', 'stern', 'grin', 'laugh', 'whistle', 'nervous', 'shock', 'relief', 'relief_open', 'dazed', 'pained', 'smile', 'smile_closed', 'sad', 'stubborn', 'strain', 'soft', 'squint', 'mock', 'worried', 'calm'],
+          },
+          armL: { type: Type.STRING, enum: ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'] },
+          armR: { type: Type.STRING, enum: ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'] },
+          prop: { type: Type.STRING, enum: ['shako', 'icecream', 'hammer', 'pot', 'rifle', 'musket', 'shotgun', 'pistol', 'sword'] },
+        },
+        required: ['characterId', 'view', 'x', 'z', 'mode', 'expression'],
+      },
+    },
+    sfxCues: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          kind: {
+            type: Type.STRING,
+            enum: ['rock_hit', 'whoosh', 'step_soft', 'crash_big', 'crack_sharp', 'cuckoo', 'clay_break', 'splash_big', 'bird_chirps', 'crickets', 'breeze', 'clink', 'tap', 'hurrah', 'applause', 'hammer_hit', 'ting'],
+          },
+          offsetSec: { type: Type.NUMBER },
+        },
+        required: ['kind', 'offsetSec'],
+      },
+    },
+  },
+  required: [
+    'index',
+    'title',
+    'sceneDescription',
+    'lighting',
+    'cameraAngle',
+    'cameraMovement',
+    'camStartPos',
+    'camStartLook',
+    'camEndPos',
+    'camEndLook',
+    'fovStart',
+    'fovEnd',
+    'actors',
+    'sfxCues',
+  ],
+};
+
+const CHARACTER_ITEM_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    id: { type: Type.STRING },
+    name: { type: Type.STRING },
+    role: { type: Type.STRING },
+    presetId: {
+      type: Type.STRING,
+      enum: CHARACTER_CATALOG.map((c) => c.presetId),
+    },
+    appearance: {
+      type: Type.OBJECT,
+      properties: {
+        species: {
+          type: Type.STRING,
+          enum: ['human', 'pig', 'monkey', 'cat', 'dog', 'bear', 'rabbit', 'fox', 'frog', 'duck', 'lion', 'robot'],
+        },
+        furColor: { type: Type.STRING },
+        topColor: { type: Type.STRING },
+        pantsColor: { type: Type.STRING },
+        dressColor: { type: Type.STRING },
+        skinColor: { type: Type.STRING },
+        hairColor: { type: Type.STRING },
+        beardColor: { type: Type.STRING },
+        hat: { type: Type.STRING, enum: ['shako', 'shako_tall', 'cap', 'hair', 'long_hair', 'tophat', 'bonnet', 'crown', 'chef', 'none'] },
+        build: { type: Type.STRING, enum: ['adult', 'stout', 'kid'] },
+        hasMoustache: { type: Type.BOOLEAN },
+      },
+    },
+  },
+  required: ['id', 'name', 'role', 'presetId'],
+};
+
 export async function generateShotPlan(params: {
   title: string;
   script: string;
@@ -389,7 +640,7 @@ export async function generateShotPlan(params: {
   const ai = getAiClient();
   const fps = 30;
 
-  let phraseWindows: { index: number; text: string; startFrame: number; endFrame: number }[] = [];
+  let phraseWindows: PhraseWindow[] = [];
   if (params.timing?.phrases?.length) {
     phraseWindows = params.timing.phrases.map((p: PhraseTiming, idx: number) => ({
       index: idx,
@@ -419,22 +670,43 @@ export async function generateShotPlan(params: {
   const realExisting = isPlaceholderCharacterList(params.characters) ? [] : params.characters;
   const preserveExisting = Boolean(params.preserveCharacters && realExisting.length > 0);
   const totalFrames = phraseWindows[phraseWindows.length - 1]?.endFrame || Math.round(params.targetDurationSec * fps);
-
-  const charSummary = preserveExisting
-    ? `Locked User Cast (MUST use these exact IDs and names): ${realExisting.map((c) => `${c.id} ("${c.name}", role: ${c.role})`).join('; ')}`
-    : 'Fresh Cast Required: Extract EVERY named or key character directly from the script (2 to 4 characters). Give each an explicit slug id (e.g. "oliver_pig", "fluffy_rabbit"), exact script name, story role, exact matching presetId (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion, robot), AND custom appearance (species, furColor, topColor, pantsColor, dressColor, build) so they unmistakably match the story. If a character is an animal or creature, you MUST select that animal presetId and set appearance.species to the matching animal.';
   const catalogList = CHARACTER_CATALOG.map((t) => `${t.presetId}: ${t.label}`).join(', ');
 
-  const biomePrompt =
-    params.biome === 'auto'
-      ? `Primary Biome: AUTO-SELECT the single best biome from (${Object.keys(BIOME_ANCHORS).join(', ')}) matching the script setting and set recommendedBiome.\nSpatial Stage Rules:\n${Object.entries(BIOME_ANCHORS)
-          .map(([k, v]) => `- ${k}: ${v}`)
-          .join('\n')}`
-      : `Primary Biome: ${params.biome}\nSpatial Stage Rule: ${BIOME_ANCHORS[params.biome]}`;
+  const initialCharGuidance = preserveExisting
+    ? `Locked User Cast (MUST use these exact IDs and names): ${realExisting.map((c) => `${c.id} ("${c.name}", role: ${c.role})`).join('; ')}`
+    : 'Fresh Cast Required: Extract EVERY named or key character directly from the script (2 to 4 characters). Give each an explicit slug id (e.g. "oliver_pig", "farmer_joe"), exact script name, story role, exact matching presetId (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion, robot, soldier, officer, townsfolk_m, etc.), AND custom appearance (species, furColor, topColor, pantsColor, dressColor, build) so they unmistakably match the story. If a character is an animal or creature, you MUST select that animal presetId and set appearance.species to the matching animal.';
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: `You are the 3D Cartoon Director converting a narrated story into a tightly synchronized, faithful ShotPlan for our Three.js billboard-toon animation engine.
+  const runBatch = async (
+    batchWindows: PhraseWindow[],
+    options: {
+      includeCastAndMeta: boolean;
+      lockedCharacters?: RawShotPlanResponse['characters'];
+      lockedBiome?: EnvironmentBiome;
+    }
+  ): Promise<RawShotPlanResponse> => {
+    const activeBiomePrompt =
+      options.lockedBiome
+        ? `Primary Biome: ${options.lockedBiome}\nSpatial Stage Rule: ${BIOME_ANCHORS[options.lockedBiome]}`
+        : params.biome === 'auto'
+        ? `Primary Biome: AUTO-SELECT the single best biome from (${Object.keys(BIOME_ANCHORS).join(', ')}) matching the script setting and set recommendedBiome.\nSpatial Stage Rules:\n${Object.entries(BIOME_ANCHORS)
+            .map(([k, v]) => `- ${k}: ${v}`)
+            .join('\n')}`
+        : `Primary Biome: ${params.biome}\nSpatial Stage Rule: ${BIOME_ANCHORS[params.biome]}`;
+
+    const lockedCastPrompt = options.lockedCharacters?.length
+      ? `Locked Cast (MUST use ONLY these exact characterId values): ${options.lockedCharacters
+          .map((c) => `${c.id} ("${c.name}", role: ${c.role}, species: ${c.appearance?.species || 'human'})`)
+          .join('; ')}`
+      : initialCharGuidance;
+
+    const rangeLabel = `${batchWindows[0].index}..${batchWindows[batchWindows.length - 1].index}`;
+
+    return withGeminiRetry(
+      `generateShotPlan[${rangeLabel}]`,
+      async () => {
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `You are the 3D Cartoon Director converting a narrated story into a tightly synchronized, faithful ShotPlan for our Three.js billboard-toon animation engine. Keep descriptions concise and crisp.
 
 Story Title: ${params.title}
 ${params.visualPlanSummary ? `Visual Arc Note: ${params.visualPlanSummary}\n` : ''}Full Narration Script:
@@ -442,183 +714,143 @@ ${params.visualPlanSummary ? `Visual Arc Note: ${params.visualPlanSummary}\n` : 
 ${params.script}
 """
 
-${biomePrompt}
+${activeBiomePrompt}
 Total Frames: ${totalFrames} at ${fps} FPS.
-Cast Guidance: ${charSummary}
-Available Character Outfit Presets: ${catalogList}
-
-Phrase Windows (produce EXACTLY 1 shot per index 0..${phraseWindows.length - 1}; preserve the index numbers strictly):
-${phraseWindows.map((w) => `Shot ${w.index} [frames ${w.startFrame}..${w.endFrame}] (${((w.endFrame - w.startFrame) / fps).toFixed(2)}s): "${w.text}"`).join('\n')}
+Cast Guidance: ${lockedCastPrompt}
+${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}
+Phrase Windows to generate NOW (produce EXACTLY 1 shot for EACH index listed below; keep each index number exact):
+${batchWindows.map((w) => `Shot ${w.index} [frames ${w.startFrame}..${w.endFrame}] (${((w.endFrame - w.startFrame) / fps).toFixed(2)}s): "${w.text}"`).join('\n')}
 
 Strict Faithfulness & Framing Rules:
-1. FIDELITY TO SCRIPT: Every shot MUST visually stage what its specific spoken phrase describes (e.g. if a character walks, runs, hammers, discovers a friend, argues, celebrates, drops something, or looks worried/shocked, place THAT character in frame with that exact action, facing/view, arm pose, expression, and FX/prop!). Never put unrelated random characters or filler idle scenes.
-2. ANIMAL & SPECIES ACCURACY (MANDATORY): If a character in the story is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion) or robot, you MUST set appearance.species to that exact animal AND choose the matching presetId ('pig', 'rabbit', etc.). NEVER use human presets like modern_man or modern_woman to represent a pig, rabbit, or other animal! Maintain each character's species and appearance consistently across every single shot.
-3. SPATIAL PLACEMENT: Respect the biome's Spatial Stage Rule strictly! Keep characters within valid ground zones, spread multiple characters ~1.4m–3.0m apart so they don't overlap, and NEVER place them inside obstacles, walls, fountains, or water.
-4. CINEMATIC CAMERA CHOREOGRAPHY: Frame the shot's active actors intentionally for vertical 9:16 video!
-   - Support establishing wide shots, medium shots, close-ups, extreme close-ups, over-the-shoulder, low angles, high angles, tracking shots, smooth pans, smooth dollys, and static shots.
-   - Use 'static' camera movement when a locked-off, steady shot is most cinematic for dialogue or key emotional beats.
-   - Aim camStartLook and camEndLook at the active actors' chest/eye height (~1.0m–1.4m above local ground).
-   - Distance: 1.8m–3.0m for close-ups, 3.5m–8m for medium action, 10m–30m for wide establishes.
-5. EXPRESSIONS & POSES: Vary views ('front' for reactions/dialogue, 'side' for walking/running/hammering), modes ('stand','walk','march','stroll','hammer','sit','fall','push'), armL/armR poses ('hang','hip','belly','point','temple','up','pot','shoulder','chin','knee'), fxHints, and SFX cues aligned inside each shot.`,
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          recommendedBiome: {
-            type: Type.STRING,
-            enum: ['mountain_village', 'town_square', 'bridge_river', 'castle_cliff', 'desert_dunes', 'lab_workshop'],
-          },
-          twistFrame: { type: Type.NUMBER },
-          characters: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                id: { type: Type.STRING },
-                name: { type: Type.STRING },
-                role: { type: Type.STRING },
-                presetId: {
-                  type: Type.STRING,
-                  enum: CHARACTER_CATALOG.map((c) => c.presetId),
-                },
-                appearance: {
+1. FIDELITY TO SCRIPT: Every shot MUST visually stage what its specific spoken phrase describes (exact action, facing/view, arm pose, expression, prop, FX). Never invent unrelated idle filler.
+2. ANIMAL & SPECIES ACCURACY (MANDATORY): If a character is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion) or robot, set appearance.species to that exact animal AND choose the matching presetId ('pig', 'rabbit', etc.). Quadruped animals such as pigs walk on all fours — prefer view:'side' whenever they walk, run, stroll, or trot so their 4-legged stride reads clearly. Use mode:'run' for urgent travel or chase beats, 'walk' for normal travel, and 'stroll' for relaxed movement.
+3. SPATIAL PLACEMENT: Respect the biome's Spatial Stage Rule strictly! Spread multiple characters ~1.4m–3.0m apart and NEVER place them inside obstacles, walls, fountains, or water.
+4. CINEMATIC 9:16 CAMERA: Aim camStartLook at actors' START position and camEndLook at actors' END position (~0.65m height for quadrupeds/small animals, ~1.0m–1.4m for humans). Keep cameras ~2.5m–16m away so characters frame cleanly inside vertical 9:16.
+5. EXPRESSIONS & POSES: Vary views ('front' or 'side'), modes, armL/armR poses, fxHints, and sfxCues inside each shot.
+5A. CINEMATIC COVERAGE: Deliberately vary shot scale and camera movement across adjacent shots: use wide establishing views for new locations, medium two-shots for interactions, close framing for important reactions, and low/high angles only when motivated by the story. Avoid repeating the same camera movement for three consecutive shots. Use smooth push-ins, pull-backs, lateral tracking, crane reveals, and controlled pans where appropriate; keep faces and key actions inside the vertical 9:16 safe area.
+5B. CHARACTER CONTINUITY: Reuse the exact locked characterId for every recurring character. Do not redesign, rename, recolor, resize, or change clothing for a recurring character between shots. Express emotion through pose, face, and camera framing rather than changing their model.
+6. WEAPONS & SHOOTING FIDELITY: When the script describes shooting, firearms, guns, muskets, rifles, or hunters/farmers shooting (e.g. "the farmer shot the pig"), ALWAYS assign a weapon prop ('rifle', 'musket', 'shotgun', or 'pistol') to the shooter actor, set flashAtStart: true, and include a sfxCue with kind: 'crack_sharp' or 'rock_hit'.`,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: options.includeCastAndMeta
+              ? {
                   type: Type.OBJECT,
                   properties: {
-                    species: {
+                    recommendedBiome: {
                       type: Type.STRING,
-                      enum: ['human', 'pig', 'monkey', 'cat', 'dog', 'bear', 'rabbit', 'fox', 'frog', 'duck', 'lion', 'robot'],
+                      enum: ['mountain_village', 'town_square', 'bridge_river', 'castle_cliff', 'desert_dunes', 'lab_workshop'],
                     },
-                    furColor: { type: Type.STRING },
-                    topColor: { type: Type.STRING },
-                    pantsColor: { type: Type.STRING },
-                    dressColor: { type: Type.STRING },
-                    skinColor: { type: Type.STRING },
-                    hairColor: { type: Type.STRING },
-                    beardColor: { type: Type.STRING },
-                    hat: { type: Type.STRING, enum: ['shako', 'shako_tall', 'cap', 'hair', 'long_hair', 'tophat', 'bonnet', 'crown', 'chef', 'none'] },
-                    build: { type: Type.STRING, enum: ['adult', 'stout', 'kid'] },
-                    hasMoustache: { type: Type.BOOLEAN },
+                    twistFrame: { type: Type.NUMBER },
+                    characters: { type: Type.ARRAY, items: CHARACTER_ITEM_SCHEMA },
+                    shots: { type: Type.ARRAY, items: SHOT_ITEM_SCHEMA },
                   },
+                  required: ['twistFrame', 'characters', 'shots'],
+                }
+              : {
+                  type: Type.OBJECT,
+                  properties: {
+                    shots: { type: Type.ARRAY, items: SHOT_ITEM_SCHEMA },
+                  },
+                  required: ['shots'],
                 },
-              },
-              required: ['id', 'name', 'role', 'presetId'],
-            },
           },
-          shots: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                index: { type: Type.NUMBER },
-                title: { type: Type.STRING },
-                sceneDescription: { type: Type.STRING },
-                lighting: { type: Type.STRING, enum: ['day', 'morning', 'golden', 'night', 'memory'] },
-                cameraAngle: { type: Type.STRING },
-                cameraMovement: {
-                  type: Type.STRING,
-                  enum: [
-                    'push_in',
-                    'pull_back',
-                    'crane_down',
-                    'crane_up',
-                    'pan_orbit',
-                    'aerial_reveal',
-                    'track_side',
-                    'whip_dramatic',
-                    'static',
-                    'pan_smooth',
-                    'dolly_smooth',
-                    'tracking',
-                  ],
-                },
-                camStartPos: { type: Type.ARRAY, items: { type: Type.NUMBER } },
-                camStartLook: { type: Type.ARRAY, items: { type: Type.NUMBER } },
-                camEndPos: { type: Type.ARRAY, items: { type: Type.NUMBER } },
-                camEndLook: { type: Type.ARRAY, items: { type: Type.NUMBER } },
-                fovStart: { type: Type.NUMBER },
-                fovEnd: { type: Type.NUMBER },
-                isTwist: { type: Type.BOOLEAN },
-                flashAtStart: { type: Type.BOOLEAN },
-                fxHints: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING, enum: ['burst', 'chips', 'puff', 'smoke', 'birds', 'glow', 'shards'] },
-                },
-                actors: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      characterId: { type: Type.STRING },
-                      view: { type: Type.STRING, enum: ['front', 'side'] },
-                      x: { type: Type.NUMBER },
-                      z: { type: Type.NUMBER },
-                      moveToX: { type: Type.NUMBER },
-                      moveToZ: { type: Type.NUMBER },
-                      mode: { type: Type.STRING, enum: ['stand', 'walk', 'march', 'stroll', 'hammer', 'sit', 'fall', 'push'] },
-                      expression: {
-                        type: Type.STRING,
-                        enum: ['neutral', 'stern', 'grin', 'laugh', 'whistle', 'nervous', 'shock', 'relief', 'relief_open', 'dazed', 'pained', 'smile', 'smile_closed', 'sad', 'stubborn', 'strain', 'soft', 'squint', 'mock', 'worried', 'calm'],
-                      },
-                      armL: { type: Type.STRING, enum: ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'] },
-                      armR: { type: Type.STRING, enum: ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'] },
-                      prop: { type: Type.STRING, enum: ['shako', 'icecream', 'hammer', 'pot'] },
-                    },
-                    required: ['characterId', 'view', 'x', 'z', 'mode', 'expression'],
-                  },
-                },
-                sfxCues: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      kind: {
-                        type: Type.STRING,
-                        enum: ['rock_hit', 'whoosh', 'step_soft', 'crash_big', 'crack_sharp', 'cuckoo', 'clay_break', 'splash_big', 'bird_chirps', 'crickets', 'breeze', 'clink', 'tap', 'hurrah', 'applause', 'hammer_hit', 'ting'],
-                      },
-                      offsetSec: { type: Type.NUMBER },
-                    },
-                    required: ['kind', 'offsetSec'],
-                  },
-                },
-              },
-              required: [
-                'index',
-                'title',
-                'sceneDescription',
-                'lighting',
-                'cameraAngle',
-                'cameraMovement',
-                'camStartPos',
-                'camStartLook',
-                'camEndPos',
-                'camEndLook',
-                'fovStart',
-                'fovEnd',
-                'actors',
-                'sfxCues',
-              ],
-            },
-          },
-        },
-        required: ['twistFrame', 'characters', 'shots'],
-      },
-    },
-  });
+        });
 
-  const raw = JSON.parse(response.text || '{}') as RawShotPlanResponse;
-  if (!raw.shots?.length) {
-    throw new Error('Gemini returned an empty shot plan.');
-  }
+        const parsed = parseJsonFromGeminiResponse<RawShotPlanResponse>(response);
+        if (!parsed.data?.shots?.length) {
+          const detail = parsed.blockReason || parsed.finishReason || 'empty JSON';
+          console.warn(`[gemini] empty shot plan batch [${rangeLabel}]: ${detail}`);
+          throw new Error(`Gemini returned an empty shot plan (${detail}).`);
+        }
+        return {
+          ...parsed.data,
+          shots: normalizeBatchShots(batchWindows, parsed.data.shots),
+        };
+      },
+      batchWindows.length > 6 ? 1 : 2
+    );
+  };
+
+  const runBatchWithSplit = async (
+    batchWindows: PhraseWindow[],
+    options: {
+      includeCastAndMeta: boolean;
+      lockedCharacters?: RawShotPlanResponse['characters'];
+      lockedBiome?: EnvironmentBiome;
+    }
+  ): Promise<RawShotPlanResponse> => {
+    try {
+      return await runBatch(batchWindows, options);
+    } catch (err) {
+      if (isFatalGeminiError(err) || batchWindows.length <= 3) {
+        throw err;
+      }
+      const mid = Math.ceil(batchWindows.length / 2);
+      const firstHalf = await runBatchWithSplit(batchWindows.slice(0, mid), options);
+      const nextBiome =
+        options.lockedBiome ||
+        (firstHalf.recommendedBiome && firstHalf.recommendedBiome in BIOME_ANCHORS
+          ? firstHalf.recommendedBiome
+          : undefined);
+      const nextChars = options.lockedCharacters?.length ? options.lockedCharacters : firstHalf.characters;
+      const secondHalf = await runBatchWithSplit(batchWindows.slice(mid), {
+        includeCastAndMeta: false,
+        lockedCharacters: nextChars,
+        lockedBiome: nextBiome,
+      });
+      return {
+        recommendedBiome: firstHalf.recommendedBiome,
+        twistFrame: firstHalf.twistFrame,
+        characters: nextChars,
+        shots: [...(firstHalf.shots || []), ...(secondHalf.shots || [])],
+      };
+    }
+  };
+
+  // Use single pass up to 16 phrases for minimal latency; subdivide automatically on >16 or empty/truncated batch
+  const MAX_BATCH = 16;
+  const firstSlice = phraseWindows.slice(0, MAX_BATCH);
+  const firstRes = await runBatchWithSplit(firstSlice, { includeCastAndMeta: true });
 
   const chosenBiome: EnvironmentBiome =
     params.biome === 'auto'
-      ? (raw.recommendedBiome && raw.recommendedBiome in BIOME_ANCHORS ? raw.recommendedBiome : 'town_square')
+      ? (firstRes.recommendedBiome && firstRes.recommendedBiome in BIOME_ANCHORS ? firstRes.recommendedBiome : 'town_square')
       : params.biome;
 
+  const allShots: Partial<ShotSpec>[] = [...(firstRes.shots || [])];
+  const lockedCharacters = firstRes.characters;
+
+  if (phraseWindows.length > MAX_BATCH) {
+    const remainingChunks: PhraseWindow[][] = [];
+    for (let i = MAX_BATCH; i < phraseWindows.length; i += MAX_BATCH) {
+      remainingChunks.push(phraseWindows.slice(i, i + MAX_BATCH));
+    }
+    const restResults = await Promise.all(
+      remainingChunks.map((chunk) =>
+        runBatchWithSplit(chunk, {
+          includeCastAndMeta: false,
+          lockedCharacters,
+          lockedBiome: chosenBiome,
+        })
+      )
+    );
+    for (const r of restResults) {
+      if (r.shots?.length) allShots.push(...r.shots);
+    }
+  }
+
+  if (!allShots.length) {
+    throw new Error('Gemini returned an empty shot plan.');
+  }
+
   return reconcileShotPlanResult({
-    raw,
+    raw: {
+      recommendedBiome: chosenBiome,
+      twistFrame: firstRes.twistFrame,
+      characters: lockedCharacters,
+      shots: allShots,
+    },
     existingCharacters: params.characters,
     preserveExistingCharacters: preserveExisting,
     phraseWindows,

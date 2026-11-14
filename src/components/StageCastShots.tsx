@@ -174,6 +174,9 @@ export function StageCastShots({
 
   return (
     <div className="space-y-6">
+      <div className="rounded-lg border border-emerald-400/20 bg-emerald-500/[0.06] px-4 py-3 text-xs text-emerald-200">
+        <strong>Character continuity:</strong> Character model seeds, species and outfits stay consistent across shots. Regenerating one shot keeps the existing cast and leaves the other shots unchanged.
+      </div>
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
           <h2 className="font-display text-xl font-semibold text-white">Stage 4: Cast, Environment & Shot Plan</h2>

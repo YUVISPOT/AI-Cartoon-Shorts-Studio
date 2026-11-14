@@ -185,11 +185,11 @@ export interface ShotActorPlacement {
   z: number;
   dirX?: number;
   dirZ?: number;
-  mode: 'stand' | 'walk' | 'march' | 'stroll' | 'hammer' | 'sit' | 'fall' | 'push';
+  mode: 'stand' | 'walk' | 'run' | 'march' | 'stroll' | 'hammer' | 'sit' | 'fall' | 'push';
   expression: ExpressionId;
   armL?: ArmPoseId;
   armR?: ArmPoseId;
-  prop?: 'shako' | 'icecream' | 'hammer' | 'pot' | null;
+  prop?: 'shako' | 'icecream' | 'hammer' | 'pot' | 'rifle' | 'musket' | 'shotgun' | 'pistol' | 'sword' | null;
   moveToX?: number;
   moveToZ?: number;
   strikeFrame?: number;
@@ -197,6 +197,8 @@ export interface ShotActorPlacement {
   swirl?: boolean;
   wide?: boolean;
   pull?: number;
+  /** Marks the on-screen character as speaking during this narration shot. */
+  speaking?: boolean;
 }
 
 export interface ShotSfxCue {
@@ -213,6 +215,8 @@ export interface ShotSpec {
   startFrame: number;
   endFrame: number;
   narration: string;
+  /** Word-level speech windows in absolute frame numbers for mouth animation. */
+  speechWordFrames?: [number, number][];
   sceneDescription: string;
   environment: EnvironmentBiome;
   lighting: LightPresetId;

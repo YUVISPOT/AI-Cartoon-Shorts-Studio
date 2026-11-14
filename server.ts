@@ -419,11 +419,66 @@ async function startServer() {
         musicMood: targetMood,
       });
 
+      if (proj.timing?.words?.length) {
+        const fps = shotPlan.fps || 30;
+        shotPlan.shots = shotPlan.shots.map((shot) => ({
+          ...shot,
+          speechWordFrames: proj.timing!.words
+            .filter((word) => word.end * fps > shot.startFrame && word.start * fps < shot.endFrame)
+            .map((word) => [Math.max(shot.startFrame, Math.round(word.start * fps)), Math.min(shot.endFrame, Math.max(Math.round(word.start * fps) + 1, Math.round(word.end * fps)))] as [number, number]),
+        }));
+      }
       proj.shotPlan = shotPlan;
       proj.audio.musicMood = targetMood;
       proj.render.totalFrames = shotPlan.totalFrames;
       proj.render.hasContactSheet = false;
       proj.stage = Math.max(proj.stage, 4);
+      await saveProject(proj);
+      res.json(proj);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Regenerate one selected shot while preserving every other shot and the locked cast.
+  app.post('/api/projects/:id/shots/:index/regenerate', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      if (!proj.shotPlan?.shots?.length) return res.status(400).json({ error: 'Generate a shot plan first.' });
+      const index = Number(req.params.index);
+      const current = proj.shotPlan.shots[index];
+      if (!Number.isInteger(index) || !current) return res.status(404).json({ error: 'Shot not found.' });
+      const direction = typeof req.body?.direction === 'string' ? req.body.direction.slice(0, 500) : '';
+      const freshPlan = await generateShotPlan({
+        title: proj.title,
+        script: proj.script,
+        visualPlanSummary: `${proj.visualPlanSummary || ''}\nRegenerate shot ${index + 1}: ${direction || 'Create a clearer, more cinematic alternative while preserving story continuity.'}`,
+        characters: proj.shotPlan.characters,
+        preserveCharacters: true,
+        timing: proj.timing,
+        biome: proj.shotPlan.biome,
+        targetDurationSec: proj.audio.voiceDurationSec || proj.targetDurationSec,
+        musicMood: proj.shotPlan.musicMood,
+      });
+      if (!freshPlan.shots.length) throw new Error('The shot director returned no replacement shots.');
+      const candidate = freshPlan.shots[index] || freshPlan.shots.reduce((best, shot) =>
+        Math.abs(shot.startFrame - current.startFrame) < Math.abs(best.startFrame - current.startFrame) ? shot : best,
+      freshPlan.shots[0]);
+      const replacement = {
+        ...candidate,
+        id: current.id,
+        index: current.index,
+        startFrame: current.startFrame,
+        endFrame: current.endFrame,
+        speechWordFrames: current.speechWordFrames,
+      };
+      proj.shotPlan = {
+        ...proj.shotPlan,
+        shots: proj.shotPlan.shots.map((shot, i) => i === index ? replacement : shot),
+      };
+      proj.render.hasContactSheet = false;
+      proj.render.hasVideo = false;
       await saveProject(proj);
       res.json(proj);
     } catch (err) {
@@ -547,6 +602,12 @@ async function startServer() {
   app.post('/api/projects/:id/render/cancel', (req, res) => {
     cancelRenderJob(paramId(req));
     res.json({ ok: true });
+  });
+
+  app.get('/api/projects/:id/subtitles', (req, res) => {
+    const paths = projectPaths(paramId(req));
+    if (!fsSync.existsSync(paths.subtitlesSrt)) return res.status(404).json({ error: 'Subtitles are created after rendering.' });
+    res.download(paths.subtitlesSrt, `${paramId(req)}.srt`);
   });
 
   app.get('/api/projects/:id/video', (req: Request, res: Response) => {

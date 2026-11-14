@@ -111,6 +111,11 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  regenerateShot: (id: string, shotIndex: number, direction?: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/shots/${shotIndex}/regenerate`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction }),
+    }),
+
   generateContactSheet: (id: string) =>
     reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/contact-sheet`, { method: 'POST' }),
 

@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { chromium, type Browser } from 'playwright-core';
+import { chromium, type Browser, type Page } from 'playwright-core';
 import type { EnvironmentBiome, Project, RenderJobStatus, ShotPlan } from '../src/shared/types';
 import { buildProjectAudio } from './audioSynth';
 import { generateElevenLabsNarration } from './elevenlabs';
@@ -31,6 +32,30 @@ async function findChromiumExecutable(): Promise<string> {
   throw new Error(
     'Headless Chromium executable not found. Expected Playwright chromium_headless_shell for WebGL frame rendering.'
   );
+}
+
+
+function srtTime(seconds: number): string {
+  const ms = Math.max(0, Math.round(seconds * 1000));
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const sec = Math.floor((ms % 60000) / 1000);
+  const milli = ms % 1000;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(milli).padStart(3, '0')}`;
+}
+
+function buildShotSubtitles(project: Project): string {
+  const fps = project.shotPlan?.fps || 30;
+  const phrases = project.timing?.phrases || [];
+  if (phrases.length) {
+    return phrases.map((phrase, index) =>
+      `${index + 1}\n${srtTime(phrase.start)} --> ${srtTime(phrase.end)}\n${phrase.text.trim().replace(/\s+/g, ' ')}\n`
+    ).join('\n');
+  }
+  const shots = project.shotPlan?.shots || [];
+  return shots.filter((shot) => Boolean(shot.narration?.trim()))
+    .map((shot, index) => `${index + 1}\n${srtTime(shot.startFrame / fps)} --> ${srtTime(shot.endFrame / fps)}\n${shot.narration.trim().replace(/\s+/g, ' ')}\n`)
+    .join('\n');
 }
 
 const activeCancellations = new Set<string>();
@@ -160,10 +185,22 @@ export async function startRenderJob(
     const totalFrames = project.shotPlan.totalFrames;
     const paths = await ensureProjectDirs(projectId);
 
-    // Clear stale frames on fresh render; preserve partial frames only when resuming a cancelled run at the same resolution
-    if (project.render.resolution !== resolution || project.render.state !== 'cancelled') {
+    // Invalidate stale frames if shotPlan/resolution changed OR previous run wasn't cancelled cleanly
+    const planHash = createHash('sha256').update(JSON.stringify(project.shotPlan)).digest('hex').slice(0, 16);
+    const metaPath = path.join(paths.framesDir, '.render_meta.json');
+    let canResume = false;
+    if (project.render.state === 'cancelled' && project.render.resolution === resolution) {
+      try {
+        const meta = JSON.parse(await fs.readFile(metaPath, 'utf-8')) as { planHash?: string; resolution?: string };
+        canResume = meta.planHash === planHash && meta.resolution === resolution;
+      } catch {
+        canResume = false;
+      }
+    }
+    if (!canResume) {
       const existing = await fs.readdir(paths.framesDir);
       await Promise.all(existing.map((f) => fs.unlink(path.join(paths.framesDir, f))));
+      await fs.writeFile(metaPath, JSON.stringify({ planHash, resolution }), 'utf-8');
     }
 
     // Stage 1: Audio mix & mastering
@@ -262,7 +299,7 @@ export async function startAutoProduceJob(
     project.audio.musicMood = opts.musicMood;
     project.audio.musicEnabled = opts.musicEnabled;
     project.audio.sfxEnabled = opts.sfxEnabled;
-    project.stage = 6;
+    project.stage = Math.max(project.stage || 1, 3);
     await saveProject(project);
 
     // Step 1: Narrator TTS + Speech Alignment + Audio Master
@@ -346,10 +383,20 @@ export async function startAutoProduceJob(
     });
 
     project = (await getProject(projectId))!;
+    if (project.timing?.words?.length) {
+      const fps = shotPlan.fps || 30;
+      shotPlan.shots = shotPlan.shots.map((shot) => ({
+        ...shot,
+        speechWordFrames: project.timing!.words
+          .filter((word) => word.end * fps > shot.startFrame && word.start * fps < shot.endFrame)
+          .map((word) => [Math.max(shot.startFrame, Math.round(word.start * fps)), Math.min(shot.endFrame, Math.max(Math.round(word.start * fps) + 1, Math.round(word.end * fps)))] as [number, number]),
+      }));
+    }
     project.shotPlan = shotPlan;
     project.targetDurationSec = Number(audioRes.durationSec.toFixed(1));
     project.render.totalFrames = shotPlan.totalFrames;
     project.render.hasContactSheet = false;
+    project.stage = 6;
     await saveProject(project);
 
     // Re-mix SFX stem cleanly now that shotPlan.shots has exact Gemini SFX cues
@@ -402,33 +449,56 @@ async function renderFramesAndMux(
   });
 
   const browser = await launchRenderBrowser();
-  const pages: import('playwright-core').Page[] = [];
-  try {
-    const url = `http://127.0.0.1:${port}/render.html?projectId=${encodeURIComponent(projectId)}&w=${width}&h=${height}`;
-    const launchedPages = await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        const p = await browser.newPage({ viewport: { width, height } });
-        await p.goto(url, { waitUntil: 'networkidle' });
-        await p.waitForFunction(() => window.ready === true || !!window.renderError, { timeout: 90000 });
-        const renderErr = await p.evaluate(() => window.renderError);
-        if (renderErr) throw new Error(`WebGL engine failed to initialize: ${renderErr}`);
-        return p;
-      })
-    );
-    pages.push(...launchedPages);
+  const url = `http://127.0.0.1:${port}/render.html?projectId=${encodeURIComponent(projectId)}&w=${width}&h=${height}`;
+  const openWorkerPage = async (): Promise<Page> => {
+    const p = await browser.newPage({ viewport: { width, height } });
+    await p.goto(url, { waitUntil: 'networkidle' });
+    await p.waitForFunction(() => window.ready === true || !!window.renderError, { timeout: 90000 });
+    const renderErr = await p.evaluate(() => window.renderError);
+    if (renderErr) {
+      await p.close().catch(() => undefined);
+      throw new Error(`WebGL engine failed to initialize: ${renderErr}`);
+    }
+    return p;
+  };
 
-    const renderFrameToDisk = async (page: import('playwright-core').Page, f: number): Promise<boolean> => {
+  const workers: Page[] = [];
+  try {
+    const launchedPages = await Promise.all(Array.from({ length: workerCount }, () => openWorkerPage()));
+    workers.push(...launchedPages);
+
+    const renderFrameToDisk = async (workerIdx: number, f: number): Promise<boolean> => {
       const framePath = path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`);
       try {
         const st = await fs.stat(framePath);
-        if (st.size > 1500) return false;
+        if (st.size > 2000) return false;
       } catch {
         // file missing, render below
       }
-      const dataUrl = await page.evaluate((idx: number) => window.renderFrame!(idx), f);
-      const b64 = dataUrl.split(',')[1];
-      await fs.writeFile(framePath, Buffer.from(b64, 'base64'));
-      return true;
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const page = workers[workerIdx];
+          const dataUrl = await page.evaluate((idx: number) => window.renderFrame!(idx), f);
+          if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/jpeg;base64,')) {
+            throw new Error(`Invalid JPEG frame payload at frame ${f}`);
+          }
+          const b64 = dataUrl.slice('data:image/jpeg;base64,'.length);
+          const buf = Buffer.from(b64, 'base64');
+          if (buf.length <= 2000) {
+            throw new Error(`Rendered frame ${f} was blank or truncated (${buf.length} bytes)`);
+          }
+          await fs.writeFile(framePath, buf);
+          return true;
+        } catch (err) {
+          lastErr = err;
+          // Recover crashed or WebGL-context-lost worker page before retrying
+          const dead = workers[workerIdx];
+          await dead.close().catch(() => undefined);
+          workers[workerIdx] = await openWorkerPage();
+        }
+      }
+      throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
     };
 
     // Pass A: Render shot midpoint frames first, save directly into framesDir AND reuse them for contact sheet
@@ -440,11 +510,11 @@ async function renderFramesAndMux(
     }));
     let nextMid = 0;
     await Promise.all(
-      pages.map(async (page) => {
+      workers.map(async (_page, workerIdx) => {
         while (nextMid < midpoints.length) {
           if (activeCancellations.has(projectId)) throw new Error('Cancelled by user');
           const item = midpoints[nextMid++];
-          await renderFrameToDisk(page, item.frame);
+          await renderFrameToDisk(workerIdx, item.frame);
           const srcFrame = path.join(paths.framesDir, `f${String(item.frame).padStart(4, '0')}.jpg`);
           const dstStill = path.join(paths.stillsDir, `still_${String(item.idx).padStart(3, '0')}.jpg`);
           await fs.copyFile(srcFrame, dstStill);
@@ -478,13 +548,13 @@ async function renderFramesAndMux(
     let statusChain: Promise<void> = Promise.resolve();
 
     await Promise.all(
-      pages.map(async (page) => {
+      workers.map(async (_page, workerIdx) => {
         while (nextFrame < totalFrames) {
           if (activeCancellations.has(projectId)) {
             throw new Error('Cancelled by user');
           }
           const f = nextFrame++;
-          const didRender = await renderFrameToDisk(page, f);
+          const didRender = await renderFrameToDisk(workerIdx, f);
           if (didRender) renderedThisRun++;
           completedCount++;
           const done = completedCount;
@@ -512,8 +582,23 @@ async function renderFramesAndMux(
       })
     );
     await statusChain;
+
+    // Verify all frames exist cleanly on disk before closing Chromium; repair any missing/corrupt frame
+    for (let f = 0; f < totalFrames; f++) {
+      const framePath = path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`);
+      let ok = false;
+      try {
+        const st = await fs.stat(framePath);
+        ok = st.size > 2000;
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        await renderFrameToDisk(0, f);
+      }
+    }
   } finally {
-    await Promise.allSettled(pages.map((p) => p.close()));
+    await Promise.allSettled(workers.map((p) => p.close()));
     await browser.close();
   }
 
@@ -528,33 +613,25 @@ async function renderFramesAndMux(
     });
 
     const fps = project.shotPlan?.fps || 30;
-    await execFileAsync('ffmpeg', [
-      '-y',
-      '-v',
-      'error',
-      '-framerate',
-      String(fps),
-      '-i',
-      path.join(paths.framesDir, 'f%04d.jpg'),
-      '-i',
-      paths.masterWav,
-      '-c:v',
-      'libx264',
-      '-preset',
-      'veryfast',
-      '-crf',
-      '17',
-      '-pix_fmt',
-      'yuv420p',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '192k',
-      '-movflags',
-      '+faststart',
-      '-shortest',
-      paths.finalMp4,
-    ]);
+    // Generate a timed subtitle sidecar from the shot narration and embed it as
+    // a selectable MP4 subtitle track (mov_text); no external subtitle service needed.
+    const subtitleText = buildShotSubtitles(project);
+    if (subtitleText.trim()) await fs.writeFile(paths.subtitlesSrt, subtitleText, 'utf-8');
+    const ffmpegArgs = [
+      '-y', '-v', 'error', '-framerate', String(fps),
+      '-i', path.join(paths.framesDir, 'f%04d.jpg'),
+      '-i', paths.masterWav,
+    ];
+    if (subtitleText.trim()) ffmpegArgs.push('-i', paths.subtitlesSrt);
+    ffmpegArgs.push('-map', '0:v:0', '-map', '1:a:0');
+    if (subtitleText.trim()) ffmpegArgs.push('-map', '2:s:0');
+    ffmpegArgs.push(
+      '-frames:v', String(totalFrames), '-c:v', 'libx264', '-preset', 'veryfast',
+      '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k'
+    );
+    if (subtitleText.trim()) ffmpegArgs.push('-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng');
+    ffmpegArgs.push('-movflags', '+faststart', '-shortest', paths.finalMp4);
+    await execFileAsync('ffmpeg', ffmpegArgs);
 
     // Stage 5: FFmpeg blackdetect / freezedetect QA
     await updateRenderStatus(projectId, {

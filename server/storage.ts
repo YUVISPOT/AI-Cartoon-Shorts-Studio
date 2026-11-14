@@ -27,6 +27,7 @@ export function projectPaths(id: string) {
     voiceWav: path.join(dir, 'audio', 'voice_48k.wav'),
     contactSheet: path.join(dir, 'stills', 'sheet.jpg'),
     finalMp4: path.join(dir, 'out', 'final.mp4'),
+    subtitlesSrt: path.join(dir, 'out', 'subtitles.srt'),
   };
 }
 

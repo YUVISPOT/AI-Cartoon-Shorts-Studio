@@ -322,6 +322,14 @@ export default function App() {
   };
 
   // Stage 5 actions
+  const handleRegenerateShot = async (shotIndex: number, direction: string) => {
+    if (!activeProject) return;
+    await withErrorBoundary(async () => {
+      const updated = await api.regenerateShot(activeProject.id, shotIndex, direction);
+      syncUpdated(updated);
+    });
+  };
+
   const handleGenerateContactSheet = async () => {
     if (!activeProject) return;
     await withErrorBoundary(async () => {
@@ -457,6 +465,7 @@ export default function App() {
               <StagePreview
                 project={activeProject}
                 onGenerateContactSheet={handleGenerateContactSheet}
+                onRegenerateShot={handleRegenerateShot}
                 onAdvanceToExport={() => handleSelectStage(6)}
               />
             ) : (
@@ -465,6 +474,22 @@ export default function App() {
                 onStartRender={handleStartRender}
                 onCancelRender={handleCancelRender}
                 onGoToAudio={() => handleSelectStage(3)}
+                onGoToShots={() => handleSelectStage(4)}
+                onRetryAutoProduce={(res) =>
+                  handleAutoProduce({
+                    title: activeProject.title,
+                    script: activeProject.script,
+                    provider: activeProject.audio.mode === 'elevenlabs' ? 'elevenlabs' : 'gemini',
+                    elevenlabsVoiceId: activeProject.audio.elevenlabsVoiceId,
+                    voiceName: activeProject.audio.voiceName,
+                    voiceStyle: activeProject.audio.voiceStyle,
+                    biome: 'auto',
+                    musicMood: activeProject.audio.musicMood,
+                    musicEnabled: activeProject.audio.musicEnabled,
+                    sfxEnabled: activeProject.audio.sfxEnabled,
+                    resolution: res,
+                  })
+                }
               />
             )}
           </div>

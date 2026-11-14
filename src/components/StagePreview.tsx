@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Grid, Loader2, Pause, Play, RotateCcw } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Grid, Loader2, Pause, Play, RotateCcw, RefreshCw, Captions } from 'lucide-react';
 import { CartoonEngine } from '../engine/CartoonEngine';
 import type { Project, ShotSpec } from '../shared/types';
 
 interface StagePreviewProps {
   project: Project;
   onGenerateContactSheet: () => Promise<void>;
+  onRegenerateShot: (shotIndex: number, direction: string) => Promise<void>;
   onAdvanceToExport: () => void;
 }
 
 export function StagePreview({
   project,
   onGenerateContactSheet,
+  onRegenerateShot,
   onAdvanceToExport,
 }: StagePreviewProps) {
   const plan = project.shotPlan;
@@ -24,9 +26,13 @@ export function StagePreview({
 
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [sheetBusy, setSheetBusy] = useState(false);
   const [sheetVersion, setSheetVersion] = useState(0);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [showSubtitles, setShowSubtitles] = useState(true);
+  const [regenerating, setRegenerating] = useState(false);
+  const [regenDirection, setRegenDirection] = useState('');
 
   // Mount Three.js CartoonEngine cleanly inside useEffect
   useEffect(() => {
@@ -70,6 +76,7 @@ export function StagePreview({
 
     if (hasAudio && aud) {
       aud.currentTime = startFrame / fps;
+      aud.playbackRate = playbackSpeed;
       void aud.play().catch(() => undefined);
     }
 
@@ -78,7 +85,7 @@ export function StagePreview({
       const nextF =
         hasAudio && aud && !aud.paused
           ? Math.floor(aud.currentTime * fps)
-          : Math.floor(startFrame + ((now - startWall) / 1000) * fps);
+          : Math.floor(startFrame + ((now - startWall) / 1000) * fps * playbackSpeed);
 
       if (nextF >= totalFrames - 1) {
         setFrame(totalFrames - 1);
@@ -97,7 +104,7 @@ export function StagePreview({
       aud?.pause();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, totalFrames, fps]);
+  }, [playing, totalFrames, fps, playbackSpeed]);
 
   const activeShot: ShotSpec | undefined =
     plan?.shots.find((s) => frame >= s.startFrame && frame < s.endFrame) || plan?.shots[0];
@@ -165,8 +172,8 @@ export function StagePreview({
             ) : (
               <>
                 <canvas ref={canvasRef} className="w-full h-full block" />
-                {activeShot?.narration ? (
-                  <div className="pointer-events-none absolute inset-x-3 bottom-3 rounded bg-black/80 px-3 py-2 text-center text-[11px] leading-snug text-white">
+                {showSubtitles && activeShot?.narration ? (
+                  <div className="pointer-events-none absolute inset-x-3 bottom-3 rounded bg-black/75 px-3 py-2 text-center text-[11px] leading-snug font-semibold text-white shadow-lg">
                     {activeShot.narration}
                   </div>
                 ) : null}
@@ -187,7 +194,7 @@ export function StagePreview({
               }}
               className="w-full accent-amber-500"
             />
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -232,9 +239,13 @@ export function StagePreview({
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <span className="text-[11px] font-mono text-slate-300 tabular-nums">
-                f{frame} / {(frame / fps).toFixed(2)}s
-              </span>
+              <div className="flex items-center gap-2">
+                <label className="text-[10px] text-slate-500" htmlFor="preview-speed">Speed</label>
+                <select id="preview-speed" value={playbackSpeed} onChange={(e) => setPlaybackSpeed(Number(e.target.value))} className="rounded border border-white/10 bg-[#0B0D12] px-2 py-1 text-[10px] text-slate-200">
+                  <option value={0.5}>0.5×</option><option value={1}>1×</option><option value={1.5}>1.5×</option><option value={2}>2×</option>
+                </select>
+                <span className="text-[11px] font-mono text-slate-300 tabular-nums">{(frame / fps).toFixed(2)}s / {(totalFrames / fps).toFixed(1)}s</span>
+              </div>
             </div>
           </div>
         </div>
@@ -253,34 +264,37 @@ export function StagePreview({
               </div>
               <h3 className="font-display text-base font-semibold text-white">{activeShot.title}</h3>
               <p className="text-xs text-slate-300 leading-relaxed">{activeShot.sceneDescription}</p>
+              <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                <input value={regenDirection} onChange={(e) => setRegenDirection(e.target.value)} placeholder="Optional direction: closer shot, more expressive, wider scene..." className="min-w-0 flex-1 rounded border border-white/10 bg-[#0B0D12] px-3 py-2 text-xs text-white placeholder:text-slate-600" />
+                <button type="button" disabled={regenerating} onClick={async () => { const idx = plan?.shots.findIndex((s) => s.id === activeShot.id) ?? -1; if (idx < 0) return; setRegenerating(true); try { await onRegenerateShot(idx, regenDirection); setRegenDirection(''); } finally { setRegenerating(false); } }} className="rounded border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300 disabled:opacity-50 flex items-center justify-center gap-2">
+                  {regenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Regenerate this shot
+                </button>
+              </div>
             </div>
           ) : null}
 
           <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-4 space-y-3">
-            <h3 className="font-display text-sm font-semibold text-white">Jump to Shot Midpoint</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-semibold text-white">Story timeline</h3>
+              <button type="button" onClick={() => setShowSubtitles((v) => !v)} className={`text-[10px] rounded border px-2 py-1 flex items-center gap-1 ${showSubtitles ? 'border-amber-400/30 text-amber-300' : 'border-white/10 text-slate-400'}`}><Captions className="w-3 h-3" /> {showSubtitles ? 'Subtitles on' : 'Subtitles off'}</button>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
               {(plan?.shots || []).map((s, idx) => {
                 const isCurrent = activeShot?.id === s.id;
                 const mid = Math.round((s.startFrame + s.endFrame) / 2);
+                const duration = Math.max(1, s.endFrame - s.startFrame);
                 return (
                   <button
                     key={s.id}
                     type="button"
-                    onClick={() => {
-                      setPlaying(false);
-                      setFrame(mid);
-                    }}
-                    className={`text-left rounded p-2.5 border transition-colors ${
-                      isCurrent
-                        ? 'border-amber-400 bg-amber-500/10'
-                        : 'border-white/[0.07] bg-[#0B0D12] hover:border-white/20'
-                    }`}
+                    title={`${s.title} · ${(duration / fps).toFixed(1)} seconds`}
+                    onClick={() => { setPlaying(false); setFrame(mid); }}
+                    className={`min-w-[112px] flex-1 text-left rounded-md p-2.5 border transition-colors ${isCurrent ? 'border-amber-400 bg-amber-500/10' : 'border-white/[0.07] bg-[#0B0D12] hover:border-white/20'}`}
                   >
-                    <div className="text-[11px] font-mono text-amber-400 flex justify-between">
-                      <span>Shot {idx + 1}</span>
-                      <span>{(s.startFrame / fps).toFixed(1)}s</span>
-                    </div>
-                    <div className="text-xs font-medium text-white truncate mt-0.5">{s.title}</div>
+                    <div className="h-1 rounded-full bg-white/10 mb-2 overflow-hidden"><div className={`h-full ${isCurrent ? 'bg-amber-400' : 'bg-slate-600'}`} style={{ width: `${Math.min(100, duration / Math.max(1, totalFrames) * 100)}%` }} /></div>
+                    <div className="text-[10px] font-mono text-amber-400">SHOT {idx + 1} · {(s.startFrame / fps).toFixed(1)}s</div>
+                    <div className="text-xs font-medium text-white truncate mt-1">{s.title}</div>
+                    <div className="text-[10px] text-slate-500 mt-1">{(duration / fps).toFixed(1)} sec</div>
                   </button>
                 );
               })}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Clapperboard, FolderOpen, Loader2, Plus, RotateCcw, Trash2, Wand2 } from 'lucide-react';
+import { AlertTriangle, Clapperboard, FolderOpen, Loader2, Plus, RotateCcw, Trash2, Wand2, Search, Film, CheckCircle2 } from 'lucide-react';
 import type { AutoProducePayload, ElevenLabsVoiceOption } from '../lib/api';
 import type { EnvironmentBiome, Project, ShotPlan } from '../shared/types';
 import { STAGES } from './TopBar';
@@ -76,6 +76,10 @@ export function ProjectDashboard({
   const [autoStarting, setAutoStarting] = useState(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [projectQuery, setProjectQuery] = useState('');
+  const filteredProjects = projects.filter((p) => `${p.title} ${p.genre} ${p.script} ${p.selectedIdea?.premise || ''}`.toLowerCase().includes(projectQuery.toLowerCase()));
+  const renderedCount = projects.filter((p) => p.render.hasVideo).length;
+  const totalShots = projects.reduce((sum, p) => sum + (p.shotPlan?.shots.length || 0), 0);
 
   const scriptWords = autoScript.trim() ? autoScript.trim().split(/\s+/).length : 0;
   const estRuntime = scriptWords / 3.15;
@@ -121,21 +125,19 @@ export function ProjectDashboard({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 lg:px-6 py-8 space-y-8">
+    <div className="studio-dashboard max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 space-y-9">
       {/* Studio Overview Header */}
-      <section className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/[0.08] pb-6">
+      <section className="dashboard-hero flex flex-col xl:flex-row xl:items-end justify-between gap-7 border-b border-white/[0.08] pb-8">
         <div className="space-y-2 max-w-2xl">
-          <p className="text-xs font-mono uppercase tracking-wider text-amber-400">
-            Production Workspace
-          </p>
+          <p className="eyebrow"><span className="eyebrow-dot" /> CREATIVE WORKSPACE</p>
           <h1 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-white">
-            Automated 3D Cartoon Shorts Pipeline
+            Your next story starts here.
           </h1>
           <p className="text-sm text-slate-400 leading-relaxed">
-            Paste a script to auto-produce a complete 3D cartoon video with ElevenLabs narration, or develop step-by-step from Gemini story ideas to 1080×1920 H.264 MP4 export.
+            Turn a simple idea into a fully produced 3D cartoon short. Write, direct, score and render everything in one creative workspace.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 dashboard-actions">
           <button
             type="button"
             onClick={onResetDemo}
@@ -167,6 +169,12 @@ export function ProjectDashboard({
             New Short Project
           </button>
         </div>
+      </section>
+
+      <section className="dashboard-metrics grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Workspace overview">
+        <div className="metric-card"><span className="metric-icon"><Film className="w-4 h-4" /></span><div><div className="metric-value">{projects.length}</div><div className="metric-label">Total projects</div></div></div>
+        <div className="metric-card"><span className="metric-icon"><CheckCircle2 className="w-4 h-4" /></span><div><div className="metric-value">{renderedCount}</div><div className="metric-label">Videos exported</div></div></div>
+        <div className="metric-card"><span className="metric-icon"><Clapperboard className="w-4 h-4" /></span><div><div className="metric-value">{totalShots}</div><div className="metric-label">Planned 3D shots</div></div></div>
       </section>
 
       {(!geminiConfigured || !elevenlabsConfigured) ? (
@@ -487,14 +495,13 @@ export function ProjectDashboard({
 
       {/* Project History Grid */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Project History ({projects.length})
-          </h2>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div><h2 className="font-display text-lg font-semibold text-white">Your projects</h2><p className="text-xs text-slate-500 mt-1">Pick up where you left off or start something new.</p></div>
+          <label className="project-search"><Search className="w-4 h-4" /><input value={projectQuery} onChange={(e) => setProjectQuery(e.target.value)} placeholder="Search your projects…" aria-label="Search projects" /></label>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {projects.map((p) => {
+        {filteredProjects.length ? <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {filteredProjects.map((p) => {
             const shotCount = p.shotPlan?.shots.length ?? 0;
             const dur = p.audio.voiceDurationSec || (p.shotPlan ? p.shotPlan.totalFrames / (p.shotPlan.fps || 30) : p.targetDurationSec);
             const stageName = STAGES.find((s) => s.id === p.stage)?.label || 'Ideas';
@@ -592,7 +599,7 @@ export function ProjectDashboard({
               </div>
             );
           })}
-        </div>
+        </div> : <div className="empty-projects"><FolderOpen className="w-7 h-7" /><div className="font-semibold text-white">{projects.length ? 'No projects match your search' : 'Your creative space is ready'}</div><p>{projects.length ? 'Try another title or genre.' : 'Create your first short or paste a script to start producing.'}</p>{!projects.length ? <button type="button" onClick={() => setShowCreate(true)} className="mt-2 px-4 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-semibold">Create your first project</button> : null}</div>}
       </section>
     </div>
   );

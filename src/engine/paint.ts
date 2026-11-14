@@ -39,16 +39,19 @@ const wrapDraw = (g: CanvasRenderingContext2D, W: number, H: number, fn: () => v
   }
 };
 
-const blob = (g: CanvasRenderingContext2D, x: number, y: number, r: number, rnd: () => number, n = 9, sq = 1) => {
-  g.beginPath();
-  for (let i = 0; i <= n; i++) {
+const makeBlobPts = (x: number, y: number, r: number, rnd: () => number, n = 9, sq = 1): [number, number][] => {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
     const rr = r * (0.7 + 0.5 * rnd());
-    const px = x + Math.cos(a) * rr;
-    const py = y + Math.sin(a) * rr * sq;
-    if (i) g.lineTo(px, py);
-    else g.moveTo(px, py);
+    pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr * sq]);
   }
+  return pts;
+};
+
+const drawPts = (g: CanvasRenderingContext2D, pts: [number, number][]) => {
+  g.beginPath();
+  pts.forEach(([px, py], idx) => (idx ? g.lineTo(px, py) : g.moveTo(px, py)));
   g.closePath();
 };
 
@@ -60,61 +63,67 @@ export const rockTex = (seed = 1, S = 1024): HTMLCanvasElement => {
   g.fillStyle = '#a28a71';
   g.fillRect(0, 0, S, S);
   for (let i = 0; i < 70; i++) {
-    const x = r() * S;
-    const y = r() * S;
-    const rad = 40 + r() * 150;
+    const pts = makeBlobPts(r() * S, r() * S, 40 + r() * 140, r, 10, 0.52);
     const col = tones[(r() * tones.length) | 0];
     wrapDraw(g, S, S, () => {
-      blob(g, x, y, rad, r, 10, 0.55);
+      drawPts(g, pts);
       g.fillStyle = col;
       g.fill();
     });
   }
-  g.globalAlpha = 0.55;
-  for (let i = 0; i < 26; i++) {
+  g.globalAlpha = 0.42;
+  for (let i = 0; i < 24; i++) {
     const y = r() * S;
     const x0 = r() * S;
-    const len = 120 + r() * 360;
+    const len = 120 + r() * 340;
+    const pts: [number, number][] = [[x0, y]];
+    for (let t = 1; t <= 8; t++) pts.push([x0 + (len * t) / 8, y + (r() - 0.5) * 18]);
+    const lw = 2.4 + r() * 3.0;
     wrapDraw(g, S, S, () => {
       g.beginPath();
-      g.moveTo(x0, y);
-      for (let t = 1; t <= 8; t++) g.lineTo(x0 + (len * t) / 8, y + (r() - 0.5) * 22);
+      pts.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py)));
       g.strokeStyle = '#5e4c40';
-      g.lineWidth = 3 + r() * 4;
+      g.lineWidth = lw;
       g.lineCap = 'round';
       g.stroke();
     });
   }
-  g.globalAlpha = 1;
-  for (let i = 0; i < 34; i++) {
+  g.globalAlpha = 0.72;
+  for (let i = 0; i < 28; i++) {
     let x = r() * S;
     let y = r() * S;
     let a = r() * Math.PI * 2;
     const pts: [number, number][] = [[x, y]];
-    for (let t = 0; t < 7; t++) {
-      a += (r() - 0.5) * 1.2;
-      x += Math.cos(a) * (12 + r() * 26);
-      y += Math.sin(a) * (12 + r() * 26);
+    for (let t = 0; t < 6; t++) {
+      a += (r() - 0.5) * 1.1;
+      x += Math.cos(a) * (10 + r() * 22);
+      y += Math.sin(a) * (10 + r() * 22);
       pts.push([x, y]);
     }
+    const lw = 1.6 + r() * 1.8;
     wrapDraw(g, S, S, () => {
       g.beginPath();
       pts.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py)));
-      g.strokeStyle = '#3e3029';
-      g.lineWidth = 2.2 + r() * 2.5;
+      g.strokeStyle = '#4a3a31';
+      g.lineWidth = lw;
       g.lineJoin = 'round';
       g.stroke();
     });
   }
-  for (let i = 0; i < 260; i++) {
+  g.globalAlpha = 0.55;
+  for (let i = 0; i < 180; i++) {
     const x = r() * S;
     const y = r() * S;
-    const rr = 2 + r() * 7;
-    g.fillStyle = r() < 0.7 ? '#c4ad8e' : r() < 0.5 ? '#8f9a62' : '#d1c08a';
-    g.beginPath();
-    g.arc(x, y, rr, 0, Math.PI * 2);
-    g.fill();
+    const rr = 1.5 + r() * 4.5;
+    const col = r() < 0.65 ? '#baa385' : '#856f5d';
+    wrapDraw(g, S, S, () => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(x, y, rr, 0, Math.PI * 2);
+      g.fill();
+    });
   }
+  g.globalAlpha = 1;
   return c;
 };
 
@@ -125,24 +134,26 @@ export const dirtTex = (seed = 2, S = 1024, base = '#c79c6a'): HTMLCanvasElement
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
   for (let i = 0; i < 90; i++) {
-    const x = r() * S;
-    const y = r() * S;
-    const rad = 30 + r() * 120;
+    const pts = makeBlobPts(r() * S, r() * S, 30 + r() * 120, r, 9, 0.7);
     const col = r() < 0.5 ? tint(base, 0.92 + r() * 0.05) : tint(base, 1.04 + r() * 0.05);
     wrapDraw(g, S, S, () => {
-      blob(g, x, y, rad, r, 9, 0.7);
+      drawPts(g, pts);
       g.fillStyle = col;
       g.fill();
     });
   }
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 420; i++) {
     const x = r() * S;
     const y = r() * S;
-    const rr = 1.5 + r() * 5;
-    g.fillStyle = r() < 0.5 ? tint(base, 0.7) : tint(base, 1.18);
-    g.beginPath();
-    g.ellipse(x, y, rr, rr * 0.7, r() * 3, 0, Math.PI * 2);
-    g.fill();
+    const rr = 1.5 + r() * 4.5;
+    const ang = r() * 3;
+    const col = r() < 0.5 ? tint(base, 0.72) : tint(base, 1.16);
+    wrapDraw(g, S, S, () => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.ellipse(x, y, rr, rr * 0.7, ang, 0, Math.PI * 2);
+      g.fill();
+    });
   }
   g.globalAlpha = 0.5;
   for (let i = 0; i < 30; i++) {
@@ -167,12 +178,10 @@ export const grassTex = (seed = 3, S = 1024, base = '#a7a75a'): HTMLCanvasElemen
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
   for (let i = 0; i < 80; i++) {
-    const x = r() * S;
-    const y = r() * S;
-    const rad = 40 + r() * 140;
+    const pts = makeBlobPts(r() * S, r() * S, 40 + r() * 140, r, 10, 0.75);
     const col = [tint(base, 0.9), tint(base, 1.07), '#b8a868', '#8f9a4e'][(r() * 4) | 0];
     wrapDraw(g, S, S, () => {
-      blob(g, x, y, rad, r, 10, 0.75);
+      drawPts(g, pts);
       g.fillStyle = col;
       g.fill();
     });
@@ -198,12 +207,10 @@ export const mudTex = (seed = 4, S = 512, base = '#c98f5a'): HTMLCanvasElement =
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
   for (let i = 0; i < 40; i++) {
-    const x = r() * S;
-    const y = r() * S;
-    const rad = 20 + r() * 80;
+    const pts = makeBlobPts(r() * S, r() * S, 20 + r() * 80, r, 9, 0.8);
     const col = r() < 0.5 ? tint(base, 0.94) : tint(base, 1.05);
     wrapDraw(g, S, S, () => {
-      blob(g, x, y, rad, r, 9, 0.8);
+      drawPts(g, pts);
       g.fillStyle = col;
       g.fill();
     });
@@ -211,16 +218,19 @@ export const mudTex = (seed = 4, S = 512, base = '#c98f5a'): HTMLCanvasElement =
   for (let i = 0; i < 14; i++) {
     let x = r() * S;
     let y = r() * S;
-    g.beginPath();
-    g.moveTo(x, y);
+    const pts: [number, number][] = [[x, y]];
     for (let t = 0; t < 4; t++) {
       x += (r() - 0.5) * 30;
       y += 8 + r() * 18;
-      g.lineTo(x, y);
+      pts.push([x, y]);
     }
-    g.strokeStyle = tint(base, 0.6);
-    g.lineWidth = 2;
-    g.stroke();
+    wrapDraw(g, S, S, () => {
+      g.beginPath();
+      pts.forEach(([px, py], idx) => (idx ? g.lineTo(px, py) : g.moveTo(px, py)));
+      g.strokeStyle = tint(base, 0.62);
+      g.lineWidth = 2;
+      g.stroke();
+    });
   }
   return c;
 };
@@ -309,15 +319,14 @@ export const leafTex = (seed = 8, S = 512, base = '#5f8a3a'): HTMLCanvasElement 
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
   for (let i = 0; i < 140; i++) {
-    const x = r() * S;
-    const y = r() * S;
-    const rad = 16 + r() * 40;
+    const pts = makeBlobPts(r() * S, r() * S, 16 + r() * 40, r, 8, 0.8);
     const col = [tint(base, 0.82), tint(base, 1.12), tint(base, 0.95), tint(base, 1.25)][(r() * 4) | 0];
+    const strokeCol = tint(base, 0.6);
     wrapDraw(g, S, S, () => {
-      blob(g, x, y, rad, r, 8, 0.8);
+      drawPts(g, pts);
       g.fillStyle = col;
       g.fill();
-      g.strokeStyle = tint(base, 0.6);
+      g.strokeStyle = strokeCol;
       g.lineWidth = 2;
       g.stroke();
     });
