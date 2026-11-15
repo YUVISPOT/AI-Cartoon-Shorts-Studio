@@ -5,7 +5,9 @@ import type {
   LightPresetId,
   ShotPlan,
   ShotSpec,
+  TimingSummary,
 } from '../shared/types';
+import { getDialogueLipSync, getSpeechPulse } from '../shared/dialogue';
 import {
   FALGUNI,
   KID_BIHAR,
@@ -28,6 +30,7 @@ import {
   easeIn,
   easeInOut,
   easeOut,
+  glanceAt,
   idle,
   kick,
   lerp,
@@ -339,6 +342,25 @@ const strike = (f: number, fi: number, down = 5, raise = 14, from = 1) => {
 
 const ext = (f: number, a: number, b: number) => f >= a && f < b;
 const walkPhase = (d: number) => q(d / 1.25, 1 / 24);
+
+/** Below this ground speed (world units / second) a character is considered stationary. */
+const LOCO_MIN_SPEED = 0.2;
+/** Ground speed one full walk cycle is calibrated for (1 cycle per 1.25 units at stride 1). */
+const LOCO_BASE_SPEED = 1.35;
+
+/**
+ * Picks gait + stride for a ground speed so cadence and stride length stay consistent with how fast the
+ * character really travels (no foot sliding). Slow travel strolls with short steps; fast travel takes
+ * longer, quicker steps. `requested` keeps an explicit 'march'/'stroll' choice.
+ */
+export function gaitFor(
+  speed: number,
+  requested: 'walk' | 'march' | 'stroll' | undefined
+): { mode: 'walk' | 'march' | 'stroll'; stride: number } {
+  const mode = requested === 'march' ? 'march' : requested === 'stroll' || speed < 0.8 ? 'stroll' : 'walk';
+  const stride = clamp(Math.sqrt(speed / LOCO_BASE_SPEED), 0.75, 1.5);
+  return { mode, stride };
+}
 const headPt = (c: { pos: [number, number, number]; look: [number, number, number] }, pos: [number, number, number], mirror: number, fwd = 0.8, up = 0.95): [number, number, number] => {
   const r = camRight(c);
   return [pos[0] + r[0] * fwd * mirror, pos[1] + up, pos[2] + r[2] * fwd * mirror];
@@ -964,6 +986,9 @@ export function mountainManFrameState(f: number): FrameState {
     cam.look = add3(cam.look, [R[0] * kx * d + U[0] * ky * d, R[1] * kx * d + U[1] * ky * d, R[2] * kx * d + U[2] * ky * d]);
   }
 
+  // NOTE: no lip-sync here. The built-in demo is narration-only, and narration is never character dialogue:
+  // every actor keeps its expression mouth + idle blink/breath while the narrator speaks.
+
   return {
     shot: shotId,
     biome: 'mountain_village',
@@ -979,8 +1004,10 @@ export function mountainManFrameState(f: number): FrameState {
   };
 }
 
-// Generic ShotPlan evaluator supporting any AI-generated or edited ShotPlan across all 6 biomes
-export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState {
+// Generic ShotPlan evaluator supporting any AI-generated or edited ShotPlan across all 6 biomes.
+// `timing` is the NARRATOR's voice timing. It is accepted for API compatibility but is deliberately never
+// used to move a character's mouth: only `plan.dialogue` (explicit per-character lines) can do that.
+export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: TimingSummary | null): FrameState {
   if (plan.usesMountainManDemo && plan.shots.length === 12) {
     return mountainManFrameState(f);
   }
@@ -1065,6 +1092,11 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState
   const kicks: { f: number; a?: number }[] = [];
   const fx: FrameFx[] = [];
   const actors: FrameActor[] = [];
+  const fps = plan.fps || 30;
+  // Characters that already took their turn as "the speaker" this frame. A character id appearing on
+  // several placements (crowd of clones) only lets its FIRST placement speak - never every copy.
+  const speakerClaimed = new Set<string>();
+  const shotFrames = Math.max(1, b - a);
 
   for (let idx = 0; idx < shot.actors.length; idx++) {
     const act = shot.actors[idx];
@@ -1093,19 +1125,8 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState
     const light = act.view === 'front' ? -2.2 : lightAng(cam, L, mir);
     const id = idle(f, seed);
 
-    // Dialogue-style mouth animation: only the marked speaker animates, with a
-    // deterministic syllabic cadence so preview and final render stay identical.
-    const isSpeaker = act.speaking ?? (idx === 0 && Boolean(shot.narration?.trim()));
-    const activeWord = (shot.speechWordFrames || []).find(([wordStart, wordEnd]) => f >= wordStart && f < wordEnd);
-    const speechFrame = activeWord ? f - activeWord[0] : Math.max(0, f - a);
-    const speechBeat = activeWord
-      ? (speechFrame / Math.max(1, activeWord[1] - activeWord[0])) * 3
-      : (speechFrame % 12) / 12;
-    const speakingNow = !shot.speechWordFrames?.length || Boolean(activeWord);
-    const speakingExpression = !speakingNow ? (act.expression || 'neutral') :
-      (speechBeat % 1 < 0.28 ? 'neutral' : speechBeat % 1 < 0.68 ? 'whistle' : 'laugh');
     const opts: Record<string, unknown> = {
-      expr: isSpeaker ? speakingExpression : (act.expression || 'neutral'),
+      expr: act.expression || 'neutral',
       blink: blinkAt(f, seed),
       seed,
       light,
@@ -1113,10 +1134,23 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState
       headTilt: q(id.head * 0.7, 1),
     };
 
-    if (act.mode === 'walk' || act.mode === 'run' || act.mode === 'march' || act.mode === 'stroll') {
-      opts.mode = act.view === 'side' ? 'walk' : act.mode === 'run' ? 'walk' : act.mode;
-      if (act.mode === 'run') opts.stride = 1.45;
-      opts.phase = walkPhase(dWalk + (f - a) * (act.mode === 'run' ? 0.085 : 0.045) + idx * 0.25);
+    // Locomotion is driven by REAL ground travel (so feet never slide):
+    //  - a walker that does not actually travel stands (idle) instead of treadmilling in place;
+    //  - a character that travels never glides in a standing pose, it walks (or runs if it is fast);
+    //  - foot phase advances with distance travelled, and stride length grows with speed.
+    const travel = Math.hypot((act.moveToX ?? act.x) - act.x, (act.moveToZ ?? act.z) - act.z);
+    const speed = (travel / shotFrames) * fps; // world units / second (constant across the shot)
+    const isLocoMode = act.mode === 'walk' || act.mode === 'march' || act.mode === 'stroll';
+    const canLoco = isLocoMode || act.mode === 'stand' || act.mode === undefined;
+    const moving = travel > 0.05 && speed > LOCO_MIN_SPEED;
+    if (canLoco && moving) {
+      const gait = gaitFor(speed, isLocoMode ? (act.mode as 'walk' | 'march' | 'stroll') : undefined);
+      // Side cards historically always use the 'walk' cycle; front cards keep march/stroll.
+      opts.mode = act.view === 'side' ? 'walk' : gait.mode;
+      // Only side cards can draw a longer stride, so only they stretch the cycle length with it.
+      const cycleScale = act.view === 'side' ? gait.stride : 1;
+      if (act.view === 'side') opts.stride = q(gait.stride, 0.05);
+      opts.phase = walkPhase((dWalk + idx * 0.25) / cycleScale);
     } else if (act.mode === 'hammer') {
       const period = act.repeatStrikePeriod || 18;
       const k = act.strikeFrame !== undefined ? strike(f, act.strikeFrame, 5, 16, 0.4) : hammerCycle(f, period, idx * 3);
@@ -1147,6 +1181,28 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number): FrameState
     else if (act.prop) opts.prop = act.prop;
     if (shot.flashAtStart && f < a + 4) opts.flash = true;
     if (act.swirl) opts.swirl = q(((f - a) / 14) % 1, 0.08);
+    // --- Speech: ONLY an actor explicitly placed as the speaker of an active DialogueSegment talks. ---
+    // The speaker is the actor whose own `characterId` EXACTLY equals the segment's `speakerId`.
+    // Never from narration, the script, scene content, visibility, actor order, or the legacy `lipSync` flag.
+    const speakerId = act.characterId && charMap.has(act.characterId) && !speakerClaimed.has(act.characterId) ? act.characterId : undefined;
+    if (speakerId) {
+      speakerClaimed.add(speakerId);
+      const canTalk = act.mode !== 'hammer' && act.mode !== 'fall' && act.expression !== 'strain';
+      const lip = getDialogueLipSync(plan.dialogue, speakerId, f, fps);
+      if (lip.speaking && canTalk) {
+        opts.talkMouth = lip.mouth;
+      }
+      // Gentle speaking posture: a small head lift as the line begins/ends and a soft nod on word onsets.
+      const pulse = getSpeechPulse(plan.dialogue, speakerId, f, fps);
+      if (pulse.blend > 0 && canTalk) {
+        opts.headTilt = q((opts.headTilt as number) + pulse.blend * -0.8 - pulse.onset * 1.2, 0.5);
+      }
+    }
+    // Idle life for everyone who is not talking: eyes drift now and then (blink/sway/head are set above).
+    if (opts.talkMouth === undefined && (act.mode === 'stand' || act.mode === undefined || !moving)) {
+      const g = glanceAt(f, seed);
+      if (g !== 0) opts.look = g;
+    }
 
     actors.push({
       id: ch?.id ? `${ch.id}_${idx}` : `actor_${idx}`,

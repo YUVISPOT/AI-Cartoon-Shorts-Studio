@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Check, Loader2, PenLine, Sparkles } from 'lucide-react';
 import type { Project, StoryIdea } from '../shared/types';
 
@@ -20,6 +20,11 @@ export function StageIdeas({ project, onGenerateIdeas, onSelectIdea }: StageIdea
   const [customPremise, setCustomPremise] = useState('');
   const [customHook, setCustomHook] = useState('');
   const [customTwist, setCustomTwist] = useState('');
+
+  useEffect(() => {
+    setGenre(project.genre || 'Historical Triumph');
+    setDuration(Math.round(project.targetDurationSec || 42));
+  }, [project.id, project.genre, project.targetDurationSec]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();

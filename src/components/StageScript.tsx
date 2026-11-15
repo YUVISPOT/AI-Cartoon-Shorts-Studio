@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, RefreshCw, Wand2 } from 'lucide-react';
 import type { AutoProducePayload, ElevenLabsVoiceOption } from '../lib/api';
 import type { EnvironmentBiome, Project, ShotPlan } from '../shared/types';
@@ -65,6 +65,16 @@ export function StageScript({
   const [musicMood, setMusicMood] = useState<ShotPlan['musicMood']>(project.audio.musicMood || 'folk_march');
   const [resolution, setResolution] = useState<'1080x1920' | '540x960'>(project.render.resolution || '1080x1920');
   const [startingAuto, setStartingAuto] = useState(false);
+
+  useEffect(() => {
+    setScript(project.script);
+    setSummary(project.visualPlanSummary);
+  }, [project.id, project.script, project.visualPlanSummary]);
+
+  useEffect(() => {
+    setMusicMood(project.audio.musicMood || 'folk_march');
+    setResolution(project.render.resolution || '1080x1920');
+  }, [project.id, project.audio.musicMood, project.render.resolution]);
 
   const words = script.trim() ? script.trim().split(/\s+/).length : 0;
   const estSec = words / 3.15;

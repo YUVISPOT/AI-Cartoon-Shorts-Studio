@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { EnvironmentBiome, ShotPlan } from '../shared/types';
+import type { EnvironmentBiome, ShotPlan, TimingSummary } from '../shared/types';
 import { bodyFrontX, bodySideX, fxBird, fxChips, fxGlow, fxHammerProp, fxPot, fxShards, fxSmoke } from './cast';
 import * as P from './paint';
 import { CLINIC, LANE, ROAD, SHORT, VILLAGE, compileShotPlanFrameState, type FrameActor, type FrameFx, type FrameState, type LightPreset } from './storyCompiler';
@@ -94,11 +94,19 @@ export class CartoonEngine {
   private readonly _shadowC = new THREE.Vector3();
 
   private shotPlan: ShotPlan;
+  private timing: TimingSummary | null = null;
   private contextLost = false;
 
-  constructor(canvas: HTMLCanvasElement, shotPlan: ShotPlan, width = 1080, height = 1920) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    shotPlan: ShotPlan,
+    width = 1080,
+    height = 1920,
+    timing: TimingSummary | null = null
+  ) {
     this.canvas = canvas;
     this.shotPlan = shotPlan;
+    this.timing = timing;
     this.biome = shotPlan.biome || 'mountain_village';
     this.width = width;
     this.height = height;
@@ -1320,11 +1328,15 @@ export class CartoonEngine {
     }
   }
 
+  setTiming(timing: TimingSummary | null) {
+    this.timing = timing;
+  }
+
   renderFrame(f: number, returnDataUrl = true): string {
     if (this.contextLost || this.renderer.getContext().isContextLost()) {
       throw new Error('WebGL context lost');
     }
-    const S = compileShotPlanFrameState(this.shotPlan, f);
+    const S = compileShotPlanFrameState(this.shotPlan, f, this.timing);
     if (S.biome !== this.biome) {
       this.setActiveBiome(S.biome);
     }

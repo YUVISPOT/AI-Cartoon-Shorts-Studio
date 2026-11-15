@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -7,6 +7,8 @@ import multer from 'multer';
 import { createServer as createViteServer } from 'vite';
 import { CHARACTER_CATALOG } from './src/engine/cast';
 import { createMountainManDemoProject } from './src/shared/demoProject';
+import { sanitizeDialogue } from './src/shared/dialogue';
+import { buildSubtitleChunks, generateSrt } from './src/shared/timing';
 import type { EnvironmentBiome, Project, ShotPlan, StoryIdea } from './src/shared/types';
 import { analyzeVoiceTiming, buildProjectAudio } from './server/audioSynth';
 import {
@@ -15,7 +17,7 @@ import {
   isElevenLabsConfigured,
   listElevenLabsVoices,
 } from './server/elevenlabs';
-import { generateIdeas, generateScript, generateShotPlan, generateTtsNarration } from './server/gemini';
+import { generateIdeas, generateScript, generateShotPlan, generateTtsNarration, regenerateSingleShot } from './server/gemini';
 import {
   cancelRenderJob,
   generateContactSheet,
@@ -23,6 +25,9 @@ import {
   startAutoProduceJob,
   startRenderJob,
 } from './server/renderer';
+
+dotenv.config({ path: '.env.local' });
+dotenv.config();
 import {
   deleteProject,
   ensureProjectDirs,
@@ -174,6 +179,9 @@ async function startServer() {
         ...req.body,
         id: existing.id,
       };
+      if (merged.shotPlan?.dialogue) {
+        merged.shotPlan.dialogue = sanitizeDialogue(merged.shotPlan.dialogue, merged.shotPlan.characters || []);
+      }
       await saveProject(merged);
       res.json(merged);
     } catch (err) {
@@ -419,15 +427,11 @@ async function startServer() {
         musicMood: targetMood,
       });
 
-      if (proj.timing?.words?.length) {
-        const fps = shotPlan.fps || 30;
-        shotPlan.shots = shotPlan.shots.map((shot) => ({
-          ...shot,
-          speechWordFrames: proj.timing!.words
-            .filter((word) => word.end * fps > shot.startFrame && word.start * fps < shot.endFrame)
-            .map((word) => [Math.max(shot.startFrame, Math.round(word.start * fps)), Math.min(shot.endFrame, Math.max(Math.round(word.start * fps) + 1, Math.round(word.end * fps)))] as [number, number]),
-        }));
-      }
+      // Re-planning must not silently delete explicit character dialogue; keep every line whose speaker
+      // still exists (exact id). Narration is never converted into dialogue.
+      const keptDialogue = sanitizeDialogue(proj.shotPlan?.dialogue, shotPlan.characters);
+      if (keptDialogue.length > 0) shotPlan.dialogue = keptDialogue;
+
       proj.shotPlan = shotPlan;
       proj.audio.musicMood = targetMood;
       proj.render.totalFrames = shotPlan.totalFrames;
@@ -440,50 +444,56 @@ async function startServer() {
     }
   });
 
-  // Regenerate one selected shot while preserving every other shot and the locked cast.
-  app.post('/api/projects/:id/shots/:index/regenerate', async (req, res) => {
+  // Stage 4b: Regenerate a Single Shot without Rebuilding the Whole Plan
+  app.post('/api/projects/:id/shots/:shotIndex/regenerate', async (req, res) => {
     try {
-      const proj = await getProject(paramId(req));
+      const id = paramId(req);
+      const proj = await getProject(id);
       if (!proj) return res.status(404).json({ error: 'Project not found' });
-      if (!proj.shotPlan?.shots?.length) return res.status(400).json({ error: 'Generate a shot plan first.' });
-      const index = Number(req.params.index);
-      const current = proj.shotPlan.shots[index];
-      if (!Number.isInteger(index) || !current) return res.status(404).json({ error: 'Shot not found.' });
-      const direction = typeof req.body?.direction === 'string' ? req.body.direction.slice(0, 500) : '';
-      const freshPlan = await generateShotPlan({
+      if (!proj.shotPlan?.shots?.length) {
+        return res.status(400).json({ error: 'Generate a Shot Plan before regenerating an individual scene.' });
+      }
+      const shotIndex = Number(req.params.shotIndex);
+      if (!Number.isInteger(shotIndex) || shotIndex < 0 || shotIndex >= proj.shotPlan.shots.length) {
+        return res.status(400).json({ error: `Invalid shot index: ${req.params.shotIndex}` });
+      }
+      const { instruction } = (req.body || {}) as { instruction?: string };
+
+      const updatedPlan = await regenerateSingleShot({
         title: proj.title,
         script: proj.script,
-        visualPlanSummary: `${proj.visualPlanSummary || ''}\nRegenerate shot ${index + 1}: ${direction || 'Create a clearer, more cinematic alternative while preserving story continuity.'}`,
-        characters: proj.shotPlan.characters,
-        preserveCharacters: true,
-        timing: proj.timing,
-        biome: proj.shotPlan.biome,
-        targetDurationSec: proj.audio.voiceDurationSec || proj.targetDurationSec,
-        musicMood: proj.shotPlan.musicMood,
+        visualPlanSummary: proj.visualPlanSummary,
+        shotPlan: proj.shotPlan,
+        shotIndex,
+        instruction,
       });
-      if (!freshPlan.shots.length) throw new Error('The shot director returned no replacement shots.');
-      const candidate = freshPlan.shots[index] || freshPlan.shots.reduce((best, shot) =>
-        Math.abs(shot.startFrame - current.startFrame) < Math.abs(best.startFrame - current.startFrame) ? shot : best,
-      freshPlan.shots[0]);
-      const replacement = {
-        ...candidate,
-        id: current.id,
-        index: current.index,
-        startFrame: current.startFrame,
-        endFrame: current.endFrame,
-        speechWordFrames: current.speechWordFrames,
-      };
-      proj.shotPlan = {
-        ...proj.shotPlan,
-        shots: proj.shotPlan.shots.map((shot, i) => i === index ? replacement : shot),
-      };
+
+      proj.shotPlan = updatedPlan;
       proj.render.hasContactSheet = false;
-      proj.render.hasVideo = false;
+
+      if (proj.audio.hasMixedAudio) {
+        const remixed = await buildProjectAudio(proj);
+        proj.audio.mixReport = remixed.mixReport;
+      }
+
       await saveProject(proj);
       res.json(proj);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
+  });
+
+  // Subtitles SRT Download
+  app.get('/api/projects/:id/subtitles.srt', async (req, res) => {
+    const id = paramId(req);
+    const proj = await getProject(id);
+    if (!proj) return res.status(404).json({ error: 'Project not found' });
+    const fps = proj.shotPlan?.fps || 30;
+    const chunks = buildSubtitleChunks(proj.timing, proj.shotPlan?.shots || [], fps);
+    const srt = generateSrt(chunks);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${id}.srt"`);
+    res.send(srt);
   });
 
   // Stage 5: Look-Check Contact Sheet
@@ -602,12 +612,6 @@ async function startServer() {
   app.post('/api/projects/:id/render/cancel', (req, res) => {
     cancelRenderJob(paramId(req));
     res.json({ ok: true });
-  });
-
-  app.get('/api/projects/:id/subtitles', (req, res) => {
-    const paths = projectPaths(paramId(req));
-    if (!fsSync.existsSync(paths.subtitlesSrt)) return res.status(404).json({ error: 'Subtitles are created after rendering.' });
-    res.download(paths.subtitlesSrt, `${paramId(req)}.srt`);
   });
 
   app.get('/api/projects/:id/video', (req: Request, res: Response) => {

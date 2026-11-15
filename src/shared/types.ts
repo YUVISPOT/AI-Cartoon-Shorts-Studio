@@ -185,7 +185,7 @@ export interface ShotActorPlacement {
   z: number;
   dirX?: number;
   dirZ?: number;
-  mode: 'stand' | 'walk' | 'run' | 'march' | 'stroll' | 'hammer' | 'sit' | 'fall' | 'push';
+  mode: 'stand' | 'walk' | 'march' | 'stroll' | 'hammer' | 'sit' | 'fall' | 'push';
   expression: ExpressionId;
   armL?: ArmPoseId;
   armR?: ArmPoseId;
@@ -197,8 +197,29 @@ export interface ShotActorPlacement {
   swirl?: boolean;
   wide?: boolean;
   pull?: number;
-  /** Marks the on-screen character as speaking during this narration shot. */
-  speaking?: boolean;
+  /**
+   * @deprecated Ignored by the engine. Lip-sync is OFF for every character unless a
+   * {@link DialogueSegment} names that character as `speakerId`. Older saved projects may still
+   * carry this flag; it no longer has any effect (narration is never character dialogue).
+   */
+  lipSync?: boolean;
+}
+
+/**
+ * A spoken line explicitly assigned to ONE character. This is the only thing that can make a
+ * character's mouth move. Narration voiceover is never a DialogueSegment and never drives visemes.
+ */
+export interface DialogueSegment {
+  id: string;
+  /** Exact `CharacterDef.id` of the speaker. Never inferred from the scene, script or visibility. */
+  speakerId: string;
+  text: string;
+  /** Absolute project time (seconds) when this character starts speaking. */
+  startSec: number;
+  /** Absolute project time (seconds) when this character stops speaking. */
+  endSec: number;
+  /** Optional word timings (absolute seconds) for this line only; otherwise words are spread across the window. */
+  words?: { word: string; start: number; end: number }[];
 }
 
 export interface ShotSfxCue {
@@ -215,8 +236,6 @@ export interface ShotSpec {
   startFrame: number;
   endFrame: number;
   narration: string;
-  /** Word-level speech windows in absolute frame numbers for mouth animation. */
-  speechWordFrames?: [number, number][];
   sceneDescription: string;
   environment: EnvironmentBiome;
   lighting: LightPresetId;
@@ -248,6 +267,8 @@ export interface ShotPlan {
   musicMood: 'folk_march' | 'brass_parade' | 'mystery_box' | 'desert_drum' | 'workshop_tick';
   characters: CharacterDef[];
   shots: ShotSpec[];
+  /** Explicit character dialogue. Absent/empty means every character stays silent (narration-only). */
+  dialogue?: DialogueSegment[];
   usesMountainManDemo?: boolean;
 }
 

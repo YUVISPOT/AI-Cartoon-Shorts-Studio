@@ -283,3 +283,250 @@ export function buildTimings(
     phrases,
   };
 }
+
+export interface TimedWord {
+  word: string;
+  start: number;
+  end: number;
+}
+
+export interface SubtitleChunk {
+  text: string;
+  words: TimedWord[];
+  start: number;
+  end: number;
+}
+
+export interface ActiveSubtitle {
+  text: string;
+  words: { word: string; active: boolean }[];
+  start: number;
+  end: number;
+}
+
+export interface LipSyncState {
+  speaking: boolean;
+  mouth: 'dash' | 'smile' | 'o' | 'O' | 'grin';
+  openness: number;
+}
+
+export interface ShotWindowLike {
+  narration?: string;
+  startFrame: number;
+  endFrame: number;
+}
+
+function distributeWordsAcrossWindow(text: string, start: number, end: number): TimedWord[] {
+  const rawWords = text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!rawWords.length || end <= start) return [];
+  const weights = rawWords.map((w) => Math.max(1, syl(w)));
+  const totalW = weights.reduce((a, b) => a + b, 0) || 1;
+  const dur = Math.max(0.05, end - start);
+  let cur = start;
+  return rawWords.map((word, i) => {
+    const wDur = (weights[i] / totalW) * dur;
+    const wStart = cur;
+    const wEnd = i === rawWords.length - 1 ? end : cur + wDur;
+    cur = wEnd;
+    return {
+      word,
+      start: Number(wStart.toFixed(3)),
+      end: Number(wEnd.toFixed(3)),
+    };
+  });
+}
+
+/**
+ * Builds crisp 3-5 word vertical-short subtitle chunks from word timings, phrase timings, or shot narrations.
+ */
+export function buildSubtitleChunks(
+  timing: TimingSummary | null | undefined,
+  shots: ShotWindowLike[] = [],
+  fps = 30
+): SubtitleChunk[] {
+  let timedWords: TimedWord[] = [];
+
+  if (timing?.words && timing.words.length > 0) {
+    timedWords = timing.words.map((w) => ({
+      word: w.word,
+      start: w.start,
+      end: Math.max(w.start + 0.06, w.end),
+    }));
+  } else if (timing?.phrases && timing.phrases.length > 0) {
+    for (const ph of timing.phrases) {
+      timedWords.push(...distributeWordsAcrossWindow(ph.text, ph.start, ph.end));
+    }
+  } else if (shots.length > 0) {
+    const safeFps = fps || 30;
+    for (const sh of shots) {
+      if (!sh.narration?.trim()) continue;
+      timedWords.push(
+        ...distributeWordsAcrossWindow(sh.narration, sh.startFrame / safeFps, sh.endFrame / safeFps)
+      );
+    }
+  }
+
+  if (!timedWords.length) return [];
+
+  const chunks: SubtitleChunk[] = [];
+  let bucket: TimedWord[] = [];
+  const flush = () => {
+    if (!bucket.length) return;
+    chunks.push({
+      text: bucket.map((b) => b.word).join(' '),
+      words: bucket,
+      start: bucket[0].start,
+      end: bucket[bucket.length - 1].end,
+    });
+    bucket = [];
+  };
+
+  for (let i = 0; i < timedWords.length; i++) {
+    const w = timedWords[i];
+    const prev = bucket[bucket.length - 1];
+    if (prev && w.start - prev.end > 0.45) {
+      flush();
+    }
+    bucket.push(w);
+    const endsSentence = /[.!?]$/.test(w.word);
+    const endsClause = /[,;:—]$/.test(w.word);
+    const charLen = bucket.reduce((s, b) => s + b.word.length + 1, 0);
+    if (bucket.length >= 4 || charLen >= 26 || endsSentence || (endsClause && bucket.length >= 2)) {
+      flush();
+    }
+  }
+  flush();
+
+  // Slightly extend chunk end across short inter-word pauses so captions don't flicker mid-sentence
+  for (let i = 0; i < chunks.length - 1; i++) {
+    const gap = chunks[i + 1].start - chunks[i].end;
+    if (gap > 0 && gap <= 0.28) {
+      chunks[i].end = chunks[i + 1].start - 0.01;
+    }
+  }
+
+  return chunks;
+}
+
+export function getSubtitleAtFrame(
+  chunks: SubtitleChunk[],
+  frame: number,
+  fps = 30
+): ActiveSubtitle | null {
+  if (!chunks.length) return null;
+  const t = Math.max(0, frame) / (fps || 30);
+  const chunk = chunks.find((c) => t >= c.start && t <= c.end);
+  if (!chunk) return null;
+  return {
+    text: chunk.text,
+    start: chunk.start,
+    end: chunk.end,
+    words: chunk.words.map((w, idx) => {
+      const nextStart = chunk.words[idx + 1]?.start ?? chunk.end;
+      const active = t >= w.start && t < Math.max(w.end, Math.min(chunk.end, nextStart));
+      return { word: w.word, active };
+    }),
+  };
+}
+
+function formatSrtTime(sec: number): string {
+  const msTotal = Math.max(0, Math.round(sec * 1000));
+  const ms = msTotal % 1000;
+  const totalSec = Math.floor(msTotal / 1000);
+  const s = totalSec % 60;
+  const m = Math.floor(totalSec / 60) % 60;
+  const h = Math.floor(totalSec / 3600);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+export function generateSrt(chunks: SubtitleChunk[]): string {
+  return chunks
+    .map((c, idx) => `${idx + 1}\n${formatSrtTime(c.start)} --> ${formatSrtTime(c.end)}\n${c.text}`)
+    .join('\n\n')
+    .concat(chunks.length ? '\n' : '');
+}
+
+const VISEME_CYCLE: LipSyncState['mouth'][] = ['o', 'grin', 'O', 'smile', 'dash', 'grin', 'o'];
+
+/** Resting mouth: nothing is being spoken by this character. */
+export const SILENT_LIP: LipSyncState = Object.freeze({ speaking: false, mouth: 'dash', openness: 0 }) as LipSyncState;
+
+/**
+ * Syllable-driven mouth shape for ONE word that is being spoken at time `t`. Pure: it only reads the
+ * word it is given, so it can be driven by any explicitly assigned dialogue line.
+ */
+export function mouthForWord(word: { word: string; start: number; end: number }, t: number): LipSyncState {
+  const clean = word.word.toLowerCase().replace(/[^a-z]/g, '');
+  const dur = Math.max(0.08, word.end - word.start);
+  const u = Math.min(0.999, Math.max(0, (t - word.start) / dur));
+  const nSyl = Math.max(1, syl(word.word));
+  const phase = (u * nSyl) % 1;
+  // Quantized viseme inside syllable: open vowel peak in middle, soft transition at edges
+  if (phase < 0.14 || phase > 0.88) {
+    return { speaking: true, mouth: 'smile', openness: 0.25 };
+  }
+  if (/[ou]/i.test(clean) && !/[ae]/i.test(clean)) {
+    return { speaking: true, mouth: phase > 0.35 && phase < 0.7 ? 'O' : 'o', openness: 0.75 };
+  }
+  if (/[aei]/i.test(clean)) {
+    return { speaking: true, mouth: phase > 0.3 && phase < 0.75 ? 'grin' : 'O', openness: 0.9 };
+  }
+  return { speaking: true, mouth: 'o', openness: 0.6 };
+}
+
+/** The word active at time `t` in a word list, using the same 60 ms minimum window as subtitles. */
+export function activeWordAt<T extends { start: number; end: number }>(words: T[] | undefined, t: number): T | undefined {
+  return words?.find((w) => t >= w.start && t <= Math.max(w.start + 0.06, w.end));
+}
+
+/** Spreads `text` evenly (by syllable weight) across [start, end] when no word timings were supplied. */
+export function spreadWords(text: string, start: number, end: number): TimedWord[] {
+  return distributeWordsAcrossWindow(text, start, end);
+}
+
+/**
+ * @deprecated Do NOT feed this narration/voiceover timing and apply the result to a character: narration
+ * is not dialogue. It is kept only as a generic "word timing -> mouth shape" helper for tests. Character
+ * mouths are driven exclusively by `getDialogueLipSync` (see ./dialogue.ts).
+ *
+ * Computes syllable-driven, frame-quantized mouth shapes synchronized to spoken words or speech segments.
+ */
+export function getLipSyncAtFrame(
+  timing: TimingSummary | null | undefined,
+  shots: ShotWindowLike[] = [],
+  frame: number,
+  fps = 30
+): LipSyncState {
+  const safeFps = fps || 30;
+  const t = Math.max(0, frame) / safeFps;
+
+  // 1. Check active word if available
+  const activeWord = activeWordAt(timing?.words, t);
+  if (activeWord) {
+    return mouthForWord(activeWord, t);
+  }
+
+  // 2. Fallback: active speech segment or phrase/shot narration when word-level timings are absent
+  let speaking = false;
+  if (timing?.segments && timing.segments.length > 0) {
+    speaking = timing.segments.some(([a, b]) => t >= a && t <= b);
+  } else if (timing?.phrases && timing.phrases.length > 0) {
+    speaking = timing.phrases.some((p) => t >= p.start && t <= p.end);
+  } else if (shots.length > 0) {
+    const sh = shots.find((s) => frame >= s.startFrame && frame < s.endFrame);
+    speaking = Boolean(sh?.narration?.trim());
+  }
+
+  if (!speaking) {
+    return { speaking: false, mouth: 'dash', openness: 0 };
+  }
+
+  // Quantize to ~10Hz steps so billboard canvas redraws stay crisp and smooth
+  const step = Math.floor(frame / Math.max(2, Math.round(safeFps / 10)));
+  const mouth = VISEME_CYCLE[step % VISEME_CYCLE.length];
+  const openness = mouth === 'O' || mouth === 'grin' ? 0.9 : mouth === 'o' ? 0.65 : mouth === 'smile' ? 0.3 : 0.05;
+  return { speaking: true, mouth, openness };
+}

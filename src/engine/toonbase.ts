@@ -588,11 +588,13 @@ const animalSnout = (
   u: number,
   facing: number,
   side: boolean,
-  o?: CharacterOutfit
+  o?: CharacterOutfit,
+  talkMouth?: string
 ) => {
   if (!species || species === 'human') return;
   const muz = o?.muzzle || '#f27d96';
   const fx = side ? hx + 44 * u : hx + 8 * u * facing;
+  const billOpen = talkMouth === 'O' || talkMouth === 'grin' || talkMouth === 'laugh' ? 6 * u : talkMouth === 'o' ? 3.5 * u : 0;
   if (species === 'pig') {
     const sx = side ? hx + 49 * u : fx;
     const sy = hy + 9 * u;
@@ -615,14 +617,21 @@ const animalSnout = (
     const billCol = o?.muzzle || '#f97316';
     if (side) {
       p.poly(
-        [[hx + 38 * u, hy + 8 * u], [hx + 74 * u, hy + 12 * u], [hx + 72 * u, hy + 20 * u], [hx + 38 * u, hy + 22 * u]],
+        [[hx + 38 * u, hy + 8 * u], [hx + 74 * u, hy + 12 * u], [hx + 72 * u, hy + 20 * u + billOpen], [hx + 38 * u, hy + 22 * u + billOpen * 0.5]],
         billCol,
         3.5 * u
       );
+      if (billOpen > 0) {
+        p.poly([[hx + 41 * u, hy + 15 * u], [hx + 71 * u, hy + 16 * u], [hx + 69 * u, hy + 18 * u + billOpen * 0.7], [hx + 41 * u, hy + 18 * u + billOpen * 0.5]], MOUTH, 0);
+      }
       p.stroke([[hx + 40 * u, hy + 15 * u], [hx + 69 * u, hy + 16 * u]], 2.2 * u, INK);
     } else {
-      p.ell(fx, hy + 15 * u, 19 * u, 10 * u, billCol, 3.4 * u);
-      p.stroke([[fx - 16 * u, hy + 15 * u], [fx + 16 * u, hy + 15 * u]], 2.4 * u, INK);
+      p.ell(fx, hy + 15 * u + billOpen * 0.25, 19 * u, 10 * u + billOpen * 0.45, billCol, 3.4 * u);
+      if (billOpen > 0) {
+        p.ell(fx, hy + 16 * u + billOpen * 0.2, 13 * u, billOpen * 0.65, MOUTH, 2.0 * u);
+      } else {
+        p.stroke([[fx - 16 * u, hy + 15 * u], [fx + 16 * u, hy + 15 * u]], 2.4 * u, INK);
+      }
     }
   } else if (species === 'cat' || species === 'rabbit') {
     const nx = side ? hx + 46 * u : fx;
@@ -664,7 +673,8 @@ export const faceFront = (
   skin: string,
   moustache?: string,
   stout = false,
-  o?: CharacterOutfit
+  o?: CharacterOutfit,
+  talkMouth?: string
 ) => {
   const u = W / 100;
   const F = FACE[expr] || FACE.neutral;
@@ -687,9 +697,9 @@ export const faceFront = (
   const mx = cx + 8 * u * facing;
   const my = sp === 'pig' ? cy + 25 * u : cy + 21 * u;
   if (sp !== 'duck') {
-    mouth(p, F.mouth, mx, my, u, sp === 'frog' ? 1.35 : 1);
+    mouth(p, talkMouth || F.mouth, mx, my, u, sp === 'frog' ? 1.35 : 1);
   }
-  animalSnout(p, sp, cx, cy, u, facing, false, o);
+  animalSnout(p, sp, cx, cy, u, facing, false, o, talkMouth);
   if (moustache && (!sp || sp === 'human')) {
     for (const s of [-1, 1]) {
       taper(p, [mx + s * 1.5 * u, cy + 12.5 * u], [mx + s * (stout ? 19 : 15) * u, cy + (stout ? 10.5 : 15) * u], stout ? 5.5 * u : 4.5 * u, 1.6 * u, moustache);
@@ -709,7 +719,8 @@ export const faceSide = (
   skin: string,
   moustache?: string,
   stout = false,
-  o?: CharacterOutfit
+  o?: CharacterOutfit,
+  talkMouth?: string
 ) => {
   const u = W / 100;
   const F = FACE[expr] || FACE.neutral;
@@ -729,9 +740,9 @@ export const faceSide = (
     p.stroke([[hx + 44 * u, hy + 4 * u], [hx + 47.5 * u, hy + 9 * u], [hx + 43 * u, hy + 10 * u]], 3 * u);
   }
   if (sp !== 'duck') {
-    mouth(p, F.mouth, hx + 33 * u, sp === 'pig' ? hy + 25 * u : hy + 21 * u, u, 0.62);
+    mouth(p, talkMouth || F.mouth, hx + 33 * u, sp === 'pig' ? hy + 25 * u : hy + 21 * u, u, 0.62);
   }
-  animalSnout(p, sp, hx, hy, u, 1, true, o);
+  animalSnout(p, sp, hx, hy, u, 1, true, o, talkMouth);
   if (moustache && (!sp || sp === 'human')) {
     taper(p, [hx + 41 * u, hy + 13.5 * u], [hx + 25 * u, hy + (stout ? 11.5 : 16) * u], stout ? 5.5 * u : 4.5 * u, 1.6 * u, moustache);
   }
@@ -1079,6 +1090,7 @@ export interface BodyFrontOpts {
   hammer?: string | null;
   pot?: boolean;
   flash?: boolean;
+  talkMouth?: string;
 }
 
 const drawPigLeg = (
@@ -1146,6 +1158,7 @@ const drawPigFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) => {
     light = DEF_LIGHT,
     facing = 0,
     seed = 1,
+    talkMouth,
   } = opts;
   const skin = o.skin ?? '#f7b0be';
   const bodyCol = o.jacket && o.jacket !== skin ? o.jacket : skin;
@@ -1229,12 +1242,12 @@ const drawPigFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) => {
   p.inkRing(hp, ow, thick);
   hatOn(p, o, hp, H, 300, hc, light, seed, facing, false);
   const brim = !!o.hat && o.hat !== 'none' && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap';
-  faceFront(p, 300, hc, W, expr, facing, look, lid, brim, skin, o.moustache, false, o);
+  faceFront(p, 300, hc, W, expr, facing, look, lid, brim, skin, o.moustache, false, o, talkMouth);
   p.rot = null;
 };
 
 const drawPigSide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) => {
-  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, stride = 1, light = DEF_LIGHT, seed = 1 } = opts;
+  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, stride = 1, light = DEF_LIGHT, seed = 1, talkMouth } = opts;
   const skin = o.skin ?? '#f7b0be';
   const bodyCol = o.jacket && o.jacket !== skin ? o.jacket : skin;
   const bellyCol = o.belly || '#fad4dc';
@@ -1277,7 +1290,7 @@ const drawPigSide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) => {
     p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
     p.inkRing(hp, ow, thick);
     hatOn(p, o, hp, H, hx, hy, light, seed, 1, true);
-    faceSide(p, hx, hy, W, expr, lid, false, skin, o.moustache, false, o);
+    faceSide(p, hx, hy, W, expr, lid, false, skin, o.moustache, false, o, talkMouth);
     p.rot = null;
     return;
   }
@@ -1400,7 +1413,7 @@ const drawPigSide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) => {
   p.inkRing(hp, ow, thick);
   hatOn(p, o, hp, H, hx, hy, light, seed, 1, true);
   const brim = !!o.hat && o.hat !== 'none' && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap';
-  faceSide(p, hx, hy, W, expr, lid, brim, skin, o.moustache, false, o);
+  faceSide(p, hx, hy, W, expr, lid, brim, skin, o.moustache, false, o, talkMouth);
   p.rot = null;
 };
 
@@ -1428,6 +1441,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     swirl = -1,
     hammer = null,
     pot = false,
+    talkMouth,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
@@ -1718,7 +1732,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     p.ell(306, crown + 0.06 * HH - 0.36 * HH, 0.36 * HH, 0.33 * HH, '#b4532f', 0.05 * HH);
   }
   const brim = !!o.hat && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap' && o.hat !== 'none';
-  faceFront(p, 300, hc, W, expr, facing, look, lid, brim, skin, o.moustache, o.build === 'stout', o);
+  faceFront(p, 300, hc, W, expr, facing, look, lid, brim, skin, o.moustache, o.build === 'stout', o, talkMouth);
   if (swirl >= 0 && armR === 'temple' && arms[1]) {
     const [hx, hy] = arms[1].pts[2];
     const s: Pt[] = [];
@@ -1758,6 +1772,7 @@ export interface BodySideOpts {
   armL?: string;
   armR?: string;
   pot?: boolean;
+  talkMouth?: string;
 }
 
 export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) => {
@@ -1765,7 +1780,7 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     drawPigSide(p, o, opts);
     return;
   }
-  const { phase = 0, expr = 'neutral', mode = 'march', blink = false, stomp = 1, pose = 0, stride = 1, light = DEF_LIGHT, seed = 1, k = 0, armR, pot = false } = opts;
+  const { phase = 0, expr = 'neutral', mode = 'march', blink = false, stomp = 1, pose = 0, stride = 1, light = DEF_LIGHT, seed = 1, k = 0, armR, pot = false, talkMouth } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
   const two = Math.PI * 2;
@@ -1974,7 +1989,7 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   }
   hatOn(p, o, hp, H, hx, hc, light, seed, 1, true);
   const brim = !!o.hat && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap' && o.hat !== 'none';
-  faceSide(p, hx, hc, W, expr, lid, brim, skin, o.moustache, o.build === 'stout', o);
+  faceSide(p, hx, hc, W, expr, lid, brim, skin, o.moustache, o.build === 'stout', o, talkMouth);
   if (pot) {
     const px = hx + 4 * u;
     const py = crown + 0.05 * HH;

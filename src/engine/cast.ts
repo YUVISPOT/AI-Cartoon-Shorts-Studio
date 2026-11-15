@@ -375,6 +375,7 @@ export interface BodyFrontXOpts {
   swirl?: number;
   bob?: number;
   pot?: boolean;
+  talkMouth?: string;
 }
 
 export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}) => {
@@ -398,6 +399,7 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     swirl = -1,
     bob = 0,
     pot = false,
+    talkMouth,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
@@ -542,7 +544,7 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     p.arc(300, crown + 0.1 * HH, H.a * 1.0, 0.3 * HH, 20, 160, 2 * u, mix(o.hair, INK, 0.5));
   }
   beardOn(p, o, hp, H, 300, hc, false, facing);
-  faceFront(p, 300, hc, W, expr, facing, look, lid, false, skin, o.moustache, false);
+  faceFront(p, 300, hc, W, expr, facing, look, lid, false, skin, o.moustache, false, o, talkMouth);
   if (o.pagri) pagriOn(p, o, hp, H, 300, hc, light, false, facing);
   if (o.sari) palluFront(p, o, hp, H, 300, hc, light, false);
   if (pot) potDraw(p, 300 + 6 * u, crown + 0.06 * HH, 0.36 * HH);
@@ -575,6 +577,7 @@ export interface BodySideXOpts {
   look?: number;
   armL?: string;
   armR?: string;
+  talkMouth?: string;
 }
 
 export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) => {
@@ -582,7 +585,7 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
     bodySide(p, o, opts);
     return;
   }
-  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, k = 0, stride = 1, light = DEF_LIGHT, seed = 1, lean0 = 0, pot = false } = opts;
+  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, k = 0, stride = 1, light = DEF_LIGHT, seed = 1, lean0 = 0, pot = false, talkMouth } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
   const two = Math.PI * 2;
@@ -743,7 +746,7 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
   if (o.hairWhite) p.clip(hp, () => p.ell(hx - 0.75 * H.a, hc - 0.05 * H.b, 0.3 * H.a, 0.45 * H.b, o.hairWhite!, 0));
   if (o.hair) p.clip(hp, () => p.ell(hx - 10 * u, crown + 0.12 * HH, H.a * 1.1, 0.32 * HH, o.hair!, 0));
   beardOn(p, o, hp, H, hx, hc, true, 1);
-  faceSide(p, hx, hc, W, expr, lid, false, skin, o.moustache, false);
+  faceSide(p, hx, hc, W, expr, lid, false, skin, o.moustache, false, o, talkMouth);
   if (o.pagri) pagriOn(p, o, hp, H, hx, hc, light, true, 1);
   if (o.sari) palluFront(p, o, hp, H, hx, hc, light, true);
   if (pot) {

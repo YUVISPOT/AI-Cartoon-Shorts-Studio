@@ -54,10 +54,11 @@ export default function App() {
     renderState === 'qa';
 
   useEffect(() => {
-    if (!activeProject || !isRendering) return;
+    const projectId = activeProject?.id;
+    if (!projectId || !isRendering) return;
     const timer = setInterval(async () => {
       try {
-        const fresh = await api.getProject(activeProject.id);
+        const fresh = await api.getProject(projectId);
         setActiveProject(fresh);
         setProjects((prev) => prev.map((p) => (p.id === fresh.id ? fresh : p)));
       } catch {
@@ -65,7 +66,7 @@ export default function App() {
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [activeProject, isRendering]);
+  }, [activeProject?.id, isRendering]);
 
   const syncUpdated = (updated: Project) => {
     setActiveProject(updated);
@@ -169,9 +170,7 @@ export default function App() {
           idea,
           targetDurationSec: idea.targetDurationSec || activeProject.targetDurationSec,
         });
-        const fresh = await api.getProject(activeProject.id);
         const updated = await api.updateProject(activeProject.id, {
-          ...fresh,
           stage: 2,
           script: res.script,
           visualPlanSummary: res.visualPlanSummary,
@@ -321,15 +320,15 @@ export default function App() {
     });
   };
 
-  // Stage 5 actions
-  const handleRegenerateShot = async (shotIndex: number, direction: string) => {
+  const handleRegenerateShot = async (shotIndex: number, instruction?: string) => {
     if (!activeProject) return;
     await withErrorBoundary(async () => {
-      const updated = await api.regenerateShot(activeProject.id, shotIndex, direction);
+      const updated = await api.regenerateShot(activeProject.id, shotIndex, instruction);
       syncUpdated(updated);
     });
   };
 
+  // Stage 5 actions
   const handleGenerateContactSheet = async () => {
     if (!activeProject) return;
     await withErrorBoundary(async () => {
@@ -459,6 +458,7 @@ export default function App() {
                 project={activeProject}
                 onGenerateShotPlan={handleGenerateShotPlan}
                 onUpdateShotPlan={handleUpdateShotPlan}
+                onRegenerateShot={handleRegenerateShot}
                 onAdvanceToPreview={() => handleSelectStage(5)}
               />
             ) : activeStage === 5 ? (

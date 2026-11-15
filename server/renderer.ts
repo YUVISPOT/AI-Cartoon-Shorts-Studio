@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import type { EnvironmentBiome, Project, RenderJobStatus, ShotPlan } from '../src/shared/types';
+import { buildSubtitleChunks } from '../src/shared/timing';
+import type { EnvironmentBiome, Project, RenderJobStatus, ShotPlan, TimingSummary } from '../src/shared/types';
 import { buildProjectAudio } from './audioSynth';
 import { generateElevenLabsNarration } from './elevenlabs';
 import { generateShotPlan, generateTtsNarration } from './gemini';
@@ -20,8 +21,29 @@ const CHROMIUM_EXECUTABLE_CANDIDATES = [
   '/usr/bin/google-chrome',
 ].filter(Boolean) as string[];
 
-async function findChromiumExecutable(): Promise<string> {
-  for (const cand of CHROMIUM_EXECUTABLE_CANDIDATES) {
+export async function findChromiumExecutable(): Promise<string> {
+  const candidates = [...CHROMIUM_EXECUTABLE_CANDIDATES];
+  try {
+    const pwDefault = chromium.executablePath();
+    if (pwDefault) candidates.push(pwDefault);
+  } catch {
+    // ignore if Playwright default lookup throws
+  }
+  try {
+    const entries = await fs.readdir('/ms-playwright', { withFileTypes: true });
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      candidates.push(
+        path.join('/ms-playwright', ent.name, 'chrome-headless-shell-linux64', 'chrome-headless-shell'),
+        path.join('/ms-playwright', ent.name, 'chrome-linux', 'chrome'),
+        path.join('/ms-playwright', ent.name, 'chrome-linux64', 'chrome')
+      );
+    }
+  } catch {
+    // /ms-playwright doesn't exist in standard local setups
+  }
+
+  for (const cand of candidates) {
     try {
       await fs.access(cand);
       return cand;
@@ -30,32 +52,85 @@ async function findChromiumExecutable(): Promise<string> {
     }
   }
   throw new Error(
-    'Headless Chromium executable not found. Expected Playwright chromium_headless_shell for WebGL frame rendering.'
+    'Headless Chromium executable not found. Run "npx playwright install chromium" or set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.'
   );
 }
 
-
-function srtTime(seconds: number): string {
-  const ms = Math.max(0, Math.round(seconds * 1000));
-  const h = Math.floor(ms / 3600000);
-  const m = Math.floor((ms % 3600000) / 60000);
-  const sec = Math.floor((ms % 60000) / 1000);
-  const milli = ms % 1000;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(milli).padStart(3, '0')}`;
+export interface RenderCacheMeta {
+  version: number;
+  resolution: string;
+  totalFrames: number;
+  shotHashes: string[];
+  shotRanges: [number, number][];
 }
 
-function buildShotSubtitles(project: Project): string {
-  const fps = project.shotPlan?.fps || 30;
-  const phrases = project.timing?.phrases || [];
-  if (phrases.length) {
-    return phrases.map((phrase, index) =>
-      `${index + 1}\n${srtTime(phrase.start)} --> ${srtTime(phrase.end)}\n${phrase.text.trim().replace(/\s+/g, ' ')}\n`
-    ).join('\n');
+export function computeRenderSignature(
+  shotPlan: ShotPlan,
+  timing: TimingSummary | null | undefined,
+  resolution: string
+): RenderCacheMeta {
+  const fps = shotPlan.fps || 30;
+  const chunks = buildSubtitleChunks(timing, shotPlan.shots, fps);
+  const words = timing?.words || [];
+  const segments = timing?.segments || [];
+
+  const shotHashes = shotPlan.shots.map((shot) => {
+    const t0 = shot.startFrame / fps;
+    const t1 = shot.endFrame / fps;
+    const shotSubs = chunks.filter((c) => c.end >= t0 && c.start <= t1);
+    const shotWords = words.filter((w) => w.end >= t0 && w.start <= t1);
+    const shotSegs = segments.filter(([a, b]) => b >= t0 && a <= t1);
+    const payload = {
+      shot,
+      biome: shotPlan.biome,
+      usesMountainManDemo: Boolean(shotPlan.usesMountainManDemo),
+      characters: shotPlan.characters,
+      shotSubs,
+      shotWords,
+      shotSegs,
+    };
+    return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16);
+  });
+
+  return {
+    version: 2,
+    resolution,
+    totalFrames: shotPlan.totalFrames,
+    shotHashes,
+    shotRanges: shotPlan.shots.map((s) => [s.startFrame, s.endFrame]),
+  };
+}
+
+export function computeStaleFrames(prevMeta: RenderCacheMeta | null, nextMeta: RenderCacheMeta): number[] {
+  const stale = new Set<number>();
+  if (
+    !prevMeta ||
+    prevMeta.version !== 2 ||
+    prevMeta.resolution !== nextMeta.resolution ||
+    prevMeta.shotHashes.length !== nextMeta.shotHashes.length
+  ) {
+    const maxF = Math.max(prevMeta?.totalFrames || 0, nextMeta.totalFrames);
+    for (let f = 0; f < maxF; f++) stale.add(f);
+    return Array.from(stale);
   }
-  const shots = project.shotPlan?.shots || [];
-  return shots.filter((shot) => Boolean(shot.narration?.trim()))
-    .map((shot, index) => `${index + 1}\n${srtTime(shot.startFrame / fps)} --> ${srtTime(shot.endFrame / fps)}\n${shot.narration.trim().replace(/\s+/g, ' ')}\n`)
-    .join('\n');
+
+  for (let i = 0; i < nextMeta.shotHashes.length; i++) {
+    const prevRange = prevMeta.shotRanges[i] || [0, 0];
+    const nextRange = nextMeta.shotRanges[i] || [0, 0];
+    if (
+      prevMeta.shotHashes[i] !== nextMeta.shotHashes[i] ||
+      prevRange[0] !== nextRange[0] ||
+      prevRange[1] !== nextRange[1]
+    ) {
+      const a = Math.min(prevRange[0], nextRange[0]);
+      const b = Math.max(prevRange[1], nextRange[1]);
+      for (let f = Math.max(0, a); f < b; f++) stale.add(f);
+    }
+  }
+  for (let f = nextMeta.totalFrames; f < prevMeta.totalFrames; f++) {
+    stale.add(f);
+  }
+  return Array.from(stale);
 }
 
 const activeCancellations = new Set<string>();
@@ -185,23 +260,26 @@ export async function startRenderJob(
     const totalFrames = project.shotPlan.totalFrames;
     const paths = await ensureProjectDirs(projectId);
 
-    // Invalidate stale frames if shotPlan/resolution changed OR previous run wasn't cancelled cleanly
-    const planHash = createHash('sha256').update(JSON.stringify(project.shotPlan)).digest('hex').slice(0, 16);
+    // Per-shot incremental frame cache invalidation: only delete frames for edited/regenerated scenes or resolution changes
+    const nextMeta = computeRenderSignature(project.shotPlan, project.timing, resolution);
     const metaPath = path.join(paths.framesDir, '.render_meta.json');
-    let canResume = false;
-    if (project.render.state === 'cancelled' && project.render.resolution === resolution) {
-      try {
-        const meta = JSON.parse(await fs.readFile(metaPath, 'utf-8')) as { planHash?: string; resolution?: string };
-        canResume = meta.planHash === planHash && meta.resolution === resolution;
-      } catch {
-        canResume = false;
-      }
+    let prevMeta: RenderCacheMeta | null = null;
+    try {
+      prevMeta = JSON.parse(await fs.readFile(metaPath, 'utf-8')) as RenderCacheMeta;
+    } catch {
+      prevMeta = null;
     }
-    if (!canResume) {
+
+    const staleFrames = computeStaleFrames(prevMeta, nextMeta);
+    if (!prevMeta || staleFrames.length >= totalFrames) {
       const existing = await fs.readdir(paths.framesDir);
-      await Promise.all(existing.map((f) => fs.unlink(path.join(paths.framesDir, f))));
-      await fs.writeFile(metaPath, JSON.stringify({ planHash, resolution }), 'utf-8');
+      await Promise.all(existing.map((f) => fs.unlink(path.join(paths.framesDir, f)).catch(() => undefined)));
+    } else if (staleFrames.length > 0) {
+      await Promise.all(
+        staleFrames.map((f) => fs.unlink(path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`)).catch(() => undefined))
+      );
     }
+    await fs.writeFile(metaPath, JSON.stringify(nextMeta), 'utf-8');
 
     // Stage 1: Audio mix & mastering
     await updateRenderStatus(projectId, {
@@ -383,15 +461,6 @@ export async function startAutoProduceJob(
     });
 
     project = (await getProject(projectId))!;
-    if (project.timing?.words?.length) {
-      const fps = shotPlan.fps || 30;
-      shotPlan.shots = shotPlan.shots.map((shot) => ({
-        ...shot,
-        speechWordFrames: project.timing!.words
-          .filter((word) => word.end * fps > shot.startFrame && word.start * fps < shot.endFrame)
-          .map((word) => [Math.max(shot.startFrame, Math.round(word.start * fps)), Math.min(shot.endFrame, Math.max(Math.round(word.start * fps) + 1, Math.round(word.end * fps)))] as [number, number]),
-      }));
-    }
     project.shotPlan = shotPlan;
     project.targetDurationSec = Number(audioRes.durationSec.toFixed(1));
     project.render.totalFrames = shotPlan.totalFrames;
@@ -463,6 +532,7 @@ async function renderFramesAndMux(
   };
 
   const workers: Page[] = [];
+  let newlyRenderedFrames = 0;
   try {
     const launchedPages = await Promise.all(Array.from({ length: workerCount }, () => openWorkerPage()));
     workers.push(...launchedPages);
@@ -514,7 +584,8 @@ async function renderFramesAndMux(
         while (nextMid < midpoints.length) {
           if (activeCancellations.has(projectId)) throw new Error('Cancelled by user');
           const item = midpoints[nextMid++];
-          await renderFrameToDisk(workerIdx, item.frame);
+          const didRender = await renderFrameToDisk(workerIdx, item.frame);
+          if (didRender) newlyRenderedFrames++;
           const srcFrame = path.join(paths.framesDir, `f${String(item.frame).padStart(4, '0')}.jpg`);
           const dstStill = path.join(paths.stillsDir, `still_${String(item.idx).padStart(3, '0')}.jpg`);
           await fs.copyFile(srcFrame, dstStill);
@@ -555,7 +626,10 @@ async function renderFramesAndMux(
           }
           const f = nextFrame++;
           const didRender = await renderFrameToDisk(workerIdx, f);
-          if (didRender) renderedThisRun++;
+          if (didRender) {
+            renderedThisRun++;
+            newlyRenderedFrames++;
+          }
           completedCount++;
           const done = completedCount;
 
@@ -594,7 +668,8 @@ async function renderFramesAndMux(
         ok = false;
       }
       if (!ok) {
-        await renderFrameToDisk(0, f);
+        const didRender = await renderFrameToDisk(0, f);
+        if (didRender) newlyRenderedFrames++;
       }
     }
   } finally {
@@ -604,65 +679,77 @@ async function renderFramesAndMux(
 
   if (activeCancellations.has(projectId)) throw new Error('Cancelled by user');
 
-    // Stage 4: FFmpeg H.264 + AAC muxing
-    await updateRenderStatus(projectId, {
-      state: 'muxing',
-      stageLabel: 'Encoding H.264 MP4 & muxing mastered AAC audio...',
-      progress: 93,
-      etaSeconds: 4,
-    });
+  // Stage 4: FFmpeg H.264 + AAC muxing
+  await updateRenderStatus(projectId, {
+    state: 'muxing',
+    stageLabel: 'Encoding H.264 MP4 & muxing mastered AAC audio...',
+    progress: 93,
+    etaSeconds: 4,
+  });
 
-    const fps = project.shotPlan?.fps || 30;
-    // Generate a timed subtitle sidecar from the shot narration and embed it as
-    // a selectable MP4 subtitle track (mov_text); no external subtitle service needed.
-    const subtitleText = buildShotSubtitles(project);
-    if (subtitleText.trim()) await fs.writeFile(paths.subtitlesSrt, subtitleText, 'utf-8');
-    const ffmpegArgs = [
-      '-y', '-v', 'error', '-framerate', String(fps),
-      '-i', path.join(paths.framesDir, 'f%04d.jpg'),
-      '-i', paths.masterWav,
-    ];
-    if (subtitleText.trim()) ffmpegArgs.push('-i', paths.subtitlesSrt);
-    ffmpegArgs.push('-map', '0:v:0', '-map', '1:a:0');
-    if (subtitleText.trim()) ffmpegArgs.push('-map', '2:s:0');
-    ffmpegArgs.push(
-      '-frames:v', String(totalFrames), '-c:v', 'libx264', '-preset', 'veryfast',
-      '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k'
-    );
-    if (subtitleText.trim()) ffmpegArgs.push('-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng');
-    ffmpegArgs.push('-movflags', '+faststart', '-shortest', paths.finalMp4);
-    await execFileAsync('ffmpeg', ffmpegArgs);
+  const fps = project.shotPlan?.fps || 30;
+  await execFileAsync('ffmpeg', [
+    '-y',
+    '-v',
+    'error',
+    '-framerate',
+    String(fps),
+    '-i',
+    path.join(paths.framesDir, 'f%04d.jpg'),
+    '-i',
+    paths.masterWav,
+    '-frames:v',
+    String(totalFrames),
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '17',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-movflags',
+    '+faststart',
+    '-shortest',
+    paths.finalMp4,
+  ]);
 
-    // Stage 5: FFmpeg blackdetect / freezedetect QA
-    await updateRenderStatus(projectId, {
-      state: 'qa',
-      stageLabel: 'Running FFmpeg freeze & black-frame QA check...',
-      progress: 97,
-      etaSeconds: 1,
-    });
+  // Stage 5: FFmpeg blackdetect / freezedetect QA
+  await updateRenderStatus(projectId, {
+    state: 'qa',
+    stageLabel: 'Running FFmpeg freeze & black-frame QA check...',
+    progress: 97,
+    etaSeconds: 1,
+  });
 
-    let qaSummary = 'Passed QA: 0 black frames, continuous motion verified.';
-    try {
-      const { stderr } = await execFileAsync('ffmpeg', [
-        '-v',
-        'info',
-        '-i',
-        paths.finalMp4,
-        '-vf',
-        'blackdetect=d=0.25:pix_th=0.08,freezedetect=n=-60dB:d=0.6',
-        '-f',
-        'null',
-        '-',
-      ]);
-      const blackMatches = stderr.match(/black_start:/g)?.length || 0;
-      const freezeMatches = stderr.match(/freeze_start:/g)?.length || 0;
-      qaSummary =
-        blackMatches === 0 && freezeMatches === 0
-          ? `Passed QA: ${totalFrames} frames @ ${fps} fps, 0 black intervals, 0 frozen intervals.`
-          : `QA notice: ${blackMatches} dark interval(s), ${freezeMatches} low-motion interval(s) detected.`;
-    } catch {
-      qaSummary = `Encoded ${totalFrames} frames @ ${fps} fps (${resolution}).`;
-    }
+  const reusedCount = Math.max(0, totalFrames - newlyRenderedFrames);
+  const cacheNote = reusedCount > 0 ? ` (reused ${reusedCount} cached frame${reusedCount === 1 ? '' : 's'})` : '';
+  let qaSummary = `Passed QA: 0 black frames, continuous motion verified${cacheNote}.`;
+  try {
+    const { stderr } = await execFileAsync('ffmpeg', [
+      '-v',
+      'info',
+      '-i',
+      paths.finalMp4,
+      '-vf',
+      'blackdetect=d=0.25:pix_th=0.08,freezedetect=n=-60dB:d=0.6',
+      '-f',
+      'null',
+      '-',
+    ]);
+    const blackMatches = stderr.match(/black_start:/g)?.length || 0;
+    const freezeMatches = stderr.match(/freeze_start:/g)?.length || 0;
+    qaSummary =
+      blackMatches === 0 && freezeMatches === 0
+        ? `Passed QA: ${totalFrames} frames @ ${fps} fps, 0 black intervals, 0 frozen intervals${cacheNote}.`
+        : `QA notice: ${blackMatches} dark interval(s), ${freezeMatches} low-motion interval(s) detected${cacheNote}.`;
+  } catch {
+    qaSummary = `Encoded ${totalFrames} frames @ ${fps} fps (${resolution})${cacheNote}.`;
+  }
 
   const stat = await fs.stat(paths.finalMp4);
   await updateRenderStatus(projectId, {

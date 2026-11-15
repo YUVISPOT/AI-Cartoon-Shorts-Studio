@@ -111,6 +111,17 @@ export const blinkAt = (f: number, seed: number): number => {
   return 0;
 };
 
+/**
+ * Occasional idle glance: the eyes hold centre most of the time and shift to a side for 1-2 s now and then.
+ * Deterministic per (frame, seed); values are in {-0.5, 0, 0.5} so card redraws stay rare.
+ */
+export const glanceAt = (f: number, seed: number): number => {
+  const slot = Math.floor((f + Math.floor(hash(seed * 3.3) * 120)) / 54);
+  const r = hash(slot * 5.7 + seed * 11);
+  if (r < 0.62) return 0;
+  return r < 0.81 ? -0.5 : 0.5;
+};
+
 /** breathing / sway for a standing card */
 export const idle = (f: number, seed: number) => ({
   bob: 0.012 * Math.sin(f * 0.19 + seed),

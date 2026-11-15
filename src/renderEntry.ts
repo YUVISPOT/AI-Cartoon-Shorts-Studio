@@ -1,4 +1,6 @@
 import { CartoonEngine } from './engine/CartoonEngine';
+import { drawSubtitleOverlay } from './engine/subtitles';
+import { buildSubtitleChunks, getSubtitleAtFrame } from './shared/timing';
 import type { Project } from './shared/types';
 
 declare global {
@@ -16,6 +18,7 @@ async function boot() {
     const projectId = params.get('projectId');
     const w = Math.max(270, Number(params.get('w')) || 1080);
     const h = Math.max(480, Number(params.get('h')) || 1920);
+    const disableSubtitles = params.get('subtitles') === '0';
 
     if (!projectId) {
       throw new Error('Missing projectId query parameter');
@@ -30,12 +33,31 @@ async function boot() {
       throw new Error('Project has no shotPlan to render');
     }
 
-    const canvas = document.createElement('canvas');
-    document.body.appendChild(canvas);
+    const webglCanvas = document.createElement('canvas');
+    const compCanvas = document.createElement('canvas');
+    compCanvas.width = w;
+    compCanvas.height = h;
+    document.body.appendChild(compCanvas);
+    const compCtx = compCanvas.getContext('2d');
+    if (!compCtx) {
+      throw new Error('Failed to create 2D composite canvas context');
+    }
 
-    const engine = new CartoonEngine(canvas, project.shotPlan, w, h);
+    const fps = project.shotPlan.fps || 30;
+    const chunks = buildSubtitleChunks(project.timing, project.shotPlan.shots, fps);
+    const engine = new CartoonEngine(webglCanvas, project.shotPlan, w, h, project.timing ?? null);
+
     window.TOTAL = project.shotPlan.totalFrames;
-    window.renderFrame = (f: number) => engine.renderFrame(f, true);
+    window.renderFrame = (f: number) => {
+      engine.renderFrame(f, false);
+      compCtx.clearRect(0, 0, w, h);
+      compCtx.drawImage(webglCanvas, 0, 0);
+      if (!disableSubtitles) {
+        const sub = getSubtitleAtFrame(chunks, f, fps);
+        drawSubtitleOverlay(compCtx, sub, w, h);
+      }
+      return compCanvas.toDataURL('image/jpeg', 0.86);
+    };
     window.ready = true;
   } catch (err) {
     window.renderError = err instanceof Error ? err.message : String(err);

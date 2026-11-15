@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CheckCircle2, Download, Film, Loader2, Play, RotateCcw, Square, AlertTriangle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Download, FileText, Film, Loader2, Play, RotateCcw, Square, AlertTriangle } from 'lucide-react';
 import type { Project } from '../shared/types';
 
 interface StageExportProps {
@@ -23,6 +23,10 @@ export function StageExport({
   const [allowInstrumental, setAllowInstrumental] = useState(false);
   const [starting, setStarting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    setResolution(project.render.resolution || '1080x1920');
+  }, [project.id, project.render.resolution]);
 
   const r = project.render;
   const isRunning =
@@ -68,19 +72,9 @@ export function StageExport({
         {/* Left: Render Configuration & Progress */}
         <div className="lg:col-span-6 space-y-4">
           <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-5 space-y-5">
-            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3">
-              <div>
-                <h3 className="font-display text-sm font-semibold text-white">Render setup</h3>
-                <p className="text-[11px] text-slate-500 mt-1">A safer two-pass workflow helps catch visual issues before the full-quality export.</p>
-              </div>
-              <span className="text-[10px] rounded-full border border-amber-400/30 bg-amber-500/10 text-amber-300 px-2 py-1 whitespace-nowrap">Recommended</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div className="rounded border border-white/[0.08] bg-[#0B0D12] p-3"><div className="text-[10px] uppercase tracking-wide text-slate-500">1 · Check</div><div className="text-xs text-white font-medium mt-1">Review timeline</div><p className="text-[10px] text-slate-500 mt-1">Check every shot and the audio sync in Preview.</p></div>
-              <div className="rounded border border-white/[0.08] bg-[#0B0D12] p-3"><div className="text-[10px] uppercase tracking-wide text-slate-500">2 · Draft</div><div className="text-xs text-white font-medium mt-1">540 × 960</div><p className="text-[10px] text-slate-500 mt-1">Fast review export to catch framing or timing problems.</p></div>
-              <div className="rounded border border-white/[0.08] bg-[#0B0D12] p-3"><div className="text-[10px] uppercase tracking-wide text-slate-500">3 · Final</div><div className="text-xs text-white font-medium mt-1">1080 × 1920</div><p className="text-[10px] text-slate-500 mt-1">Create the final HD video after the draft looks right.</p></div>
-            </div>
-            <h3 className="font-display text-sm font-semibold text-white">Output specification</h3>
+            <h3 className="font-display text-sm font-semibold text-white border-b border-white/[0.08] pb-3">
+              Render Specification
+            </h3>
 
             <div className="space-y-2">
               <label className="block text-xs font-medium text-slate-300">Output Resolution (9:16 Vertical)</label>
@@ -180,16 +174,6 @@ export function StageExport({
               </div>
             )}
 
-            <div className="rounded border border-white/[0.08] bg-[#0B0D12] p-3 space-y-2">
-              <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Export pre-flight</div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
-                <div className="flex items-center gap-2"><span className={hasShots ? 'text-emerald-400' : 'text-rose-400'}>{hasShots ? '✓' : '!'}</span><span className="text-slate-300">3D shot plan</span></div>
-                <div className="flex items-center gap-2"><span className={project.audio.hasVoiceAudio || allowInstrumental ? 'text-emerald-400' : 'text-amber-400'}>{project.audio.hasVoiceAudio || allowInstrumental ? '✓' : '!'}</span><span className="text-slate-300">Audio choice</span></div>
-                <div className="flex items-center gap-2"><span className={project.script.trim() ? 'text-emerald-400' : 'text-amber-400'}>{project.script.trim() ? '✓' : '!'}</span><span className="text-slate-300">Story script</span></div>
-                <div className="flex items-center gap-2"><span className={project.render.hasVideo ? 'text-emerald-400' : 'text-slate-500'}>{project.render.hasVideo ? '✓' : '○'}</span><span className="text-slate-300">Previous export</span></div>
-              </div>
-            </div>
-
             <div className="flex items-center gap-3">
               {isRunning ? (
                 <button
@@ -284,13 +268,13 @@ export function StageExport({
                   Download Final MP4 ({r.resolution})
                 </a>
                 <a
-                  href={`/api/projects/${encodeURIComponent(project.id)}/subtitles`}
+                  href={`/api/projects/${encodeURIComponent(project.id)}/subtitles.srt`}
                   download={`${project.id}.srt`}
-                  className="w-full py-2 rounded border border-white/10 bg-[#0B0D12] hover:bg-white/[0.05] text-slate-200 text-xs flex items-center justify-center gap-2"
+                  className="w-full py-2 rounded border border-white/[0.12] bg-[#0B0D12] hover:bg-white/[0.05] text-slate-200 font-medium text-xs flex items-center justify-center gap-2 transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5" /> Download subtitles (.SRT)
+                  <FileText className="w-3.5 h-3.5 text-amber-400" />
+                  Download Synchronized Subtitles (.SRT)
                 </a>
-                <p className="text-[10px] text-slate-500 text-center">Subtitles are also embedded as a selectable track in the MP4.</p>
               </div>
             ) : (
               <div className="py-16 text-center space-y-2 border border-dashed border-white/[0.1] rounded">

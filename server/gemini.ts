@@ -4,6 +4,7 @@ import {
   isPlaceholderCharacterList,
   resolveActorCharacterId,
   sanitizeShotPlan,
+  sanitizeShotSpec,
 } from '../src/engine/sceneSanitizer';
 import type {
   CharacterDef,
@@ -104,7 +105,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function withGeminiRetry<T>(
   operationName: string,
   fn: (attempt: number) => Promise<T>,
-  maxAttempts = 3
+  maxAttempts = 5
 ): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -115,11 +116,28 @@ async function withGeminiRetry<T>(
       if (isFatalGeminiError(err) || attempt === maxAttempts) {
         break;
       }
-      await delay(500 * attempt);
+      const msg = err instanceof Error ? err.message : String(err);
+      const isRateLimit =
+        msg.includes('RESOURCE_EXHAUSTED') ||
+        msg.includes('Rate exceeded') ||
+        msg.includes('429') ||
+        msg.includes('quota') ||
+        msg.includes('too many requests');
+      const waitMs = isRateLimit
+        ? 2000 * Math.pow(2, attempt - 1) + Math.random() * 500
+        : 1000 * attempt;
+      await delay(waitMs);
     }
   }
   const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
-  throw new Error(msg || `${operationName} failed after ${maxAttempts} attempts.`);
+  const userMsg =
+    msg.includes('Rate exceeded') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('429') ||
+    msg.includes('quota')
+      ? 'Gemini API rate limit / quota exceeded. Please wait a few seconds and try again.'
+      : msg;
+  throw new Error(userMsg || `${operationName} failed after ${maxAttempts} attempts.`);
 }
 
 export async function generateIdeas(params: {
@@ -548,7 +566,7 @@ const SHOT_ITEM_SCHEMA = {
           z: { type: Type.NUMBER },
           moveToX: { type: Type.NUMBER },
           moveToZ: { type: Type.NUMBER },
-          mode: { type: Type.STRING, enum: ['stand', 'walk', 'run', 'march', 'stroll', 'hammer', 'sit', 'fall', 'push'] },
+          mode: { type: Type.STRING, enum: ['stand', 'walk', 'march', 'stroll', 'hammer', 'sit', 'fall', 'push'] },
           expression: {
             type: Type.STRING,
             enum: ['neutral', 'stern', 'grin', 'laugh', 'whistle', 'nervous', 'shock', 'relief', 'relief_open', 'dazed', 'pained', 'smile', 'smile_closed', 'sad', 'stubborn', 'strain', 'soft', 'squint', 'mock', 'worried', 'calm'],
@@ -723,12 +741,10 @@ ${batchWindows.map((w) => `Shot ${w.index} [frames ${w.startFrame}..${w.endFrame
 
 Strict Faithfulness & Framing Rules:
 1. FIDELITY TO SCRIPT: Every shot MUST visually stage what its specific spoken phrase describes (exact action, facing/view, arm pose, expression, prop, FX). Never invent unrelated idle filler.
-2. ANIMAL & SPECIES ACCURACY (MANDATORY): If a character is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion) or robot, set appearance.species to that exact animal AND choose the matching presetId ('pig', 'rabbit', etc.). Quadruped animals such as pigs walk on all fours — prefer view:'side' whenever they walk, run, stroll, or trot so their 4-legged stride reads clearly. Use mode:'run' for urgent travel or chase beats, 'walk' for normal travel, and 'stroll' for relaxed movement.
+2. ANIMAL & SPECIES ACCURACY (MANDATORY): If a character is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion) or robot, set appearance.species to that exact animal AND choose the matching presetId ('pig', 'rabbit', etc.). Quadruped animals such as pigs walk on all fours — prefer view:'side' whenever they walk, stroll, or trot so their 4-legged stride reads clearly.
 3. SPATIAL PLACEMENT: Respect the biome's Spatial Stage Rule strictly! Spread multiple characters ~1.4m–3.0m apart and NEVER place them inside obstacles, walls, fountains, or water.
 4. CINEMATIC 9:16 CAMERA: Aim camStartLook at actors' START position and camEndLook at actors' END position (~0.65m height for quadrupeds/small animals, ~1.0m–1.4m for humans). Keep cameras ~2.5m–16m away so characters frame cleanly inside vertical 9:16.
 5. EXPRESSIONS & POSES: Vary views ('front' or 'side'), modes, armL/armR poses, fxHints, and sfxCues inside each shot.
-5A. CINEMATIC COVERAGE: Deliberately vary shot scale and camera movement across adjacent shots: use wide establishing views for new locations, medium two-shots for interactions, close framing for important reactions, and low/high angles only when motivated by the story. Avoid repeating the same camera movement for three consecutive shots. Use smooth push-ins, pull-backs, lateral tracking, crane reveals, and controlled pans where appropriate; keep faces and key actions inside the vertical 9:16 safe area.
-5B. CHARACTER CONTINUITY: Reuse the exact locked characterId for every recurring character. Do not redesign, rename, recolor, resize, or change clothing for a recurring character between shots. Express emotion through pose, face, and camera framing rather than changing their model.
 6. WEAPONS & SHOOTING FIDELITY: When the script describes shooting, firearms, guns, muskets, rifles, or hunters/farmers shooting (e.g. "the farmer shot the pig"), ALWAYS assign a weapon prop ('rifle', 'musket', 'shotgun', or 'pistol') to the shooter actor, set flashAtStart: true, and include a sfxCue with kind: 'crack_sharp' or 'rock_hit'.`,
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -858,4 +874,129 @@ Strict Faithfulness & Framing Rules:
     musicMood: params.musicMood,
     fps,
   });
+}
+
+export async function regenerateSingleShot(params: {
+  title: string;
+  script: string;
+  visualPlanSummary?: string;
+  shotPlan: ShotPlan;
+  shotIndex: number;
+  instruction?: string;
+}): Promise<ShotPlan> {
+  const { shotPlan, shotIndex } = params;
+  const existingShot = shotPlan.shots[shotIndex];
+  if (!existingShot) {
+    throw new Error(`Shot index ${shotIndex} is out of bounds.`);
+  }
+
+  const ai = getAiClient();
+  const fps = shotPlan.fps || 30;
+  const chosenBiome = existingShot.environment || shotPlan.biome || 'town_square';
+  const prevShot = shotPlan.shots[shotIndex - 1];
+  const nextShot = shotPlan.shots[shotIndex + 1];
+  const castPrompt = shotPlan.characters
+    .map(
+      (c) =>
+        `${c.id} ("${c.name}", role: ${c.role}, species: ${c.outfit?.species || 'human'}, preset: ${c.outfitKey})`
+    )
+    .join('; ');
+
+  const regenerated = await withGeminiRetry(`regenerateSingleShot[${shotIndex}]`, async () => {
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: `You are the 3D Cartoon Director regenerating ONLY ONE scene in an existing vertical 9:16 cartoon short while keeping character identity, world biome, and timing locked.
+
+Story Title: ${params.title}
+${params.visualPlanSummary ? `Visual Arc Note: ${params.visualPlanSummary}\n` : ''}Biome: ${chosenBiome}
+Spatial Stage Rule: ${BIOME_ANCHORS[chosenBiome]}
+Locked Cast (use ONLY these exact characterId values): ${castPrompt || 'char_1'}
+
+Target Scene to Regenerate:
+- Shot Index: ${shotIndex}
+- Locked Frame Range: frames ${existingShot.startFrame}..${existingShot.endFrame} (${((existingShot.endFrame - existingShot.startFrame) / fps).toFixed(2)}s @ ${fps} fps)
+- Locked Narration: "${existingShot.narration}"
+- Previous Scene Summary: ${prevShot ? `Shot ${shotIndex} ("${prevShot.title}"): ${prevShot.sceneDescription}` : 'None (this is the opening hook)'}
+- Next Scene Summary: ${nextShot ? `Shot ${shotIndex + 2} ("${nextShot.title}"): ${nextShot.sceneDescription}` : 'None (this is the final payoff)'}
+- Current Staging (for reference): "${existingShot.title}" — ${existingShot.sceneDescription}
+${params.instruction?.trim() ? `- Director's New Instruction for this Scene: "${params.instruction.trim()}"\n` : '- Make a fresh, more vivid and expressive staging/camera angle than the previous attempt while staying 100% faithful to the narration.\n'}
+Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates and frame actors clearly for vertical 9:16.`,
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            shot: SHOT_ITEM_SCHEMA,
+          },
+          required: ['shot'],
+        },
+      },
+    });
+
+    const parsed = parseJsonFromGeminiResponse<{ shot?: Partial<ShotSpec> }>(response);
+    if (!parsed.data?.shot) {
+      const detail = parsed.blockReason || parsed.finishReason || 'empty JSON';
+      throw new Error(`Gemini returned an empty scene regeneration (${detail}).`);
+    }
+    return parsed.data.shot;
+  });
+
+  const sanitizeVec3 = (v: unknown, fallback: [number, number, number]): [number, number, number] => {
+    if (Array.isArray(v) && v.length >= 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      return [v[0], v[1], v[2]];
+    }
+    return fallback;
+  };
+
+  const defaultZ = chosenBiome === 'town_square' ? 16 : chosenBiome === 'lab_workshop' ? 3 : chosenBiome === 'mountain_village' ? 38 : 10;
+  const actors: ShotActorPlacement[] = (regenerated.actors || existingShot.actors || []).map((a, aIdx) => ({
+    characterId: resolveActorCharacterId(a.characterId, shotPlan.characters, aIdx),
+    view: a.view === 'side' ? 'side' : 'front',
+    x: typeof a.x === 'number' && Number.isFinite(a.x) ? a.x : aIdx % 2 === 0 ? -1.1 : 1.1,
+    z: typeof a.z === 'number' && Number.isFinite(a.z) ? a.z : defaultZ,
+    moveToX: typeof a.moveToX === 'number' && Number.isFinite(a.moveToX) ? a.moveToX : undefined,
+    moveToZ: typeof a.moveToZ === 'number' && Number.isFinite(a.moveToZ) ? a.moveToZ : undefined,
+    mode: a.mode || 'stand',
+    expression: a.expression || 'neutral',
+    armL: a.armL,
+    armR: a.armR,
+    prop: a.prop,
+    swirl: a.swirl,
+  }));
+
+  const mergedShot: ShotSpec = sanitizeShotSpec(
+    {
+      ...existingShot,
+      title: regenerated.title || existingShot.title,
+      sceneDescription: regenerated.sceneDescription || existingShot.sceneDescription,
+      environment: chosenBiome,
+      lighting: regenerated.lighting || existingShot.lighting,
+      cameraAngle: regenerated.cameraAngle || existingShot.cameraAngle,
+      cameraMovement: regenerated.cameraMovement || existingShot.cameraMovement,
+      camStartPos: sanitizeVec3(regenerated.camStartPos, existingShot.camStartPos),
+      camStartLook: sanitizeVec3(regenerated.camStartLook, existingShot.camStartLook),
+      camEndPos: sanitizeVec3(regenerated.camEndPos, existingShot.camEndPos),
+      camEndLook: sanitizeVec3(regenerated.camEndLook, existingShot.camEndLook),
+      fovStart: typeof regenerated.fovStart === 'number' ? regenerated.fovStart : existingShot.fovStart,
+      fovEnd: typeof regenerated.fovEnd === 'number' ? regenerated.fovEnd : existingShot.fovEnd,
+      isTwist: regenerated.isTwist !== undefined ? Boolean(regenerated.isTwist) : existingShot.isTwist,
+      flashAtStart: regenerated.flashAtStart !== undefined ? Boolean(regenerated.flashAtStart) : existingShot.flashAtStart,
+      fxHints: regenerated.fxHints || [],
+      actors,
+      sfxCues: (regenerated.sfxCues || existingShot.sfxCues || []).map((c) => ({
+        kind: c.kind,
+        offsetSec: Math.max(0, c.offsetSec || 0),
+      })),
+    },
+    shotPlan.characters,
+    chosenBiome
+  );
+
+  const nextShots = shotPlan.shots.map((s, idx) => (idx === shotIndex ? mergedShot : s));
+  return {
+    ...shotPlan,
+    usesMountainManDemo: false,
+    shots: nextShots,
+  };
 }

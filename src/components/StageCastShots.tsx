@@ -1,15 +1,17 @@
-import { useState } from 'react';
-import { ArrowRight, Eye, Loader2, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Eye, Loader2, Plus, RefreshCw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
 import { CHARACTER_CATALOG } from '../engine/cast';
 import type {
   ArmPoseId,
   CameraMovementType,
   CharacterDef,
+  DialogueSegment,
   EnvironmentBiome,
   ExpressionId,
   LightPresetId,
   Project,
   SfxCueKind,
+  ShotActorPlacement,
   ShotPlan,
   ShotSpec,
 } from '../shared/types';
@@ -19,6 +21,7 @@ interface StageCastShotsProps {
   project: Project;
   onGenerateShotPlan: (biome: EnvironmentBiome, musicMood: ShotPlan['musicMood']) => Promise<void>;
   onUpdateShotPlan: (shotPlan: ShotPlan) => Promise<void>;
+  onRegenerateShot: (shotIndex: number, instruction?: string) => Promise<void>;
   onAdvanceToPreview: () => void;
 }
 
@@ -48,21 +51,30 @@ const MOVE_OPTIONS: CameraMovementType[] = [
 ];
 const EXPR_OPTIONS: ExpressionId[] = [
   'neutral',
+  'stern',
   'stubborn',
   'strain',
   'calm',
   'soft',
   'smile',
+  'smile_closed',
   'grin',
   'laugh',
+  'whistle',
   'mock',
   'sad',
   'worried',
+  'nervous',
   'shock',
+  'relief',
   'relief_open',
+  'dazed',
+  'pained',
   'squint',
 ];
 const ARM_OPTIONS: ArmPoseId[] = ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'];
+type PropId = NonNullable<ShotActorPlacement['prop']>;
+const PROP_OPTIONS: PropId[] = ['shako', 'icecream', 'hammer', 'pot', 'rifle', 'musket', 'shotgun', 'pistol', 'sword'];
 const SFX_OPTIONS: SfxCueKind[] = [
   'whoosh',
   'rock_hit',
@@ -87,17 +99,35 @@ export function StageCastShots({
   project,
   onGenerateShotPlan,
   onUpdateShotPlan,
+  onRegenerateShot,
   onAdvanceToPreview,
 }: StageCastShotsProps) {
   const plan = project.shotPlan;
   const [biome, setBiome] = useState<EnvironmentBiome>(plan?.biome || 'town_square');
   const [selectedShotIdx, setSelectedShotIdx] = useState(0);
   const [generating, setGenerating] = useState(false);
+  const [regeneratingShot, setRegeneratingShot] = useState(false);
+  const [sceneInstruction, setSceneInstruction] = useState('');
   const [referenceChar, setReferenceChar] = useState<CharacterDef | null>(null);
 
   const characters = plan?.characters || [];
   const shots = plan?.shots || [];
   const activeShot: ShotSpec | undefined = shots[selectedShotIdx] || shots[0];
+
+  useEffect(() => {
+    setBiome(plan?.biome || 'town_square');
+  }, [project.id, plan?.biome]);
+
+  useEffect(() => {
+    setSelectedShotIdx(0);
+    setSceneInstruction('');
+  }, [project.id]);
+
+  useEffect(() => {
+    if (shots.length > 0 && selectedShotIdx >= shots.length) {
+      setSelectedShotIdx(shots.length - 1);
+    }
+  }, [shots.length, selectedShotIdx]);
 
   const handleGenerate = async () => {
     setGenerating(true);
@@ -106,6 +136,17 @@ export function StageCastShots({
       setSelectedShotIdx(0);
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleRegenerateCurrentShot = async () => {
+    if (!activeShot) return;
+    setRegeneratingShot(true);
+    try {
+      await onRegenerateShot(selectedShotIdx, sceneInstruction.trim() || undefined);
+      setSceneInstruction('');
+    } finally {
+      setRegeneratingShot(false);
     }
   };
 
@@ -143,7 +184,7 @@ export function StageCastShots({
           }
         : c
     );
-    void onUpdateShotPlan({ ...plan, characters: next });
+    updatePlan({ characters: next });
   };
 
   const regenerateCharSeed = (charIdx: number) => {
@@ -156,27 +197,56 @@ export function StageCastShots({
           }
         : c
     );
-    void onUpdateShotPlan({ ...plan, characters: next });
+    updatePlan({ characters: next });
     if (referenceChar && referenceChar.id === characters[charIdx]?.id) {
       setReferenceChar(next[charIdx]);
     }
   };
 
+
+  // --- Character dialogue (explicit lines only; narration never lip-syncs) ---
+  const planFps = plan?.fps || 30;
+  const allDialogue: DialogueSegment[] = plan?.dialogue || [];
+  const shotStartSec = activeShot ? activeShot.startFrame / planFps : 0;
+  const shotEndSec = activeShot ? activeShot.endFrame / planFps : 0;
+  const shotSpeakerIds: string[] = activeShot
+    ? Array.from(
+        new Set(
+          activeShot.actors
+            .map((a) => a.characterId)
+            .filter((id): id is string => Boolean(id) && characters.some((c) => c.id === id))
+        )
+      )
+    : [];
+  const shotDialogue = allDialogue
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => line.endSec > shotStartSec && line.startSec < shotEndSec);
+
+  const setDialogue = (next: DialogueSegment[]) => {
+    if (!plan) return;
+    void onUpdateShotPlan({ ...plan, dialogue: next, usesMountainManDemo: false });
+  };
+  const addDialogueLine = () => {
+    if (!activeShot || shotSpeakerIds.length === 0) return;
+    const startSec = Number((shotStartSec + 0.2).toFixed(2));
+    const endSec = Number(Math.min(shotEndSec, startSec + 1.5).toFixed(2));
+    setDialogue([
+      ...allDialogue,
+      { id: `dlg_${Date.now().toString(36)}`, speakerId: shotSpeakerIds[0], text: 'New line', startSec, endSec },
+    ]);
+  };
+  const patchDialogueLine = (index: number, patch: Partial<DialogueSegment>) =>
+    setDialogue(allDialogue.map((l, i) => (i === index ? { ...l, ...patch } : l)));
+  const removeDialogueLine = (index: number) => setDialogue(allDialogue.filter((_, i) => i !== index));
+
   const patchShot = (idx: number, patch: Partial<ShotSpec>) => {
     if (!plan) return;
     const nextShots = plan.shots.map((s, i) => (i === idx ? { ...s, ...patch } : s));
-    void onUpdateShotPlan({
-      ...plan,
-      usesMountainManDemo: false,
-      shots: nextShots,
-    });
+    updatePlan({ shots: nextShots });
   };
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-emerald-400/20 bg-emerald-500/[0.06] px-4 py-3 text-xs text-emerald-200">
-        <strong>Character continuity:</strong> Character model seeds, species and outfits stay consistent across shots. Regenerating one shot keeps the existing cast and leaves the other shots unchanged.
-      </div>
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
           <h2 className="font-display text-xl font-semibold text-white">Stage 4: Cast, Environment & Shot Plan</h2>
@@ -190,7 +260,7 @@ export function StageCastShots({
             onChange={(e) => {
               const b = e.target.value as EnvironmentBiome;
               setBiome(b);
-              if (plan) void onUpdateShotPlan({ ...plan, biome: b });
+              updatePlan({ biome: b });
             }}
             className="rounded bg-[#13161E] border border-white/[0.12] px-3 py-2 text-xs text-white"
           >
@@ -259,7 +329,7 @@ export function StageCastShots({
                     onChange={(e) => {
                       if (!plan) return;
                       const next = characters.map((c, i) => (i === idx ? { ...c, name: e.target.value } : c));
-                      void onUpdateShotPlan({ ...plan, characters: next });
+                      updatePlan({ characters: next });
                     }}
                     className="w-full bg-transparent text-xs font-semibold text-white border-b border-transparent focus:border-amber-400 focus:outline-none truncate"
                   />
@@ -414,16 +484,36 @@ export function StageCastShots({
           {/* Right Shot Editor */}
           {activeShot ? (
             <div className="lg:col-span-7 rounded-lg border border-white/[0.08] bg-[#13161E] p-5 space-y-4">
-              <div className="border-b border-white/[0.08] pb-3">
-                <div className="w-full min-w-0">
-                  <div className="text-[11px] font-mono text-amber-400">
-                    SHOT {selectedShotIdx + 1} · FRAMES {activeShot.startFrame}–{activeShot.endFrame}
+              <div className="border-b border-white/[0.08] pb-3 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                  <div className="w-full min-w-0">
+                    <div className="text-[11px] font-mono text-amber-400">
+                      SHOT {selectedShotIdx + 1} · FRAMES {activeShot.startFrame}–{activeShot.endFrame}
+                    </div>
+                    <input
+                      type="text"
+                      value={activeShot.title}
+                      onChange={(e) => patchShot(selectedShotIdx, { title: e.target.value })}
+                      className="font-display text-base font-semibold text-white bg-transparent border-b border-transparent focus:border-amber-400 focus:outline-none mt-0.5 w-full"
+                    />
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleRegenerateCurrentShot}
+                    disabled={regeneratingShot}
+                    className="px-3 py-1.5 rounded border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-amber-300 font-semibold text-[11px] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    {regeneratingShot ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
+                    {regeneratingShot ? 'Regenerating Scene...' : 'Regenerate This Scene'}
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    value={activeShot.title}
-                    onChange={(e) => patchShot(selectedShotIdx, { title: e.target.value })}
-                    className="font-display text-base font-semibold text-white bg-transparent border-b border-transparent focus:border-amber-400 focus:outline-none mt-0.5 w-full"
+                    value={sceneInstruction}
+                    onChange={(e) => setSceneInstruction(e.target.value)}
+                    placeholder="Optional direction for this scene only (e.g. dramatic low angle, shock expression)..."
+                    className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-1.5 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
                   />
                 </div>
               </div>
@@ -634,6 +724,58 @@ export function StageCastShots({
                           ))}
                         </select>
                       </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <select
+                          aria-label={`Actor ${aIdx + 1} view`}
+                          value={act.view || 'front'}
+                          onChange={(e) => {
+                            const next = activeShot.actors.map((a, i) =>
+                              i === aIdx ? { ...a, view: e.target.value as 'front' | 'side' } : a
+                            );
+                            patchShot(selectedShotIdx, { actors: next });
+                          }}
+                          className="rounded bg-[#13161E] border border-white/[0.1] px-2 py-1.5 text-white"
+                        >
+                          <option value="front">View: Front</option>
+                          <option value="side">View: Side</option>
+                        </select>
+                        <select
+                          aria-label={`Actor ${aIdx + 1} left arm pose`}
+                          value={act.armL || 'hang'}
+                          onChange={(e) => {
+                            const next = activeShot.actors.map((a, i) =>
+                              i === aIdx ? { ...a, armL: e.target.value as ArmPoseId } : a
+                            );
+                            patchShot(selectedShotIdx, { actors: next });
+                          }}
+                          className="rounded bg-[#13161E] border border-white/[0.1] px-2 py-1.5 text-white"
+                        >
+                          {ARM_OPTIONS.map((ap) => (
+                            <option key={ap} value={ap}>
+                              Arm L: {ap}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label={`Actor ${aIdx + 1} prop`}
+                          value={act.prop || ''}
+                          onChange={(e) => {
+                            const val = e.target.value ? (e.target.value as PropId) : undefined;
+                            const next = activeShot.actors.map((a, i) =>
+                              i === aIdx ? { ...a, prop: val } : a
+                            );
+                            patchShot(selectedShotIdx, { actors: next });
+                          }}
+                          className="rounded bg-[#13161E] border border-white/[0.1] px-2 py-1.5 text-white"
+                        >
+                          <option value="">Prop: none</option>
+                          {PROP_OPTIONS.map((pr) => (
+                            <option key={pr} value={pr}>
+                              Prop: {pr}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
                           <label className="flex items-center gap-1.5">
@@ -679,6 +821,79 @@ export function StageCastShots({
                     </div>
                   ))}
                 </div>
+              </div>
+
+              {/* Character dialogue: the ONLY thing that moves a character's mouth. Narration never does. */}
+              <div className="space-y-2" data-testid="dialogue-editor">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-300">
+                    Character Dialogue ({shotDialogue.length})
+                  </span>
+                  <button
+                    type="button"
+                    disabled={shotSpeakerIds.length === 0}
+                    onClick={addDialogueLine}
+                    className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1 disabled:opacity-40"
+                  >
+                    <Plus className="w-3 h-3" /> Add Dialogue Line
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Narration is not character dialogue: every character keeps a resting mouth while the narrator speaks.
+                  A character only lip-syncs during a line assigned to them here.
+                </p>
+                {shotDialogue.map(({ line, index }) => (
+                  <div key={line.id} className="flex flex-wrap items-center gap-2 rounded bg-[#0B0D12] border border-white/[0.08] px-2 py-1.5 text-[11px]">
+                    <select
+                      aria-label="Speaker"
+                      value={line.speakerId}
+                      onChange={(e) => patchDialogueLine(index, { speakerId: e.target.value })}
+                      className="bg-[#13161E] border border-white/[0.1] rounded px-1.5 py-1 text-amber-300"
+                    >
+                      {!shotSpeakerIds.includes(line.speakerId) && (
+                        <option value={line.speakerId}>{characters.find((c) => c.id === line.speakerId)?.name || line.speakerId} (not in shot)</option>
+                      )}
+                      {shotSpeakerIds.map((id) => (
+                        <option key={id} value={id}>
+                          {characters.find((c) => c.id === id)?.name || id}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label="Dialogue text"
+                      value={line.text}
+                      onChange={(e) => patchDialogueLine(index, { text: e.target.value, words: undefined })}
+                      className="flex-1 min-w-[10rem] rounded bg-[#13161E] border border-white/[0.1] px-2 py-1 text-white"
+                    />
+                    <input
+                      aria-label="Start seconds"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={line.startSec}
+                      onChange={(e) => patchDialogueLine(index, { startSec: Number(e.target.value), words: undefined })}
+                      className="w-16 rounded bg-[#13161E] border border-white/[0.1] px-1.5 py-1 font-mono text-white"
+                    />
+                    <span className="text-slate-500">to</span>
+                    <input
+                      aria-label="End seconds"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={line.endSec}
+                      onChange={(e) => patchDialogueLine(index, { endSec: Number(e.target.value), words: undefined })}
+                      className="w-16 rounded bg-[#13161E] border border-white/[0.1] px-1.5 py-1 font-mono text-white"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Remove dialogue line"
+                      onClick={() => removeDialogueLine(index)}
+                      className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-500/10"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
 
               {/* SFX Cues */}

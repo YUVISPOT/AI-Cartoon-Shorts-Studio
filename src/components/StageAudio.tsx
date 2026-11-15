@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Loader2, Mic, Music2, Sliders, Upload, Volume2 } from 'lucide-react';
 import type { ElevenLabsVoiceOption } from '../lib/api';
 import type { Project, ShotPlan } from '../shared/types';
@@ -62,6 +62,27 @@ export function StageAudio({
   const [busyMix, setBusyMix] = useState(false);
   const [cacheBust, setCacheBust] = useState(0);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setMode(project.audio.mode || (elevenlabsConfigured ? 'elevenlabs' : 'tts'));
+    setElVoiceId(project.audio.elevenlabsVoiceId || elevenlabsVoices[0]?.id || 'JBFqnCBsd6RMkjVDRZzb');
+    setVoiceName(GEMINI_VOICES.some((v) => v.id === project.audio.voiceName) ? project.audio.voiceName : 'Charon');
+    setVoiceStyle(project.audio.voiceStyle || 'Warm, expressive cartoon storyteller');
+    setMusicEnabled(project.audio.musicEnabled);
+    setSfxEnabled(project.audio.sfxEnabled);
+    setMusicMood(project.audio.musicMood || 'folk_march');
+  }, [
+    project.id,
+    project.audio.mode,
+    project.audio.elevenlabsVoiceId,
+    project.audio.voiceName,
+    project.audio.voiceStyle,
+    project.audio.musicEnabled,
+    project.audio.sfxEnabled,
+    project.audio.musicMood,
+    elevenlabsConfigured,
+    elevenlabsVoices,
+  ]);
 
   const handleElevenLabsTts = async () => {
     setBusyTts(true);
