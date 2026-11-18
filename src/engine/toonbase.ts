@@ -1090,6 +1090,8 @@ export interface BodyFrontOpts {
   hammer?: string | null;
   pot?: boolean;
   flash?: boolean;
+  action?: string;
+  aimSlope?: number;
   talkMouth?: string;
 }
 
@@ -1441,6 +1443,8 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     swirl = -1,
     hammer = null,
     pot = false,
+    action,
+    aimSlope = 0,
     talkMouth,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
@@ -1538,9 +1542,18 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     return [S, [ex, S[1] + 0.48 * HH], [hx, chin + 1.04 * HH - Math.abs(fwd) * 9 * u]];
   };
   const sw = mode === 'march' || mode === 'stroll' ? Math.sin(two * phase) : 0;
-  const R0: Pt = [300 + 47 * u, torsoBot + 0.12 * HH];
-  const R1: Pt = [300 + 64 * u, crown - 0.32 * HH];
-  const rifle = !!o.rifle && (mode === 'march' || mode === 'stand' || mode === 'stroll');
+  const weaponProp = prop === 'rifle' || prop === 'musket' || prop === 'shotgun' || prop === 'pistol';
+  const rifle = (!!o.rifle || weaponProp) && (mode === 'march' || mode === 'stand' || mode === 'stroll');
+  const isAiming = rifle && (action === 'shoot' || action === 'aim' || !!opts.flash);
+  const clampedSlope = clamp(Number(aimSlope || 0), -0.5, 0.65);
+  const r0x = isAiming ? tcx + 8 * u : 300 + 47 * u;
+  const r0y = isAiming ? chin + 0.34 * HH : torsoBot + 0.12 * HH;
+  const R0: Pt = [r0x, r0y];
+  const r1x = isAiming ? tcx + 88 * u : 300 + 64 * u;
+  const R1: Pt = isAiming
+    ? [r1x, r0y + clampedSlope * (r1x - r0x)]
+    : [r1x, crown - 0.32 * HH];
+  const isSigning = prop === 'document' || prop === 'quill' || action === 'sign';
   const arms: { pts: [Pt, Pt, Pt]; front: boolean; finger?: boolean }[] = [];
   const poseArm = (name: string, side: number): { pts: [Pt, Pt, Pt]; front: boolean; finger?: boolean } => {
     const S = sh(side);
@@ -1572,6 +1585,12 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
         front: false,
       });
     }
+  } else if (isAiming) {
+    arms.push({ pts: [sh(-1), [tcx + 0.2 * T.a, sh(-1)[1] + 0.28 * HH], lerp2(R0, R1, 0.56)], front: true });
+    arms.push({ pts: [sh(1), [tcx + 0.9 * T.a, sh(1)[1] + 0.28 * HH], lerp2(R0, R1, 0.24)], front: true });
+  } else if (isSigning) {
+    arms.push({ pts: [sh(-1), [tcx - 0.9 * T.a, sh(-1)[1] + 0.36 * HH], [tcx - 0.28 * T.a, chin + 0.52 * HH]], front: true });
+    arms.push({ pts: [sh(1), [tcx + 0.95 * T.a, sh(1)[1] + 0.32 * HH], [tcx + 0.22 * T.a, chin + 0.48 * HH]], front: true });
   } else if ((armL && armL !== 'hang') || (armR && armR !== 'hang')) {
     arms.push(poseArm(armL || 'hang', -1));
     arms.push(poseArm(armR || 'hang', 1));
@@ -1609,12 +1628,11 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     }
   };
 
-  if (rifle) {
+  if (rifle && !isAiming) {
     p.band([R0, R1], '#7a4b2a', 5 * u, 1.5 * u, 'round');
     p.band([lerp2(R0, R1, 0.6), R1], '#8d949c', 2.4 * u, 1.2 * u, 'round');
     if (opts.flash) {
-      p.ell(R1[0], R1[1], 18 * u, 18 * u, '#fef08a', 2.5 * u);
-      p.ell(R1[0], R1[1], 10 * u, 10 * u, '#ffffff', 0);
+      drawMuzzleFlash(p, R0, R1, u);
     }
   }
   if (o.sword && mode !== 'sit') {
@@ -1702,6 +1720,30 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     p.dot(hx, hy, 5.5 * u, INK);
     p.dot(hx, hy, 3.6 * u, skin);
   }
+  if (isAiming) {
+    p.band([R0, R1], '#7a4b2a', 5.4 * u, 1.6 * u, 'round');
+    p.band([lerp2(R0, R1, 0.45), R1], '#64748b', 2.8 * u, 1.2 * u, 'round');
+    if (opts.flash) {
+      drawMuzzleFlash(p, R0, R1, u);
+    }
+  }
+  if (isSigning) {
+    const px = tcx - 2 * u;
+    const py = chin + 0.52 * HH;
+    p.poly(
+      [[px - 26 * u, py - 16 * u], [px + 26 * u, py - 16 * u], [px + 24 * u, py + 20 * u], [px - 24 * u, py + 20 * u]],
+      '#f8efd4',
+      2.4 * u
+    );
+    p.stroke([[px - 14 * u, py - 6 * u], [px + 14 * u, py - 6 * u]], 1.8 * u, '#78716c');
+    p.stroke([[px - 14 * u, py + 2 * u], [px + 10 * u, py + 2 * u]], 1.8 * u, '#78716c');
+    p.dot(px + 10 * u, py + 11 * u, 4.5 * u, '#dc2626');
+    // Feather quill held in right hand
+    const qx = tcx + 0.22 * T.a;
+    const qy = chin + 0.48 * HH;
+    p.stroke([[qx, qy], [qx + 18 * u, qy - 26 * u]], 2.6 * u, '#f8fafc');
+    p.stroke([[qx, qy], [qx + 18 * u, qy - 26 * u]], 1.1 * u, INK);
+  }
   if (prop === 'shako') {
     const [hx, hy] = arms[0].pts[2];
     p.poly([[hx - 14 * u, hy + 3 * u], [hx + 14 * u, hy + 3 * u], [hx + 16 * u, hy + 30 * u], [hx - 16 * u, hy + 30 * u]], '#3a3d47', 2.2 * u);
@@ -1772,15 +1814,55 @@ export interface BodySideOpts {
   armL?: string;
   armR?: string;
   pot?: boolean;
+  prop?: string | [string, number] | null;
+  flash?: boolean;
+  action?: string;
+  aimSlope?: number;
   talkMouth?: string;
 }
+
+const drawMuzzleFlash = (p: Pen, B0: Pt, B1: Pt, u: number) => {
+  const dx = B1[0] - B0[0];
+  const dy = B1[1] - B0[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const px = -uy;
+  const py = ux;
+  const tip: Pt = [B1[0] + ux * 2 * u, B1[1] + uy * 2 * u];
+  p.poly(
+    [
+      [tip[0] + px * 9 * u, tip[1] + py * 9 * u],
+      [tip[0] + ux * 24 * u + px * 30 * u, tip[1] + uy * 24 * u + py * 30 * u],
+      [tip[0] + ux * 22 * u + px * 11 * u, tip[1] + uy * 22 * u + py * 11 * u],
+      [tip[0] + ux * 74 * u, tip[1] + uy * 74 * u],
+      [tip[0] + ux * 22 * u - px * 11 * u, tip[1] + uy * 22 * u - py * 11 * u],
+      [tip[0] + ux * 24 * u - px * 30 * u, tip[1] + uy * 24 * u - py * 30 * u],
+      [tip[0] - px * 9 * u, tip[1] - py * 9 * u],
+    ],
+    '#f97316',
+    2.6 * u
+  );
+  p.poly(
+    [
+      [tip[0] + px * 5 * u, tip[1] + py * 5 * u],
+      [tip[0] + ux * 16 * u + px * 16 * u, tip[1] + uy * 16 * u + py * 16 * u],
+      [tip[0] + ux * 46 * u, tip[1] + uy * 46 * u],
+      [tip[0] + ux * 16 * u - px * 16 * u, tip[1] + uy * 16 * u - py * 16 * u],
+      [tip[0] - px * 5 * u, tip[1] - py * 5 * u],
+    ],
+    '#fde047',
+    0
+  );
+  p.ell(tip[0] + ux * 8 * u, tip[1] + uy * 8 * u, 8 * u, 6 * u, '#ffffff', 0);
+};
 
 export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) => {
   if (o.species === 'pig') {
     drawPigSide(p, o, opts);
     return;
   }
-  const { phase = 0, expr = 'neutral', mode = 'march', blink = false, stomp = 1, pose = 0, stride = 1, light = DEF_LIGHT, seed = 1, k = 0, armR, pot = false, talkMouth } = opts;
+  const { phase = 0, expr = 'neutral', mode = 'march', blink = false, stomp = 1, pose = 0, stride = 1, light = DEF_LIGHT, seed = 1, k = 0, armR, pot = false, prop = null, action, aimSlope = 0, talkMouth } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
   const two = Math.PI * 2;
@@ -1897,9 +1979,18 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     const a2 = ang + rad(16) * Math.sign(ang || 1);
     return [S, e, [e[0] + Math.sin(a2) * aLen * 0.5, e[1] + Math.cos(a2) * aLen * 0.5]];
   };
-  const rifle = !!o.rifle && (mode === 'march' || mode === 'stand');
-  const B0: Pt = [tcx + 0.72 * T.a, chin + 0.58 * HH];
-  const B1: Pt = [tcx - 0.95 * T.a - 22 * u, crown - 0.4 * HH];
+  const weaponProp = prop === 'rifle' || prop === 'musket' || prop === 'shotgun' || prop === 'pistol';
+  const rifle = (!!o.rifle || weaponProp) && (mode === 'march' || mode === 'stand' || mode === 'stroll');
+  const isAiming = rifle && (action === 'shoot' || action === 'aim' || !!opts.flash);
+  const isSigning = prop === 'document' || prop === 'quill' || action === 'sign';
+  const clampedSlope = clamp(Number(aimSlope || 0), -0.5, 0.65);
+  const b0x = isAiming ? tcx + 0.08 * T.a : tcx + 0.72 * T.a;
+  const b0y = isAiming ? chin + 0.34 * HH : chin + 0.58 * HH;
+  const B0: Pt = [b0x, b0y];
+  const b1x = isAiming ? tcx + 1.05 * T.a + 82 * u : tcx - 0.95 * T.a - 22 * u;
+  const B1: Pt = isAiming
+    ? [b1x, b0y + clampedSlope * (b1x - b0x)]
+    : [b1x, crown - 0.4 * HH];
   let near: [Pt, Pt, Pt];
   let far: [Pt, Pt, Pt] | null;
   if (mode === 'swing') {
@@ -1924,6 +2015,12 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     const grip: Pt = [S[0] + 0.12 * HH + Math.cos(ga) * R0, S[1] - 0.05 * HH + Math.sin(ga) * R0];
     near = [S, [(S[0] + grip[0]) / 2 + 10 * u, (S[1] + grip[1]) / 2 + 14 * u], grip];
     far = [S, [(S[0] + grip[0]) / 2 - 10 * u, (S[1] + grip[1]) / 2 + 12 * u], [grip[0] - 4 * u, grip[1] + 5 * u]];
+  } else if (isAiming) {
+    near = [S, [S[0] + 10 * u, S[1] + 0.28 * HH], lerp2(B0, B1, 0.22)];
+    far = [S, [S[0] + 24 * u, S[1] + 0.24 * HH], lerp2(B0, B1, 0.56)];
+  } else if (isSigning) {
+    near = [S, [S[0] + 18 * u, S[1] + 0.34 * HH], [tcx + 1.3 * T.a + 26 * u, chin + 0.44 * HH]];
+    far = [S, [S[0] + 14 * u, S[1] + 0.28 * HH], [tcx + 1.15 * T.a + 18 * u, chin + 0.48 * HH]];
   } else if (armR === 'point') {
     near = [S, [S[0] + 0.42 * HH, S[1] - 0.04 * HH], [S[0] + 0.88 * HH, S[1] - 0.12 * HH]];
     far = null;
@@ -1968,8 +2065,23 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   });
   p.inkRing(tp, ow, thick);
   if (rifle) {
-    p.band([B0, B1], '#7a4b2a', 5 * u, 1.5 * u, 'round');
-    p.band([lerp2(B0, B1, 0.6), B1], '#8d949c', 2.4 * u, 1.2 * u, 'round');
+    p.band([B0, B1], '#7a4b2a', isAiming ? 5.6 * u : 5 * u, 1.5 * u, 'round');
+    p.band([lerp2(B0, B1, isAiming ? 0.45 : 0.6), B1], '#64748b', isAiming ? 2.9 * u : 2.4 * u, 1.2 * u, 'round');
+    if (opts.flash) {
+      drawMuzzleFlash(p, B0, B1, u);
+    }
+  }
+  if (isSigning) {
+    const px = tcx + 1.35 * T.a + 26 * u;
+    const py = chin + 0.45 * HH;
+    p.poly(
+      [[px - 18 * u, py - 12 * u], [px + 18 * u, py - 12 * u], [px + 16 * u, py + 16 * u], [px - 16 * u, py + 16 * u]],
+      '#f8efd4',
+      2.2 * u
+    );
+    p.dot(px + 6 * u, py + 8 * u, 4 * u, '#dc2626');
+    p.stroke([[px - 2 * u, py], [px + 14 * u, py - 24 * u]], 2.4 * u, '#f8fafc');
+    p.stroke([[px - 2 * u, py], [px + 14 * u, py - 24 * u]], 1.0 * u, INK);
   }
   p.stroke(curve(near[0], near[1], near[2]), 5.2 * u, armCol);
   p.dot(near[2][0], near[2][1], 5.5 * u);

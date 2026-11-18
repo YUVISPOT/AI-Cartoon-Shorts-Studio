@@ -1,0 +1,1001 @@
+import type {
+  CharacterDef,
+  CrowdFormationSpec,
+  EnvironmentBiome,
+  SceneObjectKind,
+  SceneObjectPlacement,
+  SentenceVisualAction,
+  SentenceVisualAnalysis,
+  ShotActorPlacement,
+  ShotPlan,
+  ShotSpec,
+} from '../shared/types';
+import { getBiomeStageAnchor, sanitizeActorPosition, sanitizeShotSpec } from './sceneSanitizer';
+import { groundAt } from './terrain';
+
+export interface ShotValidationResult {
+  valid: boolean;
+  missing: string[];
+  fixesNeeded: string[];
+}
+
+const ANIMAL_KEYWORDS: { re: RegExp; species: string }[] = [
+  { re: /\b(pigs?|hogs?|boars?|swine)\b/i, species: 'pig' },
+  { re: /\b(dogs?|hounds?|puppies|puppy)\b/i, species: 'dog' },
+  { re: /\b(cats?|kittens?)\b/i, species: 'cat' },
+  { re: /\b(bears?|grizzlies)\b/i, species: 'bear' },
+  { re: /\b(rabbits?|bunnies|hares?)\b/i, species: 'rabbit' },
+  { re: /\b(fox|foxes)\b/i, species: 'fox' },
+  { re: /\b(frogs?|toads?)\b/i, species: 'frog' },
+  { re: /\b(ducks?|ducklings?)\b/i, species: 'duck' },
+  { re: /\b(lions?|lioness)\b/i, species: 'lion' },
+  { re: /\b(monkeys?|apes?|chimps?)\b/i, species: 'monkey' },
+  { re: /\b(robots?|androids?|automaton)\b/i, species: 'robot' },
+];
+
+const FACTION_PATTERNS: { re: RegExp; faction: 'american' | 'british' | 'german' }[] = [
+  { re: /\b(america|american|americans|u\.?s\.?a?|united states)\b/i, faction: 'american' },
+  { re: /\b(britain|british|england|english|redcoats?)\b/i, faction: 'british' },
+  { re: /\b(german|germany|prussian|prussia|kaiser)\b/i, faction: 'german' },
+];
+
+const FIREARM_RE = /\b(shot|shoot|shoots|shooting|fired|fires?|gunshot|rifle|musket|shotgun|pistol|revolver|firearm)\b/i;
+const SIGN_RE = /\b(signature|signed|sign|signing|treaty|decree|contract|document|settled it)\b/i;
+const RULER_RE = /\b(emperor|king|queen|monarch|kaiser|czar|sultan|ruler)\b/i;
+const FARMER_RE = /\b(farmer|settler|peasant|gardener|rancher)\b/i;
+const OFFICER_RE = /\b(officer|general|commander|captain|colonel)\b/i;
+const SOLDIER_SINGULAR_RE = /\b(a|one|the)\s+(soldier|trooper|guard|rifleman|infantryman)\b/i;
+const SOLDIER_PLURAL_RE = /\b(soldiers|troops|troopers|regiments?|battalions?|guards|infantry|marines)\b/i;
+const TWO_ARMIES_RE = /\b(two|both|opposing|rival)\s+(armies|forces|camps|sides|nations)\b/i;
+const ARMY_RE = /\b(army|armies|legion|brigade|corps)\b/i;
+
+const CHARACTER_MATCH_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'his', 'her', 'its', 'that', 'this', 'from', 'into', 'over',
+  'out', 'one', 'two', 'all', 'not', 'but', 'are', 'was', 'were', 'has', 'had', 'have',
+  'she', 'him', 'they', 'man', 'men', 'boy', 'girl', 'old', 'new', 'big', 'own', 'owned',
+  'company', 'island', 'war', 'end', 'whole', 'only', 'lead', 'character', 'supporting',
+  'american', 'british', 'german', 'english', 'french', 'spanish', 'royal', 'animal',
+  'commander', 'soldier', 'soldiers', 'officer',
+]);
+
+function escapeRegexToken(token: string): string {
+  return token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchCharactersInText(text: string, characters: CharacterDef[]): string[] {
+  const matched: string[] = [];
+  for (const c of characters) {
+    const species = c.outfit?.species?.toLowerCase();
+    const isAnimal = Boolean(species && species !== 'human');
+    const idTokens = c.id
+      .toLowerCase()
+      .split(/[_-\s]+/)
+      .filter((t) => t.length > 2 && !CHARACTER_MATCH_STOP_WORDS.has(t));
+    const nameTokens = c.name
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((t) => t.length > 2 && !CHARACTER_MATCH_STOP_WORDS.has(t));
+    const aliasTokens = (c.aliases || [])
+      .flatMap((alias) => alias.toLowerCase().split(/[\s_-]+/))
+      .filter((t) => t.length > 2 && !CHARACTER_MATCH_STOP_WORDS.has(t));
+    const roleTokens = isAnimal
+      ? []
+      : c.role
+          .toLowerCase()
+          .split(/[\s-]+/)
+          .filter((t) => t.length > 2 && !CHARACTER_MATCH_STOP_WORDS.has(t));
+    const hit =
+      (species && species !== 'human' && new RegExp(`\\b${escapeRegexToken(species)}s?\\b`, 'i').test(text)) ||
+      nameTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(text)) ||
+      aliasTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(text)) ||
+      roleTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(text)) ||
+      idTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(text));
+    if (hit) matched.push(c.id);
+  }
+  return matched;
+}
+
+export function recommendBiomeFromScript(script: string): EnvironmentBiome {
+  const text = script.toLowerCase();
+  if (/\b(island|warships?|fleet|navy|naval|coast|ocean|harbor|sea)\b/i.test(text)) {
+    return 'island_coast';
+  }
+  if (/\b(bridge|river|stream|ferry|canal)\b/i.test(text)) {
+    return 'bridge_river';
+  }
+  if (/\b(castle|throne|knight|kingdom|palace|fortress)\b/i.test(text)) {
+    return 'castle_cliff';
+  }
+  if (/\b(desert|dune|oasis|camel|sahara|caravan|sand)\b/i.test(text)) {
+    return 'desert_dunes';
+  }
+  if (/\b(lab|workshop|inventor|scientist|machine|gears|coil)\b/i.test(text)) {
+    return 'lab_workshop';
+  }
+  if (/\b(mountain|ridge|hammer|chisel|cliff|village)\b/i.test(text)) {
+    return 'mountain_village';
+  }
+  return 'town_square';
+}
+
+export interface AnalysisContext {
+  lastAnimal?: string;
+  lastHumanSubject?: string;
+}
+
+export function analyzeSentenceVisuals(
+  narration: string,
+  sentenceIndex: number,
+  allCharacters: CharacterDef[] = [],
+  context: AnalysisContext = {}
+): SentenceVisualAnalysis {
+  const subjects: string[] = [];
+  const charactersNeeded = matchCharactersInText(narration, allCharacters);
+  const animals: string[] = [];
+  const props: string[] = [];
+  const vehicles: string[] = [];
+  const structures: string[] = [];
+  const actions: SentenceVisualAction[] = [];
+  const factions: string[] = [];
+  const requiredVisuals: string[] = [];
+
+  for (const fp of FACTION_PATTERNS) {
+    if (fp.re.test(narration)) factions.push(fp.faction);
+  }
+
+  for (const ak of ANIMAL_KEYWORDS) {
+    if (ak.re.test(narration)) {
+      animals.push(ak.species);
+      subjects.push(ak.species);
+    }
+  }
+
+  // Resolve pronoun "it" to recent animal/object when applicable
+  if (animals.length === 0 && /\bit\b/i.test(narration) && context.lastAnimal && FIREARM_RE.test(narration)) {
+    animals.push(context.lastAnimal);
+    subjects.push(context.lastAnimal);
+  }
+  if (animals.length === 0 && /\bit\s+(wandered|ran|walked|crossed|strolled|trotted)\b/i.test(narration) && context.lastAnimal) {
+    animals.push(context.lastAnimal);
+    subjects.push(context.lastAnimal);
+  }
+
+  // Ensure matching animal CharacterDef is included in charactersNeeded
+  for (const sp of animals) {
+    const match = allCharacters.find((c) => c.outfit?.species === sp);
+    if (match && !charactersNeeded.includes(match.id)) {
+      charactersNeeded.push(match.id);
+    }
+    requiredVisuals.push(`animal:${sp}`);
+  }
+
+  if (FARMER_RE.test(narration)) {
+    subjects.push('farmer');
+    const farmerChar = allCharacters.find((c) => /farmer/i.test(c.name) || /farmer/i.test(c.role) || /farmer/i.test(c.id));
+    if (farmerChar && !charactersNeeded.includes(farmerChar.id)) charactersNeeded.push(farmerChar.id);
+    requiredVisuals.push('character:farmer');
+  }
+
+  if (RULER_RE.test(narration)) {
+    subjects.push('emperor');
+    const rulerChar = allCharacters.find(
+      (c) => RULER_RE.test(c.name) || RULER_RE.test(c.role) || c.outfit?.hat === 'crown'
+    );
+    if (rulerChar && !charactersNeeded.includes(rulerChar.id)) charactersNeeded.push(rulerChar.id);
+    requiredVisuals.push('character:royal_ruler');
+  }
+
+  if (OFFICER_RE.test(narration)) {
+    subjects.push('officer');
+    const offChar = allCharacters.find((c) => OFFICER_RE.test(c.name) || OFFICER_RE.test(c.role));
+    if (offChar && !charactersNeeded.includes(offChar.id)) charactersNeeded.push(offChar.id);
+  }
+
+  // Quantity & crowd extraction
+  let quantity: SentenceVisualAnalysis['quantity'] = 'single';
+  let minActorCount = Math.max(1, charactersNeeded.length);
+  let minVehicleCount = 0;
+  let minStructureCount = 0;
+
+  if (TWO_ARMIES_RE.test(narration)) {
+    quantity = 'army';
+    minActorCount = Math.max(minActorCount, 10);
+    requiredVisuals.push('crowd:two_armies');
+  } else if (ARMY_RE.test(narration)) {
+    quantity = 'army';
+    minActorCount = Math.max(minActorCount, 6);
+    requiredVisuals.push('crowd:army');
+  } else if (/\bmore\s+soldiers\b/i.test(narration) || /\b(crowd|mob|horde|regiments?|legions?)\b/i.test(narration)) {
+    quantity = 'crowd';
+    minActorCount = Math.max(minActorCount, 6);
+    requiredVisuals.push('crowd:soldiers_large');
+  } else if (SOLDIER_PLURAL_RE.test(narration)) {
+    quantity = 'crowd';
+    minActorCount = Math.max(minActorCount, 5);
+    requiredVisuals.push('crowd:soldiers');
+  } else if (SOLDIER_SINGULAR_RE.test(narration)) {
+    quantity = 'single';
+    minActorCount = Math.max(minActorCount, 1);
+  }
+
+  // Vehicles & ships
+  if (/\b(warships|battleships|ships|vessels|frigates|fleet|armada)\b/i.test(narration)) {
+    vehicles.push('warship');
+    minVehicleCount = /\b(fleet|armada|warships)\b/i.test(narration) ? 3 : 2;
+    if (quantity === 'single') quantity = 'fleet';
+    requiredVisuals.push(`vehicle:warship>=${minVehicleCount}`);
+  } else if (/\b(warship|battleship|ship|frigate)\b/i.test(narration)) {
+    vehicles.push('warship');
+    minVehicleCount = 1;
+    requiredVisuals.push('vehicle:warship>=1');
+  } else if (/\bboats?\b/i.test(narration)) {
+    vehicles.push('boat');
+    minVehicleCount = /\bboats\b/i.test(narration) ? 2 : 1;
+    requiredVisuals.push(`vehicle:boat>=${minVehicleCount}`);
+  }
+
+  // Structures & environment props
+  if (/\bpotato\s+patch\b/i.test(narration)) {
+    structures.push('potato_patch');
+    minStructureCount += 1;
+    requiredVisuals.push('structure:potato_patch');
+  } else if (/\b(crops|farm\s+patch|vegetable\s+patch|garden|field)\b/i.test(narration)) {
+    structures.push('crops');
+    minStructureCount += 1;
+    requiredVisuals.push('structure:crops');
+  }
+
+  if (/\b(camp|camped|encampment|tents?)\b/i.test(narration)) {
+    structures.push('tent');
+    if (/\b(two|both)\b/i.test(narration) || /\barmies\b/i.test(narration)) {
+      minStructureCount += 4;
+      requiredVisuals.push('structure:two_military_camps');
+    } else {
+      minStructureCount += 2;
+      requiredVisuals.push('structure:tent');
+    }
+  }
+
+  if (/\b(claimed|flags?|banners?)\b/i.test(narration)) {
+    structures.push('flag');
+    requiredVisuals.push('structure:flag');
+  }
+
+  // Firearm / shooting detection
+  if (FIREARM_RE.test(narration)) {
+    const weaponProp = /\bmusket\b/i.test(narration)
+      ? 'musket'
+      : /\bshotgun\b/i.test(narration)
+      ? 'shotgun'
+      : /\bpistol\b/i.test(narration)
+      ? 'pistol'
+      : 'rifle';
+    props.push(weaponProp);
+    const shooter = subjects.find((s) => s !== animals[0]) || context.lastHumanSubject || 'shooter';
+    const target = animals[0] || undefined;
+    actions.push({ actor: shooter, action: 'shoot', target, prop: weaponProp });
+    requiredVisuals.push(`prop:${weaponProp}`, 'action:shoot');
+    if (target) requiredVisuals.push(`facing:${shooter}->${target}`);
+  }
+
+  // Signature / official document detection
+  if (SIGN_RE.test(narration)) {
+    props.push('document', 'quill');
+    if (!structures.includes('desk')) {
+      structures.push('desk');
+      minStructureCount += 1;
+    }
+    actions.push({
+      actor: subjects.includes('emperor') ? 'emperor' : 'signer',
+      action: 'sign',
+      prop: 'document',
+    });
+    requiredVisuals.push('prop:document', 'structure:desk', 'action:sign');
+  }
+
+  if (/\bsword\b/i.test(narration)) {
+    props.push('sword');
+    requiredVisuals.push('prop:sword');
+  }
+
+  if (/\bglar(e|ed|ing)\b/i.test(narration)) {
+    actions.push({ actor: 'armies', action: 'glare' });
+    requiredVisuals.push('action:glare');
+  }
+
+  if (/\b(arriv(e|ed|ing)|march(ed|ing)?|wander(ed|ing)?)\b/i.test(narration)) {
+    actions.push({
+      actor: subjects[0] || 'group',
+      action: /\bwander/i.test(narration) ? 'wander' : 'march',
+    });
+  }
+
+  // Environment hint
+  let environmentHint: EnvironmentBiome | null = null;
+  if (/\b(island|coast|ocean|sea|warships?|navy|fleet)\b/i.test(narration)) {
+    environmentHint = 'island_coast';
+  } else if (/\b(signature|desk|study|palace|office|chamber)\b/i.test(narration)) {
+    environmentHint = null; // keep story's primary biome or allow desk prop cleanly in any biome
+  } else if (/\b(bridge|river)\b/i.test(narration)) {
+    environmentHint = 'bridge_river';
+  }
+
+  // Camera framing
+  let cameraFraming: SentenceVisualAnalysis['cameraFraming'] = 'medium';
+  if (minActorCount >= 4 || minVehicleCount >= 1 || minStructureCount >= 2 || /\b(island|armies|warships|nearly went to war)\b/i.test(narration)) {
+    cameraFraming = 'wide';
+  } else if (/\b(signature|only casualty)\b/i.test(narration) && minActorCount <= 1) {
+    cameraFraming = 'closeup';
+  }
+
+  return {
+    sentenceIndex,
+    narration,
+    subjects: Array.from(new Set(subjects)),
+    charactersNeeded: Array.from(new Set(charactersNeeded)),
+    animals: Array.from(new Set(animals)),
+    props: Array.from(new Set(props)),
+    vehicles: Array.from(new Set(vehicles)),
+    structures: Array.from(new Set(structures)),
+    quantity,
+    minActorCount,
+    minVehicleCount,
+    minStructureCount,
+    factions: Array.from(new Set(factions)),
+    actions,
+    environmentHint,
+    cameraFraming,
+    requiredVisuals: Array.from(new Set(requiredVisuals)),
+  };
+}
+
+export function analyzeScriptSentences(
+  phrases: string[],
+  allCharacters: CharacterDef[] = []
+): SentenceVisualAnalysis[] {
+  const ctx: AnalysisContext = {};
+  return phrases.map((text, idx) => {
+    const analysis = analyzeSentenceVisuals(text, idx, allCharacters, ctx);
+    if (analysis.animals.length > 0) ctx.lastAnimal = analysis.animals[0];
+    const nonAnimalSubj = analysis.subjects.find((s) => !analysis.animals.includes(s));
+    if (nonAnimalSubj) ctx.lastHumanSubject = nonAnimalSubj;
+    return analysis;
+  });
+}
+
+export function mergeVisualAnalyses(
+  det: SentenceVisualAnalysis,
+  ai?: Partial<SentenceVisualAnalysis> | null
+): SentenceVisualAnalysis {
+  if (!ai) return det;
+  return {
+    ...det,
+    subjects: Array.from(new Set([...det.subjects, ...(ai.subjects || [])])),
+    charactersNeeded: Array.from(new Set([...det.charactersNeeded, ...(ai.charactersNeeded || [])])),
+    animals: Array.from(new Set([...det.animals, ...(ai.animals || [])])),
+    props: Array.from(new Set([...det.props, ...(ai.props || [])])),
+    vehicles: Array.from(new Set([...det.vehicles, ...(ai.vehicles || [])])),
+    structures: Array.from(new Set([...det.structures, ...(ai.structures || [])])),
+    minActorCount: Math.max(det.minActorCount, ai.minActorCount || 0),
+    minVehicleCount: Math.max(det.minVehicleCount, ai.minVehicleCount || 0),
+    minStructureCount: Math.max(det.minStructureCount, ai.minStructureCount || 0),
+    factions: Array.from(new Set([...det.factions, ...(ai.factions || [])])),
+    actions: det.actions.length ? det.actions : ai.actions || [],
+    environmentHint: det.environmentHint || ai.environmentHint || null,
+    cameraFraming: det.cameraFraming === 'wide' || ai.cameraFraming === 'wide' ? 'wide' : det.cameraFraming,
+    requiredVisuals: Array.from(new Set([...det.requiredVisuals, ...(ai.requiredVisuals || [])])),
+  };
+}
+
+function isWeaponProp(prop?: string | null): boolean {
+  return prop === 'rifle' || prop === 'musket' || prop === 'shotgun' || prop === 'pistol';
+}
+
+export function validateShotVisualCompleteness(
+  shot: ShotSpec,
+  analysis: SentenceVisualAnalysis,
+  characters: CharacterDef[]
+): ShotValidationResult {
+  const missing: string[] = [];
+  const fixesNeeded: string[] = [];
+  const charById = new Map(characters.map((c) => [c.id, c]));
+
+  const actorSpecies = new Set<string>(
+    shot.actors.map((a) => charById.get(a.characterId)?.outfit?.species || 'human')
+  );
+  const actorChars = new Set(shot.actors.map((a) => a.characterId));
+
+  // 1. Animals required
+  for (const sp of analysis.animals) {
+    if (!actorSpecies.has(sp)) {
+      missing.push(`Missing animal species "${sp}"`);
+      fixesNeeded.push(`Add ${sp} character to shot actors.`);
+    }
+  }
+
+  // 2. Named/matched characters required
+  for (const cid of analysis.charactersNeeded) {
+    if (!actorChars.has(cid)) {
+      const ch = charById.get(cid);
+      missing.push(`Missing required character "${ch?.name || cid}"`);
+      fixesNeeded.push(`Include characterId "${cid}" (${ch?.name || cid}) in shot.actors.`);
+    }
+  }
+
+  // 3. Royal ruler figure check if no matched charId yet
+  if (analysis.subjects.includes('emperor')) {
+    const hasRoyal = shot.actors.some((a) => {
+      const ch = charById.get(a.characterId);
+      return ch && (RULER_RE.test(ch.name) || RULER_RE.test(ch.role) || ch.outfit?.hat === 'crown');
+    });
+    if (!hasRoyal) {
+      missing.push('Missing royal/emperor figure in shot');
+      fixesNeeded.push('Include an emperor/king character wearing a crown in shot.actors.');
+    }
+  }
+
+  // 4. Firearms & shooting interaction
+  const shootAction = analysis.actions.find((ac) => ac.action === 'shoot');
+  if (shootAction) {
+    const shooter = shot.actors.find(
+      (a) => isWeaponProp(a.prop) || a.action === 'shoot' || a.action === 'aim'
+    );
+    if (!shooter || !isWeaponProp(shooter.prop)) {
+      missing.push('Missing firearm prop (rifle/musket) on shooter');
+      fixesNeeded.push('Equip shooter actor with prop: "rifle" (or musket/shotgun), action: "shoot", and flashAtStart: true.');
+    } else if (shooter.action !== 'shoot' && shooter.action !== 'aim') {
+      missing.push('Shooter is holding weapon passively without aiming/shooting action');
+      fixesNeeded.push('Set shooter action: "shoot", view: "side", and targetCharacterId pointing to target.');
+    }
+    if (shootAction.target && shot.actors.length >= 2) {
+      const targetActor = shot.actors.find((a) => {
+        const ch = charById.get(a.characterId);
+        return ch?.outfit?.species === shootAction.target || a.characterId === shootAction.target;
+      });
+      if (shooter && targetActor) {
+        if (shooter.view !== 'side') {
+          missing.push('Shooter is not in side profile facing target');
+          fixesNeeded.push('Set shooter view: "side" and targetCharacterId to the target so shooter aims toward target.');
+        }
+        if (shooter.dirX !== undefined) {
+          const toTargetX = targetActor.x - shooter.x;
+          if (Math.abs(toTargetX) > 0.1 && Math.sign(shooter.dirX) !== Math.sign(toTargetX)) {
+            missing.push('Shooter is facing away from target');
+            fixesNeeded.push('Aim shooter dirX toward target character.');
+          }
+        } else if (!shooter.targetCharacterId) {
+          missing.push('Shooter has no targetCharacterId or facing vector toward target');
+          fixesNeeded.push(`Set shooter targetCharacterId: "${targetActor.characterId}".`);
+        }
+      }
+    }
+    if (!shot.flashAtStart) {
+      missing.push('Missing gunshot muzzle flash (flashAtStart)');
+      fixesNeeded.push('Set flashAtStart: true and add crack_sharp SFX cue.');
+    }
+  }
+
+  // 5. Signing / document scene
+  const signAction = analysis.actions.find((ac) => ac.action === 'sign');
+  if (signAction) {
+    const hasDocProp = shot.actors.some((a) => a.prop === 'document' || a.prop === 'quill' || a.action === 'sign');
+    const hasDeskObj = (shot.sceneObjects || []).some((o) => o.kind === 'desk');
+    const hasDocObj = (shot.sceneObjects || []).some((o) => o.kind === 'document');
+    if (!hasDocProp && !hasDocObj) {
+      missing.push('Missing document/quill prop for signing');
+      fixesNeeded.push('Give signing character prop: "document" and action: "sign".');
+    }
+    if (!hasDeskObj) {
+      missing.push('Missing desk scene object for signing scene');
+      fixesNeeded.push('Add a "desk" (with document) in shot.sceneObjects.');
+    }
+  }
+
+  // 6. Vehicles (warships / boats)
+  if (analysis.minVehicleCount > 0) {
+    const vehicleObjs = (shot.sceneObjects || []).filter((o) => o.kind === 'warship' || o.kind === 'boat');
+    if (vehicleObjs.length < analysis.minVehicleCount) {
+      missing.push(`Expected >= ${analysis.minVehicleCount} ship/boat objects, found ${vehicleObjs.length}`);
+      fixesNeeded.push(`Add ${analysis.minVehicleCount} warship/boat entries in shot.sceneObjects positioned in open water.`);
+    }
+  }
+
+  // 7. Crowds & Armies
+  const totalCrowdCount = (shot.crowds || []).reduce((sum, c) => sum + Math.max(0, c.count || 0), 0);
+  const totalHumanSoldiers = totalCrowdCount + shot.actors.length;
+  if (analysis.minActorCount >= 4 && totalHumanSoldiers < analysis.minActorCount) {
+    missing.push(`Expected army/crowd >= ${analysis.minActorCount} figures, found ${totalHumanSoldiers}`);
+    fixesNeeded.push(`Add CrowdFormationSpec entries in shot.crowds totaling >= ${analysis.minActorCount} soldiers.`);
+  }
+  if (analysis.requiredVisuals.includes('crowd:two_armies')) {
+    const distinctCrowds = (shot.crowds || []).length;
+    if (distinctCrowds < 2) {
+      missing.push(`Expected two distinct opposing army formations, found ${distinctCrowds}`);
+      fixesNeeded.push('Add 2 separate CrowdFormationSpec formations on opposite sides facing each other.');
+    }
+  }
+
+  // 8. Structures (potato_patch, crops, tent, camp)
+  for (const st of analysis.structures) {
+    const matches = (shot.sceneObjects || []).filter(
+      (o) =>
+        o.kind === st ||
+        (st === 'tent' && o.kind === 'camp') ||
+        (st === 'potato_patch' && o.kind === 'crops')
+    );
+    if (matches.length === 0) {
+      missing.push(`Missing structure "${st}" in sceneObjects`);
+      fixesNeeded.push(`Add "${st}" to shot.sceneObjects.`);
+    } else if (analysis.requiredVisuals.includes('structure:two_military_camps') && st === 'tent' && matches.length < 2) {
+      missing.push('Expected tents/camps for both armies');
+      fixesNeeded.push('Add military tents on both sides in shot.sceneObjects.');
+    }
+  }
+
+  // 9. Wide camera framing check for ships/armies
+  if (analysis.cameraFraming === 'wide' && (analysis.minVehicleCount > 0 || analysis.minActorCount >= 5)) {
+    const startDist = Math.hypot(
+      shot.camStartPos[0] - shot.camStartLook[0],
+      shot.camStartPos[1] - shot.camStartLook[1],
+      shot.camStartPos[2] - shot.camStartLook[2]
+    );
+    if (startDist < 7.0) {
+      missing.push(`Camera too close (${startDist.toFixed(1)}m) for wide fleet/army composition`);
+      fixesNeeded.push('Pull camStartPos / camEndPos back >= 12m so full formation or ships are clearly framed.');
+    }
+  }
+
+  return {
+    valid: missing.length === 0,
+    missing,
+    fixesNeeded,
+  };
+}
+
+function defaultSoldierOutfitForFaction(faction?: 'american' | 'british' | 'german' | 'neutral') {
+  if (faction === 'british') {
+    return { jacket: '#b91c1c', pants: '#e2e8f0', hat: 'shako_tall' as const, belt: '#f8fafc', rifle: true };
+  }
+  if (faction === 'german') {
+    return { jacket: '#1e3a5f', pants: '#334155', hat: 'shako' as const, belt: '#d4af37', rifle: true };
+  }
+  return { jacket: '#23477d', pants: '#3b4a64', hat: 'cap' as const, cap: '#1e3a6e', belt: '#d6c3a5', rifle: true };
+}
+
+export function repairShotWithVisualAnalysis(
+  shot: ShotSpec,
+  analysis: SentenceVisualAnalysis,
+  characters: CharacterDef[],
+  defaultBiome: EnvironmentBiome
+): ShotSpec {
+  const biome = shot.environment || analysis.environmentHint || defaultBiome || 'town_square';
+  const [anchorX, anchorZ] = getBiomeStageAnchor(biome);
+  const charById = new Map(characters.map((c) => [c.id, c]));
+
+  const actors: ShotActorPlacement[] = shot.actors.map((a) => ({ ...a }));
+  const crowds: CrowdFormationSpec[] = (shot.crowds || []).map((c) => ({ ...c }));
+  const sceneObjects: SceneObjectPlacement[] = (shot.sceneObjects || []).map((o) => ({ ...o }));
+  const sfxCues = [...(shot.sfxCues || [])];
+  const fxHints = [...(shot.fxHints || [])];
+  let flashAtStart = Boolean(shot.flashAtStart);
+
+  // 1. Add missing animals
+  for (const sp of analysis.animals) {
+    const hasSp = actors.some((a) => charById.get(a.characterId)?.outfit?.species === sp);
+    if (!hasSp) {
+      const ch = characters.find((c) => c.outfit?.species === sp);
+      if (ch) {
+        const [px, pz] = sanitizeActorPosition(anchorX + 1.4, anchorZ + 0.5, biome);
+        actors.push({
+          characterId: ch.id,
+          view: 'side',
+          x: px,
+          z: pz,
+          dirX: -1,
+          dirZ: 0,
+          mode: analysis.actions.some((a) => a.action === 'shoot') ? 'fall' : 'stroll',
+          expression: analysis.actions.some((a) => a.action === 'shoot') ? 'shock' : 'soft',
+        });
+      }
+    }
+  }
+
+  // 2. Add missing explicitly matched characters
+  for (const cid of analysis.charactersNeeded) {
+    if (!actors.some((a) => a.characterId === cid)) {
+      const ch = charById.get(cid);
+      const idx = actors.length;
+      const offsetX = idx % 2 === 0 ? -1.8 : 1.8;
+      const [px, pz] = sanitizeActorPosition(anchorX + offsetX, anchorZ + 0.3 * idx, biome);
+      const isRuler = ch && (RULER_RE.test(ch.name) || RULER_RE.test(ch.role) || ch.outfit?.hat === 'crown');
+      actors.push({
+        characterId: cid,
+        view: ch?.outfit?.species && ch.outfit.species !== 'human' ? 'side' : 'front',
+        x: px,
+        z: pz,
+        mode: 'stand',
+        expression: isRuler ? 'calm' : 'neutral',
+      });
+    }
+  }
+
+  // 3. Repair shooting action & facing
+  const shootAction = analysis.actions.find((a) => a.action === 'shoot');
+  if (shootAction) {
+    let shooter = actors.find((a) => {
+      const ch = charById.get(a.characterId);
+      return isWeaponProp(a.prop) || (ch && (ch.outfit?.species || 'human') === 'human');
+    });
+    if (!shooter && actors.length > 0) shooter = actors[0];
+
+    const target = actors.find((a) => {
+      if (a === shooter) return false;
+      const ch = charById.get(a.characterId);
+      return shootAction.target ? ch?.outfit?.species === shootAction.target || a.characterId === shootAction.target : true;
+    });
+
+    if (shooter) {
+      shooter.prop = (shootAction.prop as ShotActorPlacement['prop']) || shooter.prop || 'rifle';
+      shooter.action = 'shoot';
+      shooter.view = 'side';
+      shooter.mode = 'stand';
+      shooter.expression = 'stern';
+      flashAtStart = true;
+
+      if (target) {
+        if (Math.abs(target.x - shooter.x) < 1.2) {
+          const [sx, sz] = sanitizeActorPosition(anchorX - 1.5, anchorZ, biome);
+          const [tx, tz] = sanitizeActorPosition(anchorX + 1.4, anchorZ, biome);
+          shooter.x = sx;
+          shooter.z = sz;
+          target.x = tx;
+          target.z = tz;
+        }
+        const dx = target.x - shooter.x;
+        const dz = target.z - shooter.z;
+        const dl = Math.hypot(dx, dz) || 1;
+        shooter.dirX = Number((dx / dl).toFixed(3));
+        shooter.dirZ = Number((dz / dl).toFixed(3));
+        shooter.targetCharacterId = target.characterId;
+        target.view = 'side';
+        target.mode = 'fall';
+        target.expression = 'shock';
+      } else {
+        shooter.dirX = shooter.dirX ?? 1;
+        shooter.dirZ = shooter.dirZ ?? 0;
+      }
+      if (!sfxCues.some((c) => c.kind === 'crack_sharp' || c.kind === 'rock_hit')) {
+        sfxCues.push({ kind: 'crack_sharp', offsetSec: 0.15 });
+      }
+      if (!fxHints.includes('smoke')) fxHints.push('smoke');
+    }
+  }
+
+  // 4. Repair signing / document action
+  const signAction = analysis.actions.find((a) => a.action === 'sign');
+  if (signAction) {
+    let signer = actors.find((a) => {
+      const ch = charById.get(a.characterId);
+      return ch && (RULER_RE.test(ch.name) || RULER_RE.test(ch.role) || ch.outfit?.hat === 'crown');
+    });
+    if (!signer) signer = actors[0];
+    if (signer) {
+      signer.prop = 'document';
+      signer.action = 'sign';
+      signer.view = 'front';
+      signer.mode = 'stand';
+      signer.expression = 'calm';
+      if (!sceneObjects.some((o) => o.kind === 'desk')) {
+        sceneObjects.push({
+          id: `desk_${shot.index}`,
+          kind: 'desk',
+          x: signer.x,
+          z: signer.z + 1.05,
+          scale: 1.0,
+          label: 'Signing Desk & Treaty',
+        });
+      }
+      if (!sfxCues.some((c) => c.kind === 'tap')) {
+        sfxCues.push({ kind: 'tap', offsetSec: 0.6 });
+      }
+    }
+  }
+
+  // 5. Repair vehicles (warships / boats) with separated echelon 3/4 broadside angles in open water
+  if (analysis.minVehicleCount > 0) {
+    const existingShips = sceneObjects.filter((o) => o.kind === 'warship' || o.kind === 'boat');
+    const kind: SceneObjectKind = analysis.vehicles.includes('boat') && !analysis.vehicles.includes('warship') ? 'boat' : 'warship';
+    const slots: [number, number, number, number][] = [
+      [-9.0, -34, 0.95, 0.85],
+      [8.8, -41, 0.95, -0.9],
+      [-0.5, -55, 1.0, 0.92],
+      [-10.0, -60, 0.9, -0.85],
+    ];
+    for (let i = existingShips.length; i < analysis.minVehicleCount; i++) {
+      const [sx, sz, sScale, sRot] = slots[i % slots.length];
+      sceneObjects.push({
+        id: `${kind}_${shot.index}_${i}`,
+        kind,
+        x: anchorX + sx,
+        y: 0.05,
+        z: (biome === 'island_coast' ? 0 : 6) + sz,
+        scale: kind === 'boat' ? 1.0 : sScale,
+        rotY: sRot,
+        faction: analysis.factions[i % Math.max(1, analysis.factions.length)] as SceneObjectPlacement['faction'] || 'british',
+      });
+    }
+  }
+
+  // 6. Repair crowds / armies compactly inside 9:16 portrait bounds
+  const totalCrowd = crowds.reduce((s, c) => s + Math.max(0, c.count || 0), 0);
+  if (analysis.requiredVisuals.includes('crowd:two_armies')) {
+    if (crowds.length < 2) {
+      const f1 = (analysis.factions[0] as CrowdFormationSpec['faction']) || 'american';
+      const f2 = (analysis.factions[1] as CrowdFormationSpec['faction']) || 'british';
+      crowds.length = 0;
+      const [lx, lz] = sanitizeActorPosition(anchorX - 3.1, anchorZ + 1.2, biome);
+      const [rx, rz] = sanitizeActorPosition(anchorX + 3.1, anchorZ + 1.2, biome);
+      crowds.push(
+        {
+          id: `army_left_${shot.index}`,
+          label: `${f1} Army`,
+          faction: f1,
+          outfit: defaultSoldierOutfitForFaction(f1),
+          count: 6,
+          originX: lx,
+          originZ: lz,
+          dirX: 1,
+          dirZ: 0,
+          rows: 3,
+          spacingX: 1.0,
+          spacingZ: 1.35,
+          mode: 'stand',
+          view: 'side',
+          prop: 'rifle',
+          expression: 'stern',
+        },
+        {
+          id: `army_right_${shot.index}`,
+          label: `${f2} Army`,
+          faction: f2,
+          outfit: defaultSoldierOutfitForFaction(f2),
+          count: 6,
+          originX: rx,
+          originZ: rz,
+          dirX: -1,
+          dirZ: 0,
+          rows: 3,
+          spacingX: 1.0,
+          spacingZ: 1.35,
+          mode: 'stand',
+          view: 'side',
+          prop: 'rifle',
+          expression: 'stern',
+        }
+      );
+    }
+  } else if (analysis.minActorCount >= 4 && totalCrowd + actors.length < analysis.minActorCount) {
+    const needed = Math.max(5, analysis.minActorCount - actors.length);
+    const faction = (analysis.factions[0] as CrowdFormationSpec['faction']) || 'american';
+    const [cx, cz] = sanitizeActorPosition(anchorX, anchorZ + 2.4, biome);
+    crowds.push({
+      id: `crowd_${shot.index}`,
+      label: 'Arriving Soldiers',
+      faction,
+      outfit: defaultSoldierOutfitForFaction(faction),
+      count: needed,
+      originX: cx,
+      originZ: cz,
+      dirX: 1,
+      dirZ: 0,
+      rows: 3,
+      spacingX: 1.05,
+      spacingZ: 1.4,
+      mode: analysis.actions.some((a) => a.action === 'march') ? 'march' : 'stand',
+      view: 'side',
+      prop: 'rifle',
+      expression: 'stern',
+    });
+  }
+
+  // 7. Repair structures within clean 9:16 composition
+  for (const st of analysis.structures) {
+    const has = sceneObjects.some((o) => o.kind === st || (st === 'tent' && o.kind === 'camp'));
+    if (!has) {
+      if (st === 'tent' && analysis.requiredVisuals.includes('structure:two_military_camps')) {
+        sceneObjects.push(
+          { id: `tent_l1_${shot.index}`, kind: 'tent', x: anchorX - 3.4, z: anchorZ - 3.6, scale: 0.95, rotY: 0.25, faction: 'american' },
+          { id: `tent_l2_${shot.index}`, kind: 'tent', x: anchorX - 4.8, z: anchorZ - 2.2, scale: 0.85, rotY: 0.4, faction: 'american' },
+          { id: `tent_r1_${shot.index}`, kind: 'tent', x: anchorX + 3.4, z: anchorZ - 3.6, scale: 0.95, rotY: -0.25, faction: 'british' },
+          { id: `tent_r2_${shot.index}`, kind: 'tent', x: anchorX + 4.8, z: anchorZ - 2.2, scale: 0.85, rotY: -0.4, faction: 'british' }
+        );
+      } else if (st === 'potato_patch' || st === 'crops') {
+        sceneObjects.push({
+          id: `${st}_${shot.index}`,
+          kind: st as SceneObjectKind,
+          x: anchorX,
+          z: anchorZ - 1.8,
+          scale: 0.9,
+        });
+      } else if (st === 'flag') {
+        const f1 = (analysis.factions[0] as SceneObjectPlacement['faction']) || 'american';
+        const f2 = (analysis.factions[1] as SceneObjectPlacement['faction']) || 'british';
+        sceneObjects.push({ id: `flag_a_${shot.index}`, kind: 'flag', x: anchorX - 2.4, z: anchorZ - 1.6, rotY: 0, faction: f1 });
+        if (analysis.factions.length >= 2 || /\bboth\b/i.test(analysis.narration)) {
+          sceneObjects.push({ id: `flag_b_${shot.index}`, kind: 'flag', x: anchorX + 2.4, z: anchorZ - 1.6, rotY: Math.PI, faction: f2 });
+        }
+      } else if (st === 'tent') {
+        sceneObjects.push(
+          { id: `tent_a_${shot.index}`, kind: 'tent', x: anchorX - 3.2, z: anchorZ - 2.5, scale: 0.95, faction: 'american' },
+          { id: `tent_b_${shot.index}`, kind: 'tent', x: anchorX + 3.2, z: anchorZ - 2.5, scale: 0.95, faction: 'british' }
+        );
+      }
+    }
+  }
+
+  // 8. Optimize camera angles & distance for 9:16 vertical composition
+  let camStartPos = [...shot.camStartPos] as [number, number, number];
+  let camEndPos = [...shot.camEndPos] as [number, number, number];
+  let camStartLook = [...shot.camStartLook] as [number, number, number];
+  let camEndLook = [...shot.camEndLook] as [number, number, number];
+  let fovStart = shot.fovStart;
+  let fovEnd = shot.fovEnd;
+
+  const isStatic = shot.cameraMovement === 'static';
+  const startDist = Math.hypot(
+    camStartPos[0] - camStartLook[0],
+    camStartPos[1] - camStartLook[1],
+    camStartPos[2] - camStartLook[2]
+  );
+
+  if (analysis.cameraFraming === 'wide' && (analysis.minVehicleCount > 0 || analysis.minActorCount >= 5)) {
+    if (startDist < 22 || (analysis.minVehicleCount > 0 && biome === 'island_coast' && camStartPos[1] < 9.5)) {
+      if (analysis.minVehicleCount > 0 && biome === 'island_coast') {
+        // Elevated 3/4 coastal angle looking across soldiers on shore toward separated broadside warships in open sea
+        camStartLook = [anchorX, 1.5, anchorZ - 24];
+        camEndLook = [anchorX, 1.4, anchorZ - 22];
+        camStartPos = [anchorX + 3.2, 13.5, anchorZ + 28.5];
+        camEndPos = isStatic ? [...camStartPos] : [anchorX - 2.8, 11.8, anchorZ + 24.5];
+        fovStart = Math.max(fovStart || 46, 46);
+        fovEnd = isStatic ? fovStart : 44;
+      } else {
+        camStartLook = [anchorX, 1.4, anchorZ];
+        camEndLook = [anchorX, 1.4, anchorZ];
+        camStartPos = [anchorX - 3.2, 8.6, anchorZ + 28.0];
+        camEndPos = isStatic ? [...camStartPos] : [anchorX + 3.2, 7.4, anchorZ + 25.5];
+        fovStart = Math.max(fovStart || 46, 46);
+        fovEnd = isStatic ? fovStart : 44;
+      }
+    }
+  } else if (signAction && actors.length >= 1) {
+    const signer = actors[0];
+    const desk = sceneObjects.find((o) => o.kind === 'desk');
+    const deskZ = desk?.z ?? signer.z + 1.05;
+    const baseY = groundAt(signer.x, signer.z, shot.terrainProgress ?? 0, biome);
+    const badAngle = camStartPos[2] < deskZ + 2.0 || startDist > 8.5 || startDist < 2.2;
+    if (badAngle) {
+      camStartLook = [signer.x, baseY + 1.15, signer.z + 0.45];
+      camEndLook = [signer.x, baseY + 1.15, signer.z + 0.45];
+      camStartPos = [signer.x + 0.55, baseY + 2.1, deskZ + 4.3];
+      camEndPos = isStatic ? [...camStartPos] : [signer.x + 0.2, baseY + 1.85, deskZ + 3.2];
+      fovStart = 38;
+      fovEnd = isStatic ? 38 : 36;
+    }
+  } else if (shootAction && actors.length >= 2) {
+    const midX = (actors[0].x + actors[1].x) * 0.5;
+    const midZ = (actors[0].z + actors[1].z) * 0.5;
+    const baseY = groundAt(midX, midZ, shot.terrainProgress ?? 0, biome);
+    if (startDist < 9.5 || startDist > 18.0 || camStartPos[2] < midZ + 4.0) {
+      camStartLook = [midX, baseY + 1.0, midZ - 0.3];
+      camEndLook = [midX, baseY + 1.0, midZ - 0.3];
+      camStartPos = [midX - 0.9, baseY + 2.9, midZ + 12.8];
+      camEndPos = isStatic ? [...camStartPos] : [midX - 0.4, baseY + 2.45, midZ + 10.8];
+      fovStart = 42;
+      fovEnd = isStatic ? 42 : 40;
+    }
+  } else if (analysis.cameraFraming === 'closeup' && actors.length === 1) {
+    const solo = actors[0];
+    const ch = charById.get(solo.characterId);
+    const isLow = ch?.outfit?.species === 'pig' || ch?.outfit?.species === 'frog' || ch?.outfit?.species === 'duck';
+    const baseY = groundAt(solo.x, solo.z, shot.terrainProgress ?? 0, biome);
+    const targetY = baseY + (isLow ? 0.62 : 1.32);
+    if (startDist > 7.5 || startDist < 2.2) {
+      camStartLook = [solo.x, targetY, solo.z];
+      camEndLook = [solo.moveToX ?? solo.x, targetY, solo.moveToZ ?? solo.z];
+      camStartPos = [solo.x + 0.85, baseY + (isLow ? 1.35 : 1.75), solo.z + 3.6];
+      camEndPos = isStatic ? [...camStartPos] : [solo.x + 0.45, baseY + (isLow ? 1.85 : 2.1), solo.z + 5.2];
+      fovStart = 36;
+      fovEnd = isStatic ? 36 : 38;
+    }
+  }
+
+  const repaired: ShotSpec = {
+    ...shot,
+    environment: biome,
+    flashAtStart,
+    actors,
+    crowds: crowds.length ? crowds : undefined,
+    sceneObjects: sceneObjects.length ? sceneObjects : undefined,
+    visualAnalysis: analysis,
+    fxHints,
+    sfxCues,
+    camStartPos,
+    camEndPos,
+    camStartLook,
+    camEndLook,
+    fovStart,
+    fovEnd,
+  };
+
+  return sanitizeShotSpec(repaired, characters, biome);
+}
+
+/**
+ * Ensures any key role/animal mentioned across script analyses exists in plan.characters
+ * and repairs every shot to pass full visual completeness.
+ */
+export function ensurePlanCompleteness(plan: ShotPlan): ShotPlan {
+  if (plan.usesMountainManDemo) return plan;
+
+  const characters = [...plan.characters];
+  const analyses = analyzeScriptSentences(
+    plan.shots.map((s) => s.narration || s.sceneDescription),
+    characters
+  );
+
+  // Synthesize missing critical characters mentioned across script (e.g. an animal or royal figure)
+  for (const an of analyses) {
+    for (const sp of an.animals) {
+      if (!characters.some((c) => c.outfit?.species === sp)) {
+        const id = `${sp}_char`;
+        characters.push({
+          id,
+          name: sp.charAt(0).toUpperCase() + sp.slice(1),
+          role: 'Animal',
+          seed: 11 + characters.length * 3,
+          outfitKey: sp,
+          outfit: sp === 'pig'
+            ? { species: 'pig', skin: '#f7b0be', jacket: '#f7b0be', pants: '#f7b0be', boots: '#d66f85', belly: '#fad4dc', muzzle: '#f28ca2', ear: '#f28ca2', hat: 'none' }
+            : { species: sp as CharacterDef['outfit']['species'], hat: 'none' },
+        });
+      }
+    }
+    if (an.subjects.includes('emperor') && !characters.some((c) => RULER_RE.test(c.name) || RULER_RE.test(c.role) || c.outfit?.hat === 'crown')) {
+      characters.push({
+        id: 'emperor_arbiter',
+        name: 'Emperor',
+        role: 'Emperor',
+        seed: 19,
+        outfitKey: 'king_royal',
+        outfit: {
+          build: 'stout',
+          jacket: '#7c2d6e',
+          pants: '#34243e',
+          sash: '#eab308',
+          hat: 'crown',
+          beard: '#e5e0d5',
+          beardSize: 1.2,
+          moustache: '#e5e0d5',
+          buttons: '#fbbf24',
+        },
+      });
+    }
+  }
+
+  // Re-run analysis with complete cast so characterNeeded IDs match newly added characters
+  const finalAnalyses = analyzeScriptSentences(
+    plan.shots.map((s) => s.narration || s.sceneDescription),
+    characters
+  );
+
+  const repairedShots = plan.shots.map((shot, i) => {
+    const merged = mergeVisualAnalyses(finalAnalyses[i], shot.visualAnalysis);
+    return repairShotWithVisualAnalysis(shot, merged, characters, plan.biome);
+  });
+
+  return {
+    ...plan,
+    characters,
+    shots: repairedShots,
+  };
+}

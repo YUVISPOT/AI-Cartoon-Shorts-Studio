@@ -110,5 +110,14 @@ export const groundAt = (x: number, z: number, p = 0, biome: EnvironmentBiome = 
     const cliff = z < -18 ? sstep(-18, -32, z) * 12 : 0;
     return cliff + (Math.abs(x) > 20 ? (fbm(x * 0.05, z * 0.05, 3) - 0.3) * 3.5 : 0);
   }
+  if (biome === 'island_coast') {
+    // Gently crowned island landmass centered around (0, 6) surrounded by sea at y=0
+    const r = Math.hypot(x / 30, (z - 6) / 28);
+    if (r >= 1.05) return 0;
+    const beach = 1 - sstep(0.68, 1.05, r);
+    const hill = (1 - sstep(0.0, 0.72, r)) * 1.15;
+    const ripple = (fbm(x * 0.04, z * 0.04, 3) - 0.45) * 0.6;
+    return Math.max(0, beach * 0.45 + hill + ripple * beach);
+  }
   return 0;
 };

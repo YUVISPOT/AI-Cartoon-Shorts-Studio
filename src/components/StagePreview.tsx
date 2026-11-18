@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, FileText, Grid, Loader2, Pause, Play, RotateCcw, Wand2 } from 'lucide-react';
 import { CartoonEngine } from '../engine/CartoonEngine';
+import { findActiveShotForFrame } from '../engine/storyCompiler';
 import { buildSubtitleChunks, getSubtitleAtFrame } from '../shared/timing';
 import type { Project, ShotSpec } from '../shared/types';
 
 interface StagePreviewProps {
   project: Project;
-  onGenerateContactSheet: () => Promise<void>;
-  onRegenerateShot?: (shotIndex: number, instruction?: string) => Promise<void>;
+  onGenerateContactSheet: () => Promise<boolean | void>;
+  onRegenerateShot?: (shotIndex: number, instruction?: string) => Promise<boolean | void>;
   onAdvanceToExport: () => void;
 }
 
@@ -25,8 +26,13 @@ export function StagePreview({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<CartoonEngine | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const lastPlanRef = useRef<Project['shotPlan'] | undefined>(undefined);
+  const lastTimingRef = useRef<Project['timing'] | null>(null);
+  const lastRenderedFrameRef = useRef<number>(-1);
+  const frameRef = useRef<number>(0);
 
   const [frame, setFrame] = useState(0);
+  frameRef.current = frame;
   const [playing, setPlaying] = useState(false);
   const [sheetBusy, setSheetBusy] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
@@ -47,16 +53,33 @@ export function StagePreview({
     const cv = canvasRef.current;
     if (!cv || !plan || !plan.shots.length) return;
     let engine: CartoonEngine | null = null;
+    let cancelled = false;
     try {
       setEngineError(null);
-      engine = new CartoonEngine(cv, plan, 360, 640, project.timing ?? null);
+      const timing = project.timing ?? null;
+      engine = new CartoonEngine(cv, plan, 360, 640, timing);
       engineRef.current = engine;
-      engine.renderFrame(Math.min(frame, Math.max(0, plan.totalFrames - 1)), false);
+      lastPlanRef.current = plan;
+      lastTimingRef.current = timing;
+      const initialFrame = Math.min(frameRef.current, Math.max(0, plan.totalFrames - 1));
+      engine.renderFrame(initialFrame, false);
+      lastRenderedFrameRef.current = initialFrame;
+      // Load the generated cast models for the live preview as well as MP4 export.
+      void engine.prepareCharacterImages().then(() => {
+        if (cancelled || engineRef.current !== engine) return;
+        const currentFrame = Math.min(frameRef.current, Math.max(0, plan.totalFrames - 1));
+        engine?.renderFrame(currentFrame, false);
+        lastRenderedFrameRef.current = currentFrame;
+      });
     } catch (err) {
       setEngineError(err instanceof Error ? err.message : String(err));
     }
     return () => {
+      cancelled = true;
       engineRef.current = null;
+      lastPlanRef.current = undefined;
+      lastTimingRef.current = null;
+      lastRenderedFrameRef.current = -1;
       engine?.dispose();
     };
     // Re-init only when shot presence or biome changes; updates to shots/timing call updateShotPlan/setTiming
@@ -64,17 +87,38 @@ export function StagePreview({
   }, [hasShots, plan?.biome]);
 
   useEffect(() => {
-    if (engineRef.current && plan) {
-      engineRef.current.updateShotPlan(plan);
-      engineRef.current.setTiming(project.timing ?? null);
-      engineRef.current.renderFrame(Math.min(frame, Math.max(0, plan.totalFrames - 1)), false);
+    const engine = engineRef.current;
+    if (!engine || !plan) return;
+    const timing = project.timing ?? null;
+    const planChanged = lastPlanRef.current !== plan;
+    const timingChanged = lastTimingRef.current !== timing;
+    if (!planChanged && !timingChanged) return;
+    if (planChanged) {
+      engine.updateShotPlan(plan);
+      lastPlanRef.current = plan;
+      // A regenerated cast may contain new model URLs. Load them without blocking
+      // the normal preview update or replacing the procedural fallback.
+      void engine.prepareCharacterImages().then(() => {
+        if (engineRef.current !== engine) return;
+        const currentFrame = Math.min(frameRef.current, Math.max(0, plan.totalFrames - 1));
+        engine.renderFrame(currentFrame, false);
+        lastRenderedFrameRef.current = currentFrame;
+      });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (timingChanged) {
+      engine.setTiming(timing);
+      lastTimingRef.current = timing;
+    }
+    const targetFrame = Math.min(frameRef.current, Math.max(0, plan.totalFrames - 1));
+    engine.renderFrame(targetFrame, false);
+    lastRenderedFrameRef.current = targetFrame;
   }, [plan, project.timing]);
 
   useEffect(() => {
-    if (engineRef.current && plan?.shots?.length) {
-      engineRef.current.renderFrame(frame, false);
+    const engine = engineRef.current;
+    if (engine && plan?.shots?.length && lastRenderedFrameRef.current !== frame) {
+      engine.renderFrame(frame, false);
+      lastRenderedFrameRef.current = frame;
     }
   }, [frame, plan?.shots?.length]);
 
@@ -103,12 +147,21 @@ export function StagePreview({
           : Math.floor(startFrame + ((now - startWall) / 1000) * fps);
 
       if (nextF >= totalFrames - 1) {
-        setFrame(totalFrames - 1);
+        const endFrame = totalFrames - 1;
+        if (engineRef.current && lastRenderedFrameRef.current !== endFrame) {
+          engineRef.current.renderFrame(endFrame, false);
+          lastRenderedFrameRef.current = endFrame;
+        }
+        setFrame(endFrame);
         setPlaying(false);
         return;
       }
       if (nextF !== lastDrawn) {
         lastDrawn = nextF;
+        if (engineRef.current && lastRenderedFrameRef.current !== nextF) {
+          engineRef.current.renderFrame(nextF, false);
+          lastRenderedFrameRef.current = nextF;
+        }
         setFrame(nextF);
       }
       raf = requestAnimationFrame(tick);
@@ -121,9 +174,9 @@ export function StagePreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, totalFrames, fps]);
 
-  const activeShot: ShotSpec | undefined =
-    plan?.shots.find((s) => frame >= s.startFrame && frame < s.endFrame) || plan?.shots[0];
-  const activeShotIndex = activeShot ? Math.max(0, (plan?.shots || []).indexOf(activeShot)) : 0;
+  const activeShotInfo = plan?.shots.length ? findActiveShotForFrame(plan.shots, frame) : undefined;
+  const activeShot: ShotSpec | undefined = activeShotInfo?.shot;
+  const activeShotIndex = activeShotInfo?.index ?? 0;
 
   const subtitleChunks = useMemo(
     () => buildSubtitleChunks(project.timing, plan?.shots || [], fps),
@@ -134,8 +187,8 @@ export function StagePreview({
   const handleSheet = async () => {
     setSheetBusy(true);
     try {
-      await onGenerateContactSheet();
-      setSheetVersion((v) => v + 1);
+      const ok = await onGenerateContactSheet();
+      if (ok !== false) setSheetVersion((v) => v + 1);
     } finally {
       setSheetBusy(false);
     }
@@ -153,9 +206,9 @@ export function StagePreview({
   };
 
   const audioSrc = project.audio.hasMixedAudio
-    ? `/api/projects/${encodeURIComponent(project.id)}/audio/master`
+    ? `/api/projects/${encodeURIComponent(project.id)}/audio/master?v=${project.render.updatedAt}`
     : project.audio.hasVoiceAudio
-    ? `/api/projects/${encodeURIComponent(project.id)}/audio/voice`
+    ? `/api/projects/${encodeURIComponent(project.id)}/audio/voice?v=${project.render.updatedAt}`
     : undefined;
 
   return (

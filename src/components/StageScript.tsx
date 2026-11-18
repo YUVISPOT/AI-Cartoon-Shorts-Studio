@@ -7,9 +7,9 @@ interface StageScriptProps {
   project: Project;
   elevenlabsConfigured: boolean;
   elevenlabsVoices: ElevenLabsVoiceOption[];
-  onSaveScript: (script: string, visualPlanSummary: string, approved: boolean, advance?: boolean) => Promise<void>;
-  onRegenerateScript: () => Promise<void>;
-  onAutoProduce: (opts: AutoProducePayload) => Promise<void>;
+  onSaveScript: (script: string, visualPlanSummary: string, approved: boolean, advance?: boolean) => Promise<boolean | void>;
+  onRegenerateScript: () => Promise<boolean | void>;
+  onAutoProduce: (opts: AutoProducePayload) => Promise<boolean | void>;
 }
 
 const GEMINI_VOICES = [
@@ -28,6 +28,7 @@ const BIOME_CHOICES: { id: EnvironmentBiome | 'auto'; label: string }[] = [
   { id: 'castle_cliff', label: 'Castle Courtyard' },
   { id: 'desert_dunes', label: 'Desert Dunes & Oasis' },
   { id: 'lab_workshop', label: 'Inventor Workshop' },
+  { id: 'island_coast', label: 'Island Coastline & Sea' },
 ];
 
 const MOODS: { id: ShotPlan['musicMood']; label: string }[] = [

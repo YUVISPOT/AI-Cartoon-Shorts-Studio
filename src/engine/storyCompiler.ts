@@ -1,13 +1,15 @@
 import type {
   CharacterDef,
   CharacterOutfit,
+  CrowdFormationSpec,
   EnvironmentBiome,
   LightPresetId,
+  SceneObjectPlacement,
   ShotPlan,
   ShotSpec,
   TimingSummary,
 } from '../shared/types';
-import { getDialogueLipSync, getSpeechPulse } from '../shared/dialogue';
+import { getLipSyncAtFrame } from '../shared/timing';
 import {
   FALGUNI,
   KID_BIHAR,
@@ -30,7 +32,6 @@ import {
   easeIn,
   easeInOut,
   easeOut,
-  glanceAt,
   idle,
   kick,
   lerp,
@@ -342,25 +343,6 @@ const strike = (f: number, fi: number, down = 5, raise = 14, from = 1) => {
 
 const ext = (f: number, a: number, b: number) => f >= a && f < b;
 const walkPhase = (d: number) => q(d / 1.25, 1 / 24);
-
-/** Below this ground speed (world units / second) a character is considered stationary. */
-const LOCO_MIN_SPEED = 0.2;
-/** Ground speed one full walk cycle is calibrated for (1 cycle per 1.25 units at stride 1). */
-const LOCO_BASE_SPEED = 1.35;
-
-/**
- * Picks gait + stride for a ground speed so cadence and stride length stay consistent with how fast the
- * character really travels (no foot sliding). Slow travel strolls with short steps; fast travel takes
- * longer, quicker steps. `requested` keeps an explicit 'march'/'stroll' choice.
- */
-export function gaitFor(
-  speed: number,
-  requested: 'walk' | 'march' | 'stroll' | undefined
-): { mode: 'walk' | 'march' | 'stroll'; stride: number } {
-  const mode = requested === 'march' ? 'march' : requested === 'stroll' || speed < 0.8 ? 'stroll' : 'walk';
-  const stride = clamp(Math.sqrt(speed / LOCO_BASE_SPEED), 0.75, 1.5);
-  return { mode, stride };
-}
 const headPt = (c: { pos: [number, number, number]; look: [number, number, number] }, pos: [number, number, number], mirror: number, fwd = 0.8, up = 0.95): [number, number, number] => {
   const r = camRight(c);
   return [pos[0] + r[0] * fwd * mirror, pos[1] + up, pos[2] + r[2] * fwd * mirror];
@@ -379,6 +361,7 @@ export interface FrameActor {
   pull?: number;
   outfit: CharacterOutfit;
   outfitKey?: string;
+  modelImageUrl?: string;
   pos: [number, number];
   dir?: [number, number];
   y?: number;
@@ -410,6 +393,7 @@ export interface FrameState {
   cam: { pos: [number, number, number]; look: [number, number, number]; fov: number; roll?: number };
   light: LightPreset;
   actors: FrameActor[];
+  sceneObjects?: SceneObjectPlacement[];
   fx: FrameFx[];
   world: {
     progress: number;
@@ -443,7 +427,7 @@ const fxHit = (
 };
 
 // Verbatim Mountain Man 12-shot procedural evaluator
-export function mountainManFrameState(f: number): FrameState {
+export function mountainManFrameState(f: number, timing?: TimingSummary | null): FrameState {
   const ht = (x: number, z: number, p: number) => groundAt(x, z, p, 'mountain_village');
   let cam: { pos: [number, number, number]; look: [number, number, number]; fov: number; roll?: number };
   let L: LightPreset = LIGHT_PRESETS.day;
@@ -986,8 +970,17 @@ export function mountainManFrameState(f: number): FrameState {
     cam.look = add3(cam.look, [R[0] * kx * d + U[0] * ky * d, R[1] * kx * d + U[1] * ky * d, R[2] * kx * d + U[2] * ky * d]);
   }
 
-  // NOTE: no lip-sync here. The built-in demo is narration-only, and narration is never character dialogue:
-  // every actor keeps its expression mouth + idle blink/breath while the narrator speaks.
+  if (timing) {
+    const lip = getLipSyncAtFrame(timing, [], f, 30);
+    if (lip.speaking) {
+      const speaker = actors.find(
+        (a) => a.opts.mode !== 'hammer' && a.opts.mode !== 'fall' && a.opts.expr !== 'strain'
+      );
+      if (speaker) {
+        speaker.opts.talkMouth = lip.mouth;
+      }
+    }
+  }
 
   return {
     shot: shotId,
@@ -1004,12 +997,70 @@ export function mountainManFrameState(f: number): FrameState {
   };
 }
 
-// Generic ShotPlan evaluator supporting any AI-generated or edited ShotPlan across all 6 biomes.
-// `timing` is the NARRATOR's voice timing. It is accepted for API compatibility but is deliberately never
-// used to move a character's mouth: only `plan.dialogue` (explicit per-character lines) can do that.
-export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: TimingSummary | null): FrameState {
+// Generic ShotPlan evaluator supporting any AI-generated or edited ShotPlan across all 6 biomes
+export interface ShotTransitionInfo {
+  prevIndex: number;
+  nextIndex: number;
+  alpha: number;
+}
+
+/**
+ * Resolves the active shot for frame f without ever falling back to shots[last] during inter-shot gaps.
+ */
+export function findActiveShotForFrame(
+  shots: ShotSpec[],
+  f: number
+): { shot: ShotSpec; index: number } {
+  for (let i = 0; i < shots.length; i++) {
+    if (f >= shots[i].startFrame && f < shots[i].endFrame) {
+      return { shot: shots[i], index: i };
+    }
+  }
+  if (f < shots[0].startFrame) {
+    return { shot: shots[0], index: 0 };
+  }
+  for (let i = 0; i < shots.length - 1; i++) {
+    if (f >= shots[i].endFrame && f < shots[i + 1].startFrame) {
+      return { shot: shots[i], index: i };
+    }
+  }
+  return { shot: shots[shots.length - 1], index: shots.length - 1 };
+}
+
+/**
+ * Computes a stateless, non-overlapping smooth cross-dissolve blend across shot boundaries.
+ */
+export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransitionInfo | null {
+  if (plan.usesMountainManDemo || !plan.shots || plan.shots.length < 2) {
+    return null;
+  }
+  const shots = plan.shots;
+  for (let i = 0; i < shots.length - 1; i++) {
+    const prevShot = shots[i];
+    const nextShot = shots[i + 1];
+    const boundary = nextShot.startFrame;
+    const prevStart = i === 0 ? Math.min(0, prevShot.startFrame) : prevShot.startFrame;
+    const nextEnd = i + 2 < shots.length ? shots[i + 2].startFrame : Math.max(nextShot.endFrame, nextShot.startFrame + 1);
+    const durA = Math.max(1, boundary - prevStart);
+    const durB = Math.max(1, nextEnd - boundary);
+    const targetHalf = nextShot.flashAtStart || nextShot.isTwist ? 2 : 5;
+    const pre = Math.min(targetHalf, Math.floor(durA * 0.3));
+    const post = Math.min(targetHalf, Math.floor(durB * 0.3));
+    if (pre < 1 && post < 1) continue;
+    const tStart = boundary - pre;
+    const tEnd = boundary + post;
+    if (f >= tStart && f < tEnd && tEnd > tStart) {
+      const raw = clamp((f - tStart + 0.5) / (tEnd - tStart), 0, 1);
+      const alpha = raw * raw * (3 - 2 * raw);
+      return { prevIndex: i, nextIndex: i + 1, alpha };
+    }
+  }
+  return null;
+}
+
+export function compileShotPlanFrameState(plan: ShotPlan, f: number, timing?: TimingSummary | null): FrameState {
   if (plan.usesMountainManDemo && plan.shots.length === 12) {
-    return mountainManFrameState(f);
+    return mountainManFrameState(f, timing);
   }
   const shots = plan.shots;
   if (!shots.length) {
@@ -1043,7 +1094,25 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
     };
   }
 
-  const shot: ShotSpec = shots.find((s) => f >= s.startFrame && f < s.endFrame) || shots[shots.length - 1];
+  const { index } = findActiveShotForFrame(shots, f);
+  return compileShotPlanFrameForShotIndex(plan, index, f, timing);
+}
+
+export function compileShotPlanFrameForShotIndex(
+  plan: ShotPlan,
+  shotIndex: number,
+  f: number,
+  timing?: TimingSummary | null
+): FrameState {
+  if (plan.usesMountainManDemo && plan.shots.length === 12) {
+    return mountainManFrameState(f, timing);
+  }
+  const shots = plan.shots;
+  if (!shots.length) {
+    return compileShotPlanFrameState(plan, f, timing);
+  }
+  const clampedIdx = clamp(shotIndex, 0, shots.length - 1);
+  const shot: ShotSpec = shots[clampedIdx];
   const a = shot.startFrame;
   const b = Math.max(a + 1, shot.endFrame);
   const progressInShot = lin(a, b, f);
@@ -1092,26 +1161,94 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
   const kicks: { f: number; a?: number }[] = [];
   const fx: FrameFx[] = [];
   const actors: FrameActor[] = [];
-  const fps = plan.fps || 30;
-  // Characters that already took their turn as "the speaker" this frame. A character id appearing on
-  // several placements (crowd of clones) only lets its FIRST placement speak - never every copy.
-  const speakerClaimed = new Set<string>();
-  const shotFrames = Math.max(1, b - a);
+  const lip = getLipSyncAtFrame(timing ?? null, plan.shots, f, plan.fps || 30);
 
-  for (let idx = 0; idx < shot.actors.length; idx++) {
-    const act = shot.actors[idx];
+  const fps = plan.fps || 30;
+  const LOW_SPECIES = new Set(['pig', 'frog', 'duck', 'cat', 'rabbit']);
+  const shotHasDialogue =
+    Boolean(shot.dialogue && shot.dialogue.trim()) ||
+    Boolean(shot.speakerId) ||
+    shot.actors.some((act) => act.lipSync === true) ||
+    /["“][^"”]{2,}["”]/.test(shot.narration || '');
+
+  // Pre-compute resolved frame positions for all placed actors so targetCharacterId aiming works cleanly
+  const resolvedPlacements = shot.actors.map((act, idx) => {
     const resolvedId = resolveActorCharacterId(act.characterId, plan.characters, idx);
     const ch = charMap.get(resolvedId) || plan.characters[idx % Math.max(1, plan.characters.length)];
-    const outfit: CharacterOutfit = ch?.outfit || { jacket: '#3d6ea8', pants: '#2d3546', hat: 'hair', hair: '#2f241f' };
-    const seed = ch?.seed ?? idx * 7 + 3;
-
     const rawX = act.moveToX !== undefined ? lerp(act.x, act.moveToX, progressInShot) : act.x;
     const rawZ = act.moveToZ !== undefined ? lerp(act.z, act.moveToZ, progressInShot) : act.z;
     const [x, z] = sanitizeActorPosition(rawX, rawZ, biome);
+    return { act, resolvedId, ch, x, z, idx };
+  });
+
+  const firstHumanSpeakerIdx = resolvedPlacements.findIndex(
+    (p) => !p.ch?.outfit?.species || p.ch.outfit.species === 'human'
+  );
+
+  // Track shooting timing & target hit states so impact & muzzle FX match the action cleanly
+  const crackCue = (shot.sfxCues || []).find(
+    (c) => c.kind === 'crack_sharp' || c.kind === 'rock_hit' || c.kind === 'crash_big'
+  );
+  const shootBaseF = shot.flashAtStart
+    ? a
+    : crackCue
+    ? Math.max(a, Math.round(a + crackCue.offsetSec * fps))
+    : a;
+  const impactF = shootBaseF + 2;
+  const hitByShooter = new Map<number, { hitFrame: number; knockDirX: number; knockDirZ: number }>();
+  let hasShootingActor = false;
+
+  for (const item of resolvedPlacements) {
+    const { act, x, z, idx } = item;
+    if (act.action === 'shoot') {
+      hasShootingActor = true;
+      const targetItem = act.targetCharacterId
+        ? resolvedPlacements.find((p) => p.resolvedId === act.targetCharacterId || p.act.characterId === act.targetCharacterId)
+        : resolvedPlacements.find((p) => p.idx !== idx);
+      if (targetItem) {
+        const dx = targetItem.x - x;
+        const dz = targetItem.z - z;
+        const dl = Math.hypot(dx, dz) || 1;
+        hitByShooter.set(targetItem.idx, {
+          hitFrame: impactF,
+          knockDirX: dx / dl,
+          knockDirZ: dz / dl,
+        });
+      }
+    }
+  }
+
+  for (const item of resolvedPlacements) {
+    const { act, ch, resolvedId, x: baseX, z: baseZ, idx } = item;
+    const outfit: CharacterOutfit = ch?.outfit || { jacket: '#3d6ea8', pants: '#2d3546', hat: 'hair', hair: '#2f241f' };
+    const seed = ch?.seed ?? idx * 7 + 3;
+    const scale = act.scale ?? 1;
+    const species = ch?.outfit?.species || 'human';
+    const isHuman = species === 'human';
+
+    const hitInfo = hitByShooter.get(idx);
+    let x = baseX;
+    let z = baseZ;
+    let effectiveMode = act.mode;
+    let effectiveExpr = act.expression || 'neutral';
+    if (hitInfo && act.mode === 'fall') {
+      if (f < hitInfo.hitFrame) {
+        effectiveMode = 'stroll';
+        effectiveExpr = 'soft';
+      } else {
+        const recoil = clamp((f - hitInfo.hitFrame) / 4, 0, 1) * 0.14;
+        [x, z] = sanitizeActorPosition(baseX + hitInfo.knockDirX * recoil, baseZ + hitInfo.knockDirZ * recoil, biome);
+      }
+    }
+
     const dWalk = Math.hypot(x - act.x, z - act.z);
 
     let dirX = act.dirX ?? 0;
     let dirZ = act.dirZ ?? -1;
+    let viewKind: 'front' | 'side' = act.view || 'front';
+    let aimSlope = 0;
+    let targetItemForAim: (typeof resolvedPlacements)[number] | undefined;
+
     if (act.moveToX !== undefined || act.moveToZ !== undefined) {
       const dx = (act.moveToX ?? act.x) - act.x;
       const dz = (act.moveToZ ?? act.z) - act.z;
@@ -1120,13 +1257,37 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
         dirX = dx / dl;
         dirZ = dz / dl;
       }
+    } else if (act.targetCharacterId || act.action === 'shoot' || act.action === 'aim') {
+      targetItemForAim = act.targetCharacterId
+        ? resolvedPlacements.find((p) => p.resolvedId === act.targetCharacterId || p.act.characterId === act.targetCharacterId)
+        : resolvedPlacements.find((p) => p.idx !== idx);
+      if (targetItemForAim) {
+        const dx = targetItemForAim.x - x;
+        const dz = targetItemForAim.z - z;
+        const dl = Math.hypot(dx, dz);
+        if (dl > 0.05) {
+          dirX = dx / dl;
+          dirZ = dz / dl;
+          if (act.action === 'shoot' || act.action === 'aim') {
+            viewKind = 'side';
+          }
+          const shooterGround = groundAt(x, z, terrP, biome);
+          const targetGround = groundAt(targetItemForAim.x, targetItemForAim.z, terrP, biome);
+          const ts = targetItemForAim.act.scale ?? 1;
+          const targetSpecies = targetItemForAim.ch?.outfit?.species || 'human';
+          const targetHitH = LOW_SPECIES.has(targetSpecies) ? 0.56 * ts : 1.0 * ts;
+          const shoulderY = shooterGround + 0.80 * scale;
+          aimSlope = clamp((shoulderY - (targetGround + targetHitH)) / Math.max(0.8, dl), -0.45, 0.55);
+        }
+      }
     }
-    const mir = act.view === 'side' ? mirrorOf(cam, [dirX, dirZ]) : 1;
-    const light = act.view === 'front' ? -2.2 : lightAng(cam, L, mir);
+
+    const mir = viewKind === 'side' ? mirrorOf(cam, [dirX, dirZ]) : 1;
+    const light = viewKind === 'front' ? -2.2 : lightAng(cam, L, mir);
     const id = idle(f, seed);
 
     const opts: Record<string, unknown> = {
-      expr: act.expression || 'neutral',
+      expr: effectiveExpr,
       blink: blinkAt(f, seed),
       seed,
       light,
@@ -1134,24 +1295,17 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
       headTilt: q(id.head * 0.7, 1),
     };
 
-    // Locomotion is driven by REAL ground travel (so feet never slide):
-    //  - a walker that does not actually travel stands (idle) instead of treadmilling in place;
-    //  - a character that travels never glides in a standing pose, it walks (or runs if it is fast);
-    //  - foot phase advances with distance travelled, and stride length grows with speed.
-    const travel = Math.hypot((act.moveToX ?? act.x) - act.x, (act.moveToZ ?? act.z) - act.z);
-    const speed = (travel / shotFrames) * fps; // world units / second (constant across the shot)
-    const isLocoMode = act.mode === 'walk' || act.mode === 'march' || act.mode === 'stroll';
-    const canLoco = isLocoMode || act.mode === 'stand' || act.mode === undefined;
-    const moving = travel > 0.05 && speed > LOCO_MIN_SPEED;
-    if (canLoco && moving) {
-      const gait = gaitFor(speed, isLocoMode ? (act.mode as 'walk' | 'march' | 'stroll') : undefined);
-      // Side cards historically always use the 'walk' cycle; front cards keep march/stroll.
-      opts.mode = act.view === 'side' ? 'walk' : gait.mode;
-      // Only side cards can draw a longer stride, so only they stretch the cycle length with it.
-      const cycleScale = act.view === 'side' ? gait.stride : 1;
-      if (act.view === 'side') opts.stride = q(gait.stride, 0.05);
-      opts.phase = walkPhase((dWalk + idx * 0.25) / cycleScale);
-    } else if (act.mode === 'hammer') {
+    if (act.action) {
+      opts.action = act.action;
+    }
+    if (aimSlope !== 0) {
+      opts.aimSlope = Number(aimSlope.toFixed(3));
+    }
+
+    if (effectiveMode === 'walk' || effectiveMode === 'march' || effectiveMode === 'stroll') {
+      opts.mode = viewKind === 'side' ? 'walk' : effectiveMode;
+      opts.phase = walkPhase(dWalk + (f - a) * 0.045 + idx * 0.25);
+    } else if (effectiveMode === 'hammer') {
       const period = act.repeatStrikePeriod || 18;
       const k = act.strikeFrame !== undefined ? strike(f, act.strikeFrame, 5, 16, 0.4) : hammerCycle(f, period, idx * 3);
       opts.mode = 'hammer';
@@ -1163,9 +1317,9 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
         fx.push({ id: `sp_${idx}`, kind: 'burst', pos: pullTo(cam.pos, hp), size: 1.0, t: q((ph + 1) / 5, 0.2) });
         fx.push({ id: `ch_${idx}`, kind: 'chips', pos: pullTo(cam.pos, hp), size: 1.1, t: q((ph + 1) / 8, 0.125), seed: (f / period) | 0 });
       }
-    } else if (act.mode === 'sit' || act.mode === 'fall' || act.mode === 'push') {
-      opts.mode = act.mode;
-      if (act.mode === 'push') opts.pose = 0.7 + 0.3 * Math.sin((f - a) * 0.2);
+    } else if (effectiveMode === 'sit' || effectiveMode === 'fall' || effectiveMode === 'push') {
+      opts.mode = effectiveMode;
+      if (effectiveMode === 'push') opts.pose = 0.7 + 0.3 * Math.sin((f - a) * 0.2);
     } else {
       opts.mode = 'stand';
     }
@@ -1177,52 +1331,202 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
     else if (act.prop === 'rifle' || act.prop === 'musket' || act.prop === 'shotgun' || act.prop === 'pistol') {
       opts.rifle = true;
       opts.prop = act.prop;
+    } else if (act.prop) {
+      opts.prop = act.prop;
     }
-    else if (act.prop) opts.prop = act.prop;
-    if (shot.flashAtStart && f < a + 4) opts.flash = true;
+
+    const isGunProp = Boolean(opts.rifle);
+    if ((act.action === 'shoot' || (shot.flashAtStart && isGunProp)) && f >= shootBaseF && f < shootBaseF + 5) {
+      opts.flash = true;
+    }
+
+    // Gun muzzle flash, projectile-to-target hit, barrel gunsmoke, and impact camera shakes
+    if (act.action === 'shoot' || (shot.flashAtStart && isGunProp)) {
+      const shooterGround = groundAt(x, z, terrP, biome);
+      const muzzleReach = 0.62 * scale;
+      const muzzlePos: [number, number, number] = [
+        x + dirX * muzzleReach,
+        shooterGround + (0.80 - aimSlope * muzzleReach) * scale,
+        z + dirZ * muzzleReach,
+      ];
+      kicks.push({ f: shootBaseF, a: 0.024 }, { f: impactF, a: 0.036 });
+
+      if (targetItemForAim) {
+        const tGround = groundAt(targetItemForAim.x, targetItemForAim.z, terrP, biome);
+        const ts = targetItemForAim.act.scale ?? 1;
+        const targetSpecies = targetItemForAim.ch?.outfit?.species || 'human';
+        const targetHitH = LOW_SPECIES.has(targetSpecies) ? 0.56 * ts : 1.0 * ts;
+        const targetHitPos: [number, number, number] = [targetItemForAim.x, tGround + targetHitH, targetItemForAim.z];
+
+        if (f >= shootBaseF && f <= impactF) {
+          const tr = clamp((f - shootBaseF) / Math.max(1, impactF - shootBaseF), 0, 1);
+          const shotPos = lerp3(muzzlePos, targetHitPos, tr);
+          fx.push({
+            id: `shot_tracer_${idx}`,
+            kind: 'burst',
+            pos: pullTo(cam.pos, shotPos, 0.72),
+            size: 0.62,
+            col: '#fde047',
+            t: 0.45,
+          });
+        }
+        if (f >= impactF && f < impactF + 10) {
+          fx.push({
+            id: `hit_burst_${idx}`,
+            kind: 'burst',
+            pos: pullTo(cam.pos, targetHitPos, 0.78),
+            size: 1.05,
+            col: '#f97316',
+            t: q((f - impactF) / 10, 0.1),
+          });
+          fx.push({
+            id: `hit_puff_${idx}`,
+            kind: 'puff',
+            pos: pullTo(cam.pos, [targetHitPos[0], targetHitPos[1] - 0.04, targetHitPos[2]], 0.65),
+            size: 1.15,
+            t: q((f - impactF) / 12, 0.1),
+          });
+        }
+      }
+
+      if (f >= shootBaseF + 1 && f < shootBaseF + 24) {
+        const st = clamp((f - (shootBaseF + 1)) / 23, 0, 1);
+        fx.push({
+          id: `muzzle_smoke_${idx}`,
+          kind: 'puff',
+          pos: pullTo(
+            cam.pos,
+            [muzzlePos[0] + dirX * st * 0.45, muzzlePos[1] + st * 0.36, muzzlePos[2] + dirZ * st * 0.45],
+            0.65
+          ),
+          size: 0.72 + st * 0.55,
+          alpha: 0.9 * (1 - st),
+          t: q(st, 0.08),
+        });
+      }
+    }
+
     if (act.swirl) opts.swirl = q(((f - a) / 14) % 1, 0.08);
-    // --- Speech: ONLY an actor explicitly placed as the speaker of an active DialogueSegment talks. ---
-    // The speaker is the actor whose own `characterId` EXACTLY equals the segment's `speakerId`.
-    // Never from narration, the script, scene content, visibility, actor order, or the legacy `lipSync` flag.
-    const speakerId = act.characterId && charMap.has(act.characterId) && !speakerClaimed.has(act.characterId) ? act.characterId : undefined;
-    if (speakerId) {
-      speakerClaimed.add(speakerId);
-      const canTalk = act.mode !== 'hammer' && act.mode !== 'fall' && act.expression !== 'strain';
-      const lip = getDialogueLipSync(plan.dialogue, speakerId, f, fps);
-      if (lip.speaking && canTalk) {
-        opts.talkMouth = lip.mouth;
-      }
-      // Gentle speaking posture: a small head lift as the line begins/ends and a soft nod on word onsets.
-      const pulse = getSpeechPulse(plan.dialogue, speakerId, f, fps);
-      if (pulse.blend > 0 && canTalk) {
-        opts.headTilt = q((opts.headTilt as number) + pulse.blend * -0.8 - pulse.onset * 1.2, 0.5);
-      }
-    }
-    // Idle life for everyone who is not talking: eyes drift now and then (blink/sway/head are set above).
-    if (opts.talkMouth === undefined && (act.mode === 'stand' || act.mode === undefined || !moving)) {
-      const g = glanceAt(f, seed);
-      if (g !== 0) opts.look = g;
+    // Only animate mouths for human actors who actually have spoken dialogue in this shot
+    const isDesignatedSpeaker =
+      act.lipSync === true ||
+      (shotHasDialogue &&
+        (shot.speakerId
+          ? shot.speakerId === resolvedId || shot.speakerId === act.characterId
+          : idx === firstHumanSpeakerIdx));
+    if (
+      lip.speaking &&
+      isHuman &&
+      isDesignatedSpeaker &&
+      act.lipSync !== false &&
+      effectiveMode !== 'hammer' &&
+      effectiveMode !== 'fall' &&
+      effectiveExpr !== 'strain'
+    ) {
+      opts.talkMouth = lip.mouth;
     }
 
     actors.push({
       id: ch?.id ? `${ch.id}_${idx}` : `actor_${idx}`,
-      kind: act.view || 'front',
-      wide: act.wide ?? (act.mode === 'hammer' || act.prop === 'hammer'),
+      kind: viewKind,
+      wide: act.wide ?? (effectiveMode === 'hammer' || act.prop === 'hammer' || act.action === 'shoot' || Boolean(opts.flash)),
       pull: act.pull ?? 0.35,
+      scale,
       outfit,
       outfitKey: ch?.outfitKey || outfit.presetId || 'custom',
+      modelImageUrl: ch?.modelImageUrl,
       pos: [x, z],
       dir: [dirX, dirZ],
       opts,
     });
   }
 
+  // Expand CrowdFormationSpec groups (armies, soldier columns, crowds) into varied multi-rank FrameActors
+  const CROWD_SKINS = ['#e2ad84', '#d99e74', '#ecc09c', '#c98a5f'];
+  const CROWD_HAIRS = ['#3b2a1e', '#5a3e28', '#251a14', '#7a5434'];
+  for (let cIdx = 0; cIdx < (shot.crowds || []).length; cIdx++) {
+    const cr: CrowdFormationSpec = shot.crowds![cIdx];
+    const count = Math.max(1, Math.min(24, cr.count || 5));
+    const rows = Math.max(1, Math.min(4, cr.rows || 2));
+    const cols = Math.ceil(count / rows);
+    const sx = cr.spacingX || 1.35;
+    const sz = cr.spacingZ || 1.5;
+    const cDirX = cr.dirX ?? 1;
+    const cDirZ = cr.dirZ ?? 0;
+    const baseOutfit: CharacterOutfit =
+      cr.faction === 'british'
+        ? { jacket: '#b91c1c', pants: '#e2e8f0', hat: 'shako_tall', belt: '#f8fafc', rifle: true, ...(cr.outfit || {}) }
+        : cr.faction === 'german'
+        ? { jacket: '#1e3a5f', pants: '#334155', hat: 'shako', belt: '#d4af37', rifle: true, ...(cr.outfit || {}) }
+        : { jacket: '#23477d', pants: '#3b4a64', hat: 'cap', cap: '#1e3a6e', belt: '#d6c3a5', rifle: true, ...(cr.outfit || {}) };
+    const cView: 'front' | 'side' = cr.view || 'side';
+    const cMode = cr.mode || 'stand';
+    const cMir = cView === 'side' ? mirrorOf(cam, [cDirX, cDirZ]) : 1;
+    const cLight = cView === 'front' ? -2.2 : lightAng(cam, L, cMir);
+
+    for (let u = 0; u < count; u++) {
+      const row = Math.floor(u / cols);
+      const col = u % cols;
+      const jitterX = (((u * 37 + cIdx * 13) % 9) - 4) * 0.06;
+      const jitterZ = (((u * 53 + cIdx * 7) % 9) - 4) * 0.06;
+      const rawCx = cr.originX + (col - (cols - 1) / 2) * sx + (row % 2 === 1 ? sx * 0.35 : 0) + jitterX;
+      const rawCz = cr.originZ + (row - (rows - 1) / 2) * sz + jitterZ;
+      const [px, pz] = sanitizeActorPosition(rawCx, rawCz, biome);
+      const cSeed = 31 + cIdx * 40 + u * 7;
+      const cId = idle(f, cSeed);
+      const soldierScale = 0.91 + ((u * 19 + cIdx * 11) % 13) * 0.01;
+      const soldierOutfit: CharacterOutfit = {
+        ...baseOutfit,
+        skin: CROWD_SKINS[(u + cIdx) % CROWD_SKINS.length],
+        moustache: u % 3 === 0 ? CROWD_HAIRS[(u + 1) % CROWD_HAIRS.length] : undefined,
+      };
+      const soldierOpts: Record<string, unknown> = {
+        expr: cr.expression || 'stern',
+        blink: blinkAt(f, cSeed),
+        seed: cSeed,
+        light: cLight,
+        tilt: q(cId.tilt * 0.5, 0.5),
+        headTilt: q(cId.head * 0.5, 1),
+        mode: cMode === 'march' || cMode === 'walk' ? (cView === 'side' ? 'walk' : cMode) : 'stand',
+        phase: cMode === 'march' || cMode === 'walk' ? walkPhase((f - a) * 0.045 + u * 0.19) : 0,
+        rifle: baseOutfit.rifle !== false,
+        prop: cr.prop || 'rifle',
+      };
+
+      actors.push({
+        id: `${cr.id || `crowd_${cIdx}`}_${u}`,
+        kind: cView,
+        pull: 0.3,
+        scale: soldierScale,
+        outfit: soldierOutfit,
+        outfitKey: cr.faction || 'soldier',
+        pos: [px, pz],
+        dir: [cDirX, cDirZ],
+        opts: soldierOpts,
+      });
+    }
+  }
+
   // Trigger shot-level FX hints & SFX impact kicks
   for (const cue of shot.sfxCues || []) {
-    const cf = Math.round(a + cue.offsetSec * (plan.fps || 30));
-    if (cue.kind === 'rock_hit' || cue.kind === 'crash_big' || cue.kind === 'hammer_hit') {
-      kicks.push({ f: cf, a: cue.kind === 'crash_big' ? 0.025 : 0.015 });
-      if (f >= cf && f < cf + 12) {
+    const cf = Math.round(a + cue.offsetSec * fps);
+    if (
+      cue.kind === 'rock_hit' ||
+      cue.kind === 'crash_big' ||
+      cue.kind === 'hammer_hit' ||
+      (cue.kind === 'crack_sharp' && !hasShootingActor) ||
+      cue.kind === 'splash_big'
+    ) {
+      const amp =
+        cue.kind === 'crash_big'
+          ? 0.032
+          : cue.kind === 'crack_sharp'
+          ? 0.026
+          : cue.kind === 'splash_big'
+          ? 0.018
+          : 0.02;
+      kicks.push({ f: cf, a: amp });
+      if (f >= cf && f < cf + 12 && cue.kind !== 'crack_sharp' && cue.kind !== 'splash_big') {
         const anchor = actors[0]?.pos ?? [shot.camEndLook[0], shot.camEndLook[2]];
         const ay = groundAt(anchor[0], anchor[1], terrP, biome);
         fxHit(fx, cam.pos, `cue_${cf}`, f, cf, [anchor[0], ay + 1.0, anchor[1]], 1.1, cf);
@@ -1253,7 +1557,7 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
       t: q(clamp((f - a) / 14, 0, 1), 0.1),
     });
   }
-  if (hints.includes('burst')) {
+  if (hints.includes('burst') && !hasShootingActor) {
     const bt = ((f - a) % 24) / 24;
     fx.push({
       id: 'burst_scene',
@@ -1275,29 +1579,48 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
       seed: Math.floor((f - a) / 18) + 1,
     });
   }
-  if (hints.includes('smoke')) {
+  if (hints.includes('smoke') && !hasShootingActor) {
     fx.push({ id: 'smoke_scene', kind: 'smoke', pos: [center[0] - 5, cy + 3.5, center[1] - 6], size: 3.0, t: q((f * 0.014) % 1, 0.02), alpha: 0.75 });
   }
   if (hints.includes('glow')) {
-    fx.push({ id: 'glow_scene', kind: 'glow', pos: [shot.camEndLook[0], shot.camEndLook[1] + 1, shot.camEndLook[2]], size: 9, alpha: 0.8 });
+    const glowZ = actors.length > 0 ? shot.camEndLook[2] - 2.6 : shot.camEndLook[2];
+    const glowY = actors.length > 0 ? shot.camEndLook[1] + 1.8 : shot.camEndLook[1] + 1.0;
+    fx.push({ id: 'glow_scene', kind: 'glow', pos: [shot.camEndLook[0], glowY, glowZ], size: actors.length > 0 ? 6.5 : 9, alpha: actors.length > 0 ? 0.3 : 0.8 });
   }
   if (hints.includes('shards')) {
     fx.push({ id: 'shards_scene', kind: 'shards', pos: [center[0] - 0.5, cy + 0.05, center[1] + 0.8], size: 1.3, flat: true, rot: 0.5 });
   }
 
-  const flash = shot.flashAtStart && f < a + 4 ? [0.55, 0.32, 0.15, 0.05][f - a] : 0;
+  const flash = shot.flashAtStart && !hasShootingActor && f < a + 4 ? [0.55, 0.32, 0.15, 0.05][f - a] : 0;
   const focus = shot.dofFocus ?? dist(cam.pos, cam.look);
   const cInf = shot.dofStrength ?? 4.8;
 
-  const [kx, ky] = kick(f, kicks);
+  const minLookY = groundAt(cam.look[0], cam.look[2], terrP, biome) + 0.35;
+  if (cam.look[1] < minLookY) {
+    cam.look = [cam.look[0], minLookY, cam.look[2]];
+  }
+
+  const [kx, ky] = kick(f, kicks, 9);
   if (kx || ky) {
     const d = dist(cam.pos, cam.look);
     const R = camRight(cam);
     const U = camUp(cam);
     cam.look = add3(cam.look, [R[0] * kx * d + U[0] * ky * d, R[1] * kx * d + U[1] * ky * d, R[2] * kx * d + U[2] * ky * d]);
+    cam.pos = add3(cam.pos, [R[0] * kx * d * 0.25 + U[0] * ky * d * 0.25, R[1] * kx * d * 0.25 + U[1] * ky * d * 0.25, R[2] * kx * d * 0.25 + U[2] * ky * d * 0.25]);
+    cam.roll = (cam.roll || 0) + kx * 28;
   }
 
   const shadowCenter: [number, number, number] = [center[0], cy, center[1]];
+
+  const sceneObjects: SceneObjectPlacement[] = (shot.sceneObjects || []).map((obj, idx) => {
+    const isWaterObj = obj.kind === 'warship' || obj.kind === 'boat';
+    const y = obj.y ?? (isWaterObj ? 0.05 : groundAt(obj.x, obj.z, terrP, biome));
+    return {
+      ...obj,
+      id: obj.id || `${obj.kind}_${shot.index}_${idx}`,
+      y,
+    };
+  });
 
   return {
     shot: shot.id,
@@ -1305,6 +1628,7 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, _timing?: T
     cam,
     light: L,
     actors,
+    sceneObjects,
     fx,
     world: {
       progress: terrP,

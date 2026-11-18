@@ -4,11 +4,11 @@ import type { Project } from '../shared/types';
 
 interface StageExportProps {
   project: Project;
-  onStartRender: (resolution: '1080x1920' | '540x960', allowInstrumental: boolean) => Promise<void>;
-  onCancelRender: () => Promise<void>;
+  onStartRender: (resolution: '1080x1920' | '540x960', allowInstrumental: boolean) => Promise<boolean | void>;
+  onCancelRender: () => Promise<boolean | void>;
   onGoToAudio: () => void;
   onGoToShots: () => void;
-  onRetryAutoProduce: (resolution: '1080x1920' | '540x960') => Promise<void>;
+  onRetryAutoProduce: (resolution: '1080x1920' | '540x960') => Promise<boolean | void>;
 }
 
 export function StageExport({

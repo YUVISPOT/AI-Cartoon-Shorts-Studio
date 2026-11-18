@@ -13,9 +13,9 @@ interface StageAudioProps {
     modelId?: string;
     voiceName?: string;
     voiceStyle?: string;
-  }) => Promise<void>;
-  onUploadVoice: (file: File) => Promise<void>;
-  onMixAudio: (musicEnabled: boolean, sfxEnabled: boolean, musicMood: ShotPlan['musicMood']) => Promise<void>;
+  }) => Promise<boolean | void>;
+  onUploadVoice: (file: File) => Promise<boolean | void>;
+  onMixAudio: (musicEnabled: boolean, sfxEnabled: boolean, musicMood: ShotPlan['musicMood']) => Promise<boolean | void>;
   onAdvance: () => void;
 }
 
@@ -87,12 +87,12 @@ export function StageAudio({
   const handleElevenLabsTts = async () => {
     setBusyTts(true);
     try {
-      await onGenerateTts({
+      const ok = await onGenerateTts({
         provider: 'elevenlabs',
         voiceId: elVoiceId,
         modelId: project.audio.elevenlabsModelId || 'eleven_multilingual_v2',
       });
-      setCacheBust((c) => c + 1);
+      if (ok !== false) setCacheBust((c) => c + 1);
     } finally {
       setBusyTts(false);
     }
@@ -101,12 +101,12 @@ export function StageAudio({
   const handleGeminiTts = async () => {
     setBusyTts(true);
     try {
-      await onGenerateTts({
+      const ok = await onGenerateTts({
         provider: 'gemini',
         voiceName,
         voiceStyle,
       });
-      setCacheBust((c) => c + 1);
+      if (ok !== false) setCacheBust((c) => c + 1);
     } finally {
       setBusyTts(false);
     }
@@ -117,8 +117,8 @@ export function StageAudio({
     if (!file) return;
     setBusyUpload(true);
     try {
-      await onUploadVoice(file);
-      setCacheBust((c) => c + 1);
+      const ok = await onUploadVoice(file);
+      if (ok !== false) setCacheBust((c) => c + 1);
     } finally {
       setBusyUpload(false);
       e.target.value = '';
@@ -128,8 +128,8 @@ export function StageAudio({
   const handleMix = async () => {
     setBusyMix(true);
     try {
-      await onMixAudio(musicEnabled, sfxEnabled, musicMood);
-      setCacheBust((c) => c + 1);
+      const ok = await onMixAudio(musicEnabled, sfxEnabled, musicMood);
+      if (ok !== false) setCacheBust((c) => c + 1);
     } finally {
       setBusyMix(false);
     }

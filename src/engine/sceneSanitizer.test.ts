@@ -390,3 +390,112 @@ test('Quadruped pig front and side rigs draw inside 600x1000 bounds grounded at 
     }
   }
 });
+
+test('sanitizeShotPlan clears fountain sightlines, avoids coastal trees, elevates ship angles, and frames signing desks from +Z', () => {
+  const hero = hydrateCharacterFromAi({ id: 'hero', name: 'General', role: 'Leader', presetId: 'king_royal' }, 0);
+
+  const plan = sanitizeShotPlan({
+    biome: 'town_square',
+    fps: 30,
+    totalFrames: 240,
+    twistFrame: 120,
+    musicMood: 'brass_parade',
+    characters: [hero],
+    shots: [
+      // 1. Sightline across town_square fountain at (0, 8) -> camera lifts over 2.75m fountain rim
+      {
+        id: 'fountain_sightline',
+        index: 0,
+        title: 'Across the plaza',
+        startFrame: 0,
+        endFrame: 60,
+        narration: 'The general stood beyond the fountain.',
+        sceneDescription: 'General in town square.',
+        environment: 'town_square',
+        lighting: 'day',
+        cameraAngle: 'Medium',
+        cameraMovement: 'static',
+        camStartPos: [0, 1.5, 1.5],
+        camStartLook: [0, 1.2, 16],
+        camEndPos: [0, 1.5, 1.5],
+        camEndLook: [0, 1.2, 16],
+        fovStart: 40,
+        fovEnd: 40,
+        actors: [{ characterId: 'hero', view: 'front', x: 0, z: 16, mode: 'stand', expression: 'stern' }],
+        sfxCues: [],
+      },
+      // 2. Island coast tree clearance at (-17, 16) + elevated framing for warships
+      {
+        id: 'coastal_ships',
+        index: 1,
+        title: 'Warships arrive',
+        startFrame: 60,
+        endFrame: 120,
+        narration: 'Warships approached the island.',
+        sceneDescription: 'Ships offshore.',
+        environment: 'island_coast',
+        lighting: 'day',
+        cameraAngle: 'Wide',
+        cameraMovement: 'pull_back',
+        camStartPos: [-17, 2.2, 16],
+        camStartLook: [0, 1.2, -10],
+        camEndPos: [-17, 2.2, 16],
+        camEndLook: [0, 1.2, -10],
+        fovStart: 42,
+        fovEnd: 42,
+        actors: [{ characterId: 'hero', view: 'front', x: 0, z: 8, mode: 'stand', expression: 'stern' }],
+        sceneObjects: [{ id: 'ship_1', kind: 'warship', x: -10, z: -26, y: 0.05 }],
+        sfxCues: [],
+      },
+      // 3. Signing desk mistakenly viewed from -Z behind the desk -> corrected to +Z front side
+      {
+        id: 'signing_front',
+        index: 2,
+        title: 'Signing treaty',
+        startFrame: 120,
+        endFrame: 180,
+        narration: 'The emperor signed the treaty at his desk.',
+        sceneDescription: 'Treaty desk.',
+        environment: 'island_coast',
+        lighting: 'morning',
+        cameraAngle: 'Medium',
+        cameraMovement: 'pan_orbit',
+        camStartPos: [0, 2.2, 2.0],
+        camStartLook: [0, 1.2, 8],
+        camEndPos: [0, 2.2, 2.0],
+        camEndLook: [0, 1.2, 8],
+        fovStart: 38,
+        fovEnd: 38,
+        actors: [
+          { characterId: 'hero', view: 'front', x: 0, z: 7.5, mode: 'stand', expression: 'calm', prop: 'document', action: 'sign' },
+        ],
+        sceneObjects: [{ id: 'treaty_desk', kind: 'desk', x: 0, z: 8.6 }],
+        sfxCues: [],
+      },
+    ],
+  });
+
+  const [fountainShot, shipShot, signShot] = plan.shots;
+  assert.ok(fountainShot.camStartPos[1] > 2.8, `expected fountain sightline lift > 2.8m, got ${fountainShot.camStartPos[1]}`);
+
+  assert.ok(shipShot.camStartPos[1] >= 9.5, `expected coastal ship camera elevation >= 9.5m, got ${shipShot.camStartPos[1]}`);
+  assert.ok(shipShot.camEndPos[1] >= 8.0, `expected coastal ship end elevation >= 8.0m, got ${shipShot.camEndPos[1]}`);
+  const startShipDist = Math.hypot(
+    shipShot.camStartPos[0] - shipShot.camStartLook[0],
+    shipShot.camStartPos[2] - shipShot.camStartLook[2]
+  );
+  const endShipDist = Math.hypot(
+    shipShot.camEndPos[0] - shipShot.camEndLook[0],
+    shipShot.camEndPos[2] - shipShot.camEndLook[2]
+  );
+  assert.ok(endShipDist > startShipDist + 0.2, `expected pull_back to increase distance (${startShipDist} -> ${endShipDist})`);
+  assert.ok(shipShot.fovEnd >= shipShot.fovStart, `expected pull_back FOV to stay wide or widen (${shipShot.fovStart} -> ${shipShot.fovEnd})`);
+
+  assert.ok(signShot.camStartPos[2] >= 8.6 + 2.4, `expected +Z desk start framing, got z=${signShot.camStartPos[2]}`);
+  assert.ok(signShot.camEndPos[2] >= 8.6 + 2.4, `expected +Z desk end framing, got z=${signShot.camEndPos[2]}`);
+  assert.ok(
+    Math.abs(signShot.camEndPos[0] - signShot.camStartPos[0]) > 0.25,
+    `expected pan_orbit lateral travel, got ${signShot.camStartPos[0]} -> ${signShot.camEndPos[0]}`
+  );
+});
+

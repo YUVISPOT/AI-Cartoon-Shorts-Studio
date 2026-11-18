@@ -1,12 +1,14 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { buildSubtitleChunks } from '../src/shared/timing';
 import type { EnvironmentBiome, Project, RenderJobStatus, ShotPlan, TimingSummary } from '../src/shared/types';
 import { buildProjectAudio } from './audioSynth';
+import { generateCharacterModelAssets } from './characterModels';
 import { generateElevenLabsNarration } from './elevenlabs';
 import { generateShotPlan, generateTtsNarration } from './gemini';
 import { ensureProjectDirs, findRawVoiceFile, getProject, projectPaths, saveProject } from './storage';
@@ -460,10 +462,17 @@ export async function startAutoProduceJob(
       preserveCharacters: false,
     });
 
+    await updateRenderStatus(projectId, {
+      state: 'planning',
+      stageLabel: `Generating ${shotPlan.characters.length} reusable character model${shotPlan.characters.length === 1 ? '' : 's'}...`,
+      progress: 7,
+    });
+    const characterModels = await generateCharacterModelAssets(shotPlan, projectId);
+
     project = (await getProject(projectId))!;
-    project.shotPlan = shotPlan;
+    project.shotPlan = characterModels.plan;
     project.targetDurationSec = Number(audioRes.durationSec.toFixed(1));
-    project.render.totalFrames = shotPlan.totalFrames;
+    project.render.totalFrames = characterModels.plan.totalFrames;
     project.render.hasContactSheet = false;
     project.stage = 6;
     await saveProject(project);
@@ -507,9 +516,10 @@ async function renderFramesAndMux(
   const totalFrames = project.shotPlan.totalFrames;
   const paths = await ensureProjectDirs(projectId);
 
-  // Stage 2: Launch headless Chromium + balanced SwiftShader WebGL pages (2 workers optimal on 4 vCPUs)
+  // Stage 2: Launch headless Chromium + balanced SwiftShader WebGL pages (2 workers optimal on 4 vCPUs; 3 on 6+ vCPUs)
   const shots = project.shotPlan.shots;
-  const workerCount = totalFrames >= 16 ? 2 : 1;
+  const cpuCount = os.cpus().length || 2;
+  const workerCount = totalFrames >= 60 && cpuCount >= 6 ? 3 : totalFrames >= 16 ? 2 : 1;
   await updateRenderStatus(projectId, {
     state: 'stills',
     stageLabel: `Launching ${workerCount}x WebGL render worker${workerCount > 1 ? 's' : ''} (${width}×${height}) & shot look-check...`,
@@ -521,8 +531,8 @@ async function renderFramesAndMux(
   const url = `http://127.0.0.1:${port}/render.html?projectId=${encodeURIComponent(projectId)}&w=${width}&h=${height}`;
   const openWorkerPage = async (): Promise<Page> => {
     const p = await browser.newPage({ viewport: { width, height } });
-    await p.goto(url, { waitUntil: 'networkidle' });
-    await p.waitForFunction(() => window.ready === true || !!window.renderError, { timeout: 90000 });
+    await p.goto(url, { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => window.ready === true || !!window.renderError, { timeout: 60000 });
     const renderErr = await p.evaluate(() => window.renderError);
     if (renderErr) {
       await p.close().catch(() => undefined);
@@ -537,11 +547,11 @@ async function renderFramesAndMux(
     const launchedPages = await Promise.all(Array.from({ length: workerCount }, () => openWorkerPage()));
     workers.push(...launchedPages);
 
-    const renderFrameToDisk = async (workerIdx: number, f: number): Promise<boolean> => {
+    const renderFrameToBuffer = async (workerIdx: number, f: number): Promise<Buffer | null> => {
       const framePath = path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`);
       try {
         const st = await fs.stat(framePath);
-        if (st.size > 2000) return false;
+        if (st.size > 2000) return null;
       } catch {
         // file missing, render below
       }
@@ -558,8 +568,7 @@ async function renderFramesAndMux(
           if (buf.length <= 2000) {
             throw new Error(`Rendered frame ${f} was blank or truncated (${buf.length} bytes)`);
           }
-          await fs.writeFile(framePath, buf);
-          return true;
+          return buf;
         } catch (err) {
           lastErr = err;
           // Recover crashed or WebGL-context-lost worker page before retrying
@@ -571,7 +580,15 @@ async function renderFramesAndMux(
       throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
     };
 
-    // Pass A: Render shot midpoint frames first, save directly into framesDir AND reuse them for contact sheet
+    const renderFrameToDisk = async (workerIdx: number, f: number): Promise<boolean> => {
+      const buf = await renderFrameToBuffer(workerIdx, f);
+      if (!buf) return false;
+      const framePath = path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`);
+      await fs.writeFile(framePath, buf);
+      return true;
+    };
+
+    // Pass A: Render shot midpoint frames first, save directly into framesDir AND stillsDir concurrently
     const oldStills = await fs.readdir(paths.stillsDir).catch(() => [] as string[]);
     await Promise.all(oldStills.map((f) => fs.unlink(path.join(paths.stillsDir, f)).catch(() => undefined)));
     const midpoints = shots.map((s, idx) => ({
@@ -581,14 +598,24 @@ async function renderFramesAndMux(
     let nextMid = 0;
     await Promise.all(
       workers.map(async (_page, workerIdx) => {
-        while (nextMid < midpoints.length) {
-          if (activeCancellations.has(projectId)) throw new Error('Cancelled by user');
-          const item = midpoints[nextMid++];
-          const didRender = await renderFrameToDisk(workerIdx, item.frame);
-          if (didRender) newlyRenderedFrames++;
-          const srcFrame = path.join(paths.framesDir, `f${String(item.frame).padStart(4, '0')}.jpg`);
-          const dstStill = path.join(paths.stillsDir, `still_${String(item.idx).padStart(3, '0')}.jpg`);
-          await fs.copyFile(srcFrame, dstStill);
+        let pendingWrite: Promise<void> = Promise.resolve();
+        try {
+          while (nextMid < midpoints.length) {
+            if (activeCancellations.has(projectId)) throw new Error('Cancelled by user');
+            const item = midpoints[nextMid++];
+            const buf = await renderFrameToBuffer(workerIdx, item.frame);
+            await pendingWrite;
+            const srcFrame = path.join(paths.framesDir, `f${String(item.frame).padStart(4, '0')}.jpg`);
+            const dstStill = path.join(paths.stillsDir, `still_${String(item.idx).padStart(3, '0')}.jpg`);
+            if (buf) {
+              newlyRenderedFrames++;
+              pendingWrite = Promise.all([fs.writeFile(srcFrame, buf), fs.writeFile(dstStill, buf)]).then(() => undefined);
+            } else {
+              pendingWrite = fs.copyFile(srcFrame, dstStill);
+            }
+          }
+        } finally {
+          await pendingWrite;
         }
       })
     );
@@ -611,47 +638,58 @@ async function renderFramesAndMux(
       await updateRenderStatus(projectId, { hasContactSheet: true });
     }
 
-    // Pass B: Render all remaining frames across parallel worker pages
+    // Pass B: Render contiguous frame chunks per worker page to maximize shadow map & billboard cache warmth
     const startTime = Date.now();
     let renderedThisRun = 0;
     let completedCount = 0;
-    let nextFrame = 0;
     let statusChain: Promise<void> = Promise.resolve();
+    const framesPerWorker = Math.ceil(totalFrames / workerCount);
 
     await Promise.all(
       workers.map(async (_page, workerIdx) => {
-        while (nextFrame < totalFrames) {
-          if (activeCancellations.has(projectId)) {
-            throw new Error('Cancelled by user');
-          }
-          const f = nextFrame++;
-          const didRender = await renderFrameToDisk(workerIdx, f);
-          if (didRender) {
-            renderedThisRun++;
-            newlyRenderedFrames++;
-          }
-          completedCount++;
-          const done = completedCount;
+        const startF = workerIdx * framesPerWorker;
+        const endF = Math.min(totalFrames, (workerIdx + 1) * framesPerWorker);
+        let pendingWrite: Promise<void> = Promise.resolve();
+        try {
+          for (let f = startF; f < endF; f++) {
+            if (activeCancellations.has(projectId)) {
+              throw new Error('Cancelled by user');
+            }
+            const buf = await renderFrameToBuffer(workerIdx, f);
+            await pendingWrite;
+            if (buf) {
+              const framePath = path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`);
+              pendingWrite = fs.writeFile(framePath, buf);
+              renderedThisRun++;
+              newlyRenderedFrames++;
+            } else {
+              pendingWrite = Promise.resolve();
+            }
+            completedCount++;
+            const done = completedCount;
 
-          if (done % 10 === 0 || done === totalFrames) {
-            const elapsedSec = (Date.now() - startTime) / 1000;
-            const remainingFrames = totalFrames - done;
-            const secPerFrame = renderedThisRun > 0 ? elapsedSec / renderedThisRun : 0.12;
-            const eta = Math.max(1, Math.round(remainingFrames * secPerFrame));
-            const progress = 10 + Math.round((done / totalFrames) * 80);
-            statusChain = statusChain
-              .then(() =>
-                updateRenderStatus(projectId, {
-                  state: 'frames',
-                  stageLabel: `Rendering 3D cartoon frames (${done} / ${totalFrames})...`,
-                  progress,
-                  renderedFrames: done,
-                  totalFrames,
-                  etaSeconds: eta,
-                })
-              )
-              .then(() => undefined);
+            if (done % 20 === 0 || done === totalFrames) {
+              const elapsedSec = (Date.now() - startTime) / 1000;
+              const remainingFrames = totalFrames - done;
+              const secPerFrame = renderedThisRun > 0 ? elapsedSec / renderedThisRun : 0.12;
+              const eta = Math.max(1, Math.round(remainingFrames * secPerFrame));
+              const progress = 10 + Math.round((done / totalFrames) * 80);
+              statusChain = statusChain
+                .then(() =>
+                  updateRenderStatus(projectId, {
+                    state: 'frames',
+                    stageLabel: `Rendering 3D cartoon frames (${done} / ${totalFrames})...`,
+                    progress,
+                    renderedFrames: done,
+                    totalFrames,
+                    etaSeconds: eta,
+                  })
+                )
+                .then(() => undefined);
+            }
           }
+        } finally {
+          await pendingWrite;
         }
       })
     );

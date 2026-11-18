@@ -2,22 +2,34 @@ import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import path from 'node:path';
 import multer from 'multer';
 import { createServer as createViteServer } from 'vite';
 import { CHARACTER_CATALOG } from './src/engine/cast';
-import { createMountainManDemoProject } from './src/shared/demoProject';
-import { sanitizeDialogue } from './src/shared/dialogue';
+import { createMountainManDemoProject, createPigWarDemoProject } from './src/shared/demoProject';
 import { buildSubtitleChunks, generateSrt } from './src/shared/timing';
 import type { EnvironmentBiome, Project, ShotPlan, StoryIdea } from './src/shared/types';
 import { analyzeVoiceTiming, buildProjectAudio } from './server/audioSynth';
+import { generateCharacterModelAssets } from './server/characterModels';
 import {
   ELEVENLABS_VOICES,
   generateElevenLabsNarration,
   isElevenLabsConfigured,
   listElevenLabsVoices,
 } from './server/elevenlabs';
-import { generateIdeas, generateScript, generateShotPlan, generateTtsNarration, regenerateSingleShot } from './server/gemini';
+import {
+  generateIdeas,
+  generateScript,
+  generateShotPlan,
+  generateTtsNarration,
+  isRateLimitError,
+  regenerateSingleShot,
+} from './server/gemini';
+
+function httpStatusForError(err: unknown): number {
+  return isRateLimitError(err) ? 429 : 500;
+}
 import {
   cancelRenderJob,
   generateContactSheet,
@@ -25,6 +37,13 @@ import {
   startAutoProduceJob,
   startRenderJob,
 } from './server/renderer';
+import {
+  generateOrReuseSpriteAsset,
+  getAssetFilePath,
+  initAssetLibraryCache,
+  listCachedAssets,
+  regenerateSpriteAsset,
+} from './server/spriteGen';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -113,6 +132,7 @@ function createBlankProject(params: {
 
 async function startServer() {
   await initStorage();
+  await initAssetLibraryCache();
 
   const app = express();
   app.use(express.json({ limit: '15mb' }));
@@ -123,6 +143,59 @@ async function startServer() {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
       elevenlabsConfigured: isElevenLabsConfigured(),
     });
+  });
+
+  // Reusable Sprite & Visual Asset Library
+  app.get('/api/assets', async (_req, res) => {
+    try {
+      const assets = await listCachedAssets();
+      res.json({ assets });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/assets/:id/file', (req, res) => {
+    const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const filePath = getAssetFilePath(rawId);
+    if (!fsSync.existsSync(filePath)) {
+      return res.status(404).json({ error: `Asset file for '${rawId}' not found.` });
+    }
+    res.sendFile(filePath);
+  });
+
+  app.post('/api/assets/generate', async (req, res) => {
+    try {
+      const { name, category, description, tags, aspectRatio, forceRegenerate } = req.body || {};
+      if (!name || !category || !description) {
+        return res.status(400).json({ error: 'name, category, and description are required.' });
+      }
+      const result = await generateOrReuseSpriteAsset({
+        name: String(name),
+        category,
+        description: String(description),
+        tags: Array.isArray(tags) ? tags.map(String) : undefined,
+        aspectRatio,
+        forceRegenerate: Boolean(forceRegenerate),
+      });
+      res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const status = msg.includes('GEMINI_API_KEY is not configured') ? 400 : 500;
+      res.status(status).json({ error: msg });
+    }
+  });
+
+  app.post('/api/assets/:id/regenerate', async (req, res) => {
+    try {
+      const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const result = await regenerateSpriteAsset(rawId);
+      res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const status = msg.includes('not found') ? 404 : msg.includes('GEMINI_API_KEY is not configured') ? 400 : 500;
+      res.status(status).json({ error: msg });
+    }
   });
 
   app.get('/api/elevenlabs/voices', async (_req, res) => {
@@ -158,6 +231,7 @@ async function startServer() {
     try {
       const demo = createMountainManDemoProject();
       await saveProject(demo);
+      await saveProject(createPigWarDemoProject());
       res.json(demo);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -179,9 +253,6 @@ async function startServer() {
         ...req.body,
         id: existing.id,
       };
-      if (merged.shotPlan?.dialogue) {
-        merged.shotPlan.dialogue = sanitizeDialogue(merged.shotPlan.dialogue, merged.shotPlan.characters || []);
-      }
       await saveProject(merged);
       res.json(merged);
     } catch (err) {
@@ -217,7 +288,7 @@ async function startServer() {
       }
       res.json({ ideas });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -248,7 +319,7 @@ async function startServer() {
       }
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -320,7 +391,7 @@ async function startServer() {
       await saveProject(proj);
       res.json(proj);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -408,7 +479,7 @@ async function startServer() {
       const proj = await getProject(paramId(req));
       if (!proj) return res.status(404).json({ error: 'Project not found' });
       const { biome, musicMood, preserveCharacters } = (req.body || {}) as {
-        biome?: EnvironmentBiome;
+        biome?: EnvironmentBiome | 'auto';
         musicMood?: ShotPlan['musicMood'];
         preserveCharacters?: boolean;
       };
@@ -427,20 +498,16 @@ async function startServer() {
         musicMood: targetMood,
       });
 
-      // Re-planning must not silently delete explicit character dialogue; keep every line whose speaker
-      // still exists (exact id). Narration is never converted into dialogue.
-      const keptDialogue = sanitizeDialogue(proj.shotPlan?.dialogue, shotPlan.characters);
-      if (keptDialogue.length > 0) shotPlan.dialogue = keptDialogue;
-
-      proj.shotPlan = shotPlan;
+      const characterModels = await generateCharacterModelAssets(shotPlan, proj.id);
+      proj.shotPlan = characterModels.plan;
       proj.audio.musicMood = targetMood;
-      proj.render.totalFrames = shotPlan.totalFrames;
+      proj.render.totalFrames = characterModels.plan.totalFrames;
       proj.render.hasContactSheet = false;
       proj.stage = Math.max(proj.stage, 4);
       await saveProject(proj);
       res.json(proj);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -479,7 +546,7 @@ async function startServer() {
       await saveProject(proj);
       res.json(proj);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -624,21 +691,37 @@ async function startServer() {
     const fileSize = stat.size;
     const range = req.headers.range;
 
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'no-store');
+
     if (req.query.download === '1') {
       res.setHeader('Content-Disposition', `attachment; filename="${id}.mp4"`);
     }
 
     if (range) {
       const parts = range.replace(/bytes=/, '').split('-');
-      const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+      let start = parseInt(parts[0], 10);
+      let end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+
+      if (isNaN(start)) start = 0;
+      if (isNaN(end)) end = fileSize - 1;
+      if (start >= fileSize || end >= fileSize || start > end) {
+        res.setHeader('Content-Range', `bytes */${fileSize}`);
+        return res.status(416).send('Requested Range Not Satisfiable');
+      }
+
       const chunksize = end - start + 1;
       const file = fsSync.createReadStream(paths.finalMp4, { start, end });
       res.writeHead(206, {
         'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-        'Accept-Ranges': 'bytes',
         'Content-Length': chunksize,
         'Content-Type': 'video/mp4',
+      });
+      file.on('error', () => {
+        try { file.destroy(); } catch {}
+      });
+      res.on('close', () => {
+        try { file.destroy(); } catch {}
       });
       file.pipe(res);
     } else {
@@ -646,14 +729,62 @@ async function startServer() {
         'Content-Length': fileSize,
         'Content-Type': 'video/mp4',
       });
-      fsSync.createReadStream(paths.finalMp4).pipe(res);
+      const file = fsSync.createReadStream(paths.finalMp4);
+      file.on('error', () => {
+        try { file.destroy(); } catch {}
+      });
+      res.on('close', () => {
+        try { file.destroy(); } catch {}
+      });
+      file.pipe(res);
     }
   });
 
+  const httpServer = http.createServer(app);
+
   // Vite dev middleware or static dist
   if (process.env.NODE_ENV !== 'production') {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        port: PORT,
+        allowedHosts: true,
+        ws: { server: httpServer },
+      },
+      plugins: [
+        {
+          name: 'ai-studio-hmr-ws-guard',
+          enforce: 'post',
+          transform(code, id) {
+            const cleanId = id.split('?')[0].replace(/\\/g, '/');
+            if (!cleanId.endsWith('/vite/dist/client/client.mjs')) return;
+            let next = code;
+            if (hmrDisabled) {
+              next = next
+                .replace(
+                  'transport.connect(createHMRHandler(handleMessage));',
+                  '/* HMR disabled: skipped transport.connect */'
+                )
+                .replace(
+                  'send(data) {\n\t\t\twsTransport.send(data);\n\t\t}',
+                  'send() {}'
+                );
+            } else {
+              next = next
+                .replace(
+                  /console\.error\(`\[vite\] failed to connect to websocket \(\$\{e\}\)\. `\);\s*throw e;/,
+                  'console.debug("[vite] websocket unavailable, continuing without HMR.");'
+                )
+                .replace(
+                  /console\.error\(`\[vite\] failed to connect to websocket[\s\S]*?`\);/,
+                  'console.debug("[vite] websocket unavailable, continuing without HMR.");'
+                );
+            }
+            return next === code ? undefined : { code: next, map: null };
+          },
+        },
+      ],
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -668,7 +799,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`AI Cartoon Shorts Studio listening on http://localhost:${PORT}`);
   });
 }

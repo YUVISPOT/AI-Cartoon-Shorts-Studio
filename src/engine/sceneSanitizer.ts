@@ -38,6 +38,8 @@ export function getBiomeStageAnchor(biome: EnvironmentBiome): [number, number] {
       return [0, 12];
     case 'lab_workshop':
       return [0, 4];
+    case 'island_coast':
+      return [0, 8];
     default:
       return [0, 12];
   }
@@ -112,6 +114,13 @@ export function sanitizeActorPosition(x: number, z: number, biome: EnvironmentBi
     return [Number(ax.toFixed(2)), Number(az.toFixed(2))];
   }
 
+  if (biome === 'island_coast') {
+    // Keep land actors inside the island shoreline (radius ~25m around (0, 6))
+    ax = clamp(ax, -22, 22);
+    az = clamp(az, -14, 28);
+    return [Number(ax.toFixed(2)), Number(az.toFixed(2))];
+  }
+
   // desert_dunes
   ax = clamp(ax, -22, 22);
   az = clamp(az, -20, 44);
@@ -126,6 +135,52 @@ function sampleMaxGround(x: number, z: number, terrP: number, biome: Environment
     if (h > gy) gy = h;
   }
   return gy;
+}
+
+function ensureClearSightline(
+  cx: number,
+  cy: number,
+  cz: number,
+  look: [number, number, number],
+  biome: EnvironmentBiome,
+  terrP: number
+): [number, number, number] {
+  const [lx, ly, lz] = look;
+  let nextX = cx;
+  let nextY = cy;
+  let nextZ = cz;
+
+  for (const t of [0.22, 0.38, 0.52, 0.68, 0.84]) {
+    const px = nextX + (lx - nextX) * t;
+    const py = nextY + (ly - nextY) * t;
+    const pz = nextZ + (lz - nextZ) * t;
+
+    // 1. Town square stone fountain at (0, 8), rim radius ~3.6m, center column ~2.5m
+    if (biome === 'town_square') {
+      const fd = Math.hypot(px, pz - 8);
+      if (fd < 3.85 && py < 2.75) {
+        const liftNeeded = (2.85 - py) / Math.max(0.25, 1 - t);
+        nextY = Math.min(18, Math.max(nextY, nextY + liftNeeded));
+      }
+    }
+
+    // 2. Lab workshop workbench at x in [-3.5..3.5], z in [-3.7..-1.3], top y ~1.2 (coil 2.9)
+    if (biome === 'lab_workshop') {
+      if (Math.abs(px) < 3.8 && pz > -4.0 && pz < -1.0 && py < 1.35) {
+        const liftNeeded = (1.45 - py) / Math.max(0.25, 1 - t);
+        nextY = Math.min(9.0, Math.max(nextY, nextY + liftNeeded));
+      }
+    }
+
+    // 3. Mountain village ridge & island_coast hills / bridge rails: never clip ray through terrain
+    const g = groundAt(px, pz, terrP, biome);
+    if (py < g + 0.42) {
+      const liftNeeded = (g + 0.5 - py) / Math.max(0.25, 1 - t);
+      nextY = Math.min(46, Math.max(nextY, nextY + liftNeeded));
+    }
+  }
+
+  return [nextX, nextY, nextZ];
 }
 
 function avoidCameraObstacles(
@@ -178,9 +233,26 @@ function avoidCameraObstacles(
     if (lookingOnBridge && Math.abs(cz) < 19 && Math.abs(cx) >= 2.25 && cy < 3.45) {
       cy = 3.45;
     }
+  } else if (biome === 'island_coast') {
+    // Keep cameras clear of perimeter coastal trees & shoreline boulders
+    if (cy < 5.2) {
+      for (const [tx, tz] of [[-17, 16], [17, 15], [-19, 2], [19, 3], [-14, -7], [15, -6], [-8, 22], [9, 22]] as const) {
+        const tdx = cx - tx;
+        const tdz = cz - tz;
+        const td = Math.hypot(tdx, tdz);
+        if (td < 2.6) {
+          const ts = td > 0.01 ? 2.6 / td : 1;
+          cx = td > 0.01 ? tx + tdx * ts : tx - Math.sign(tx || 1) * 2.6;
+          cz = td > 0.01 ? tz + tdz * ts : tz + 2.6;
+        }
+      }
+    }
   }
   const minY = sampleMaxGround(cx, cz, terrP, biome) + 0.78;
   if (cy < minY) cy = minY;
+  if (targetLook) {
+    [cx, cy, cz] = ensureClearSightline(cx, cy, cz, targetLook, biome, terrP);
+  }
   return [cx, cy, cz];
 }
 
@@ -209,7 +281,7 @@ function clampCameraPoint(
     cy = clamp(cy, 0.78, 48);
   }
 
-  // Never let camera sink underground or clip into sloped terrain triangles
+  // Never let camera sink underground or clip into sloped terrain triangles / obstacles
   [cx, cy, cz] = avoidCameraObstacles(cx, cy, cz, biome, terrP, targetLook);
 
   // Keep safe distance for both near-plane clearance AND 9:16 vertical portrait framing
@@ -217,7 +289,7 @@ function clampCameraPoint(
   const dy = cy - targetLook[1];
   const dz = cz - targetLook[2];
   const dist = Math.hypot(dx, dy, dz);
-  const reqMinDist = Math.max(floorMin, Math.min(biome === 'lab_workshop' ? 14.5 : 26, minPortraitDist * (40 / Math.max(22, fovDeg))));
+  const reqMinDist = Math.max(floorMin, Math.min(biome === 'lab_workshop' ? 14.5 : 54, minPortraitDist * (40 / Math.max(22, fovDeg))));
   if (dist < reqMinDist) {
     const ux = dist > 0.01 ? dx / dist : 0;
     const uy = dist > 0.01 ? dy / dist : 0.22;
@@ -231,8 +303,8 @@ function clampCameraPoint(
       cz = clamp(cz, -10.2, 21.5);
     }
     [cx, cy, cz] = avoidCameraObstacles(cx, cy, cz, biome, terrP, targetLook);
-  } else if (dist > 65) {
-    const s = 48 / dist;
+  } else if (dist > 72) {
+    const s = 54 / dist;
     cx = targetLook[0] + dx * s;
     cy = targetLook[1] + dy * s;
     cz = targetLook[2] + dz * s;
@@ -246,7 +318,8 @@ function requiredPortraitDist(
   pts: [number, number][],
   camPos: [number, number, number],
   look: [number, number, number],
-  fovDeg: number
+  fovDeg: number,
+  subjectHeight = 2.0
 ): number {
   if (!pts.length) return 3.2;
   const fx = look[0] - camPos[0];
@@ -260,9 +333,12 @@ function requiredPortraitDist(
     const proj = Math.abs((px - look[0]) * rx + (pz - look[2]) * rz);
     if (proj > maxAbsH) maxAbsH = proj;
   }
-  const halfTanH = 0.5625 * Math.tan((Math.max(24, fovDeg) * Math.PI) / 360);
-  // Leave ~0.9m margin past outermost actor center (works for off-center single actors too)
-  return Math.max(3.0, (maxAbsH + 0.9) / Math.max(0.12, halfTanH));
+  const halfTanV = Math.tan((Math.max(24, fovDeg) * Math.PI) / 360);
+  const halfTanH = 0.5625 * halfTanV;
+  // Leave ~0.85m horizontal margin + vertical headroom/subtitle clearance
+  const horizReq = (maxAbsH + 0.85) / Math.max(0.12, halfTanH);
+  const vertReq = (subjectHeight * 0.52 + 0.45) / Math.max(0.14, halfTanV);
+  return Math.max(2.6, horizReq, vertReq);
 }
 
 function sanitizeLookPoint(
@@ -362,13 +438,24 @@ export function sanitizeShotSpec(
     }
   }
 
-  // Lower eye-level aim target when the visible cast consists strictly of short quadrupeds/animals
+  const angleStr = (shot.cameraAngle || '').toLowerCase();
+  const isCloseUp = angleStr.includes('close') || angleStr.includes('detail');
+  const isWide =
+    angleStr.includes('wide') ||
+    angleStr.includes('establish') ||
+    angleStr.includes('aerial') ||
+    angleStr.includes('panorama') ||
+    (shot.crowds?.length || 0) > 0 ||
+    (shot.sceneObjects || []).some((o) => o.kind === 'warship');
+
+  // Lower eye-level aim target for short quadrupeds; lift slightly for human close-ups and subtitle safe zone
   const LOW_SPECIES = new Set(['pig', 'frog', 'duck']);
   const charById = new Map(characters.map((c) => [c.id, c]));
   const allLowAnimals =
     actors.length > 0 &&
     actors.every((a) => LOW_SPECIES.has(charById.get(a.characterId)?.outfit?.species || ''));
-  const targetH = allLowAnimals ? 0.65 : 1.15;
+  const targetH = allLowAnimals ? 0.62 : isCloseUp ? 1.32 : 1.18;
+  const subjectHeight = allLowAnimals ? 1.0 : isCloseUp ? 1.1 : 2.15;
 
   // Compute start & end actor centroids for camera look validation
   const startCentroidX = actors.reduce((s, a) => s + a.x, 0) / Math.max(1, actors.length);
@@ -379,8 +466,9 @@ export function sanitizeShotSpec(
   const endCentroidZ = actors.reduce((s, a) => s + (a.moveToZ ?? a.z), 0) / Math.max(1, actors.length);
   const endCentroidY = groundAt(endCentroidX, endCentroidZ, terrP, biome) + targetH;
 
-  const maxLookOffset = actors.length <= 1 ? 1.8 : 4.2;
-  const maxLookUp = allLowAnimals ? 0.45 : 1.35;
+  const hasWarships = (shot.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
+  const maxLookOffset = hasWarships ? 24 : actors.length <= 1 && !shot.crowds?.length ? 1.8 : 4.6;
+  const maxLookUp = allLowAnimals ? 0.42 : 1.35;
   const camStartLook = sanitizeLookPoint(
     shot.camStartLook,
     [startCentroidX, startCentroidY, startCentroidZ],
@@ -396,58 +484,105 @@ export function sanitizeShotSpec(
     maxLookUp
   );
 
-  const fovStart = clamp(shot.fovStart || 40, 24, 62);
-  const fovEnd = clamp(shot.fovEnd || 38, 24, 62);
-
-  const angleStr = (shot.cameraAngle || '').toLowerCase();
-  const isCloseUp = angleStr.includes('close') || angleStr.includes('detail');
-  const isWide = angleStr.includes('wide') || angleStr.includes('establish') || angleStr.includes('aerial');
+  let fovStart = clamp(shot.fovStart || 40, 26, 56);
+  let fovEnd = clamp(shot.fovEnd || 38, 26, 56);
   const floorMin = isCloseUp ? 1.8 : isWide ? 4.2 : 2.4;
 
-  // Check start, mid-path, and end positions so walking actors don't clip out of the vertical 9:16 edges mid-shot
+  // Ensure signing scenes view from the +Z front side of the desk so signer's face + treaty stay visible
+  let rawStartPos: [number, number, number] = [...shot.camStartPos];
+  let rawEndPos: [number, number, number] = [...shot.camEndPos];
+  const deskObj = (shot.sceneObjects || []).find((o) => o.kind === 'desk');
+  const hasSign = actors.some((a) => a.action === 'sign' || a.prop === 'document');
+  if (deskObj && hasSign) {
+    const minFrontZ = deskObj.z + 2.4;
+    if (rawStartPos[2] < minFrontZ) {
+      rawStartPos = [deskObj.x + 0.6, Math.max(rawStartPos[1], startCentroidY + 0.9), deskObj.z + 4.4];
+    }
+    if (rawEndPos[2] < minFrontZ) {
+      rawEndPos = [deskObj.x + 0.25, Math.max(rawEndPos[1], endCentroidY + 0.65), deskObj.z + 3.2];
+    }
+  }
+
+  // Check start, mid-path, and end positions so walking actors, crowds & scene objects fit cleanly inside 9:16
   const midCamPos: [number, number, number] = [
-    (shot.camStartPos[0] + shot.camEndPos[0]) * 0.5,
-    (shot.camStartPos[1] + shot.camEndPos[1]) * 0.5,
-    (shot.camStartPos[2] + shot.camEndPos[2]) * 0.5,
+    (rawStartPos[0] + rawEndPos[0]) * 0.5,
+    (rawStartPos[1] + rawEndPos[1]) * 0.5,
+    (rawStartPos[2] + rawEndPos[2]) * 0.5,
   ];
   const midCamLook: [number, number, number] = [
     (camStartLook[0] + camEndLook[0]) * 0.5,
     (camStartLook[1] + camEndLook[1]) * 0.5,
     (camStartLook[2] + camEndLook[2]) * 0.5,
   ];
+  const extraPts: [number, number][] = [];
+  for (const cr of shot.crowds || []) {
+    const cols = Math.max(1, Math.ceil((cr.count || 1) / Math.max(1, cr.rows || 2)));
+    const halfSpan = ((cols - 1) * (cr.spacingX || 1.35)) * 0.5 + 0.55;
+    extraPts.push([cr.originX - halfSpan, cr.originZ], [cr.originX + halfSpan, cr.originZ]);
+  }
+  for (const obj of shot.sceneObjects || []) {
+    const s = obj.scale || 1;
+    if (obj.kind === 'tent' || obj.kind === 'camp') {
+      extraPts.push([obj.x - 1.5 * s, obj.z], [obj.x + 1.5 * s, obj.z]);
+    } else if (obj.kind === 'potato_patch' || obj.kind === 'crops') {
+      extraPts.push([obj.x - 2.3 * s, obj.z], [obj.x + 2.3 * s, obj.z]);
+    } else if (obj.kind === 'flag') {
+      extraPts.push([obj.x - 1.0, obj.z], [obj.x + 1.0, obj.z]);
+    } else if (obj.kind === 'desk' || obj.kind === 'cannon') {
+      extraPts.push([obj.x - 1.1 * s, obj.z], [obj.x + 1.1 * s, obj.z]);
+    } else if (obj.kind === 'warship' || obj.kind === 'boat') {
+      const hullHalf = (obj.kind === 'warship' ? 5.0 : 1.5) * s;
+      extraPts.push([obj.x - hullHalf, obj.z], [obj.x + hullHalf, obj.z]);
+    }
+  }
+
   const midDistReq = requiredPortraitDist(
-    actors.map((a) => [((a.x + (a.moveToX ?? a.x)) * 0.5), ((a.z + (a.moveToZ ?? a.z)) * 0.5)]),
+    [
+      ...actors.map((a): [number, number] => [((a.x + (a.moveToX ?? a.x)) * 0.5), ((a.z + (a.moveToZ ?? a.z)) * 0.5)]),
+      ...extraPts,
+    ],
     midCamPos,
     midCamLook,
-    (fovStart + fovEnd) * 0.5
+    (fovStart + fovEnd) * 0.5,
+    subjectHeight
   );
 
   const minDStart = Math.max(
     requiredPortraitDist(
-      actors.map((a) => [a.x, a.z]),
-      shot.camStartPos,
+      [...actors.map((a): [number, number] => [a.x, a.z]), ...extraPts],
+      rawStartPos,
       camStartLook,
-      fovStart
+      fovStart,
+      subjectHeight
     ),
     midDistReq * 0.9
   );
   const minDEnd = Math.max(
     requiredPortraitDist(
-      actors.map((a) => [a.moveToX ?? a.x, a.moveToZ ?? a.z]),
-      shot.camEndPos,
+      [...actors.map((a): [number, number] => [a.moveToX ?? a.x, a.moveToZ ?? a.z]), ...extraPts],
+      rawEndPos,
       camEndLook,
-      fovEnd
+      fovEnd,
+      subjectHeight
     ),
     midDistReq * 0.9
   );
 
-  const camStartPos = clampCameraPoint(shot.camStartPos, camStartLook, biome, terrP, fovStart, minDStart, floorMin);
-  let camEndPos = clampCameraPoint(shot.camEndPos, camEndLook, biome, terrP, fovEnd, minDEnd, floorMin);
+  // Elevate coastal cameras when ships are in water behind the island crest so hulls aren't occluded
+  if (hasWarships && biome === 'island_coast') {
+    if (rawStartPos[1] < 9.5) rawStartPos[1] = 10.5;
+    if (rawEndPos[1] < 8.0) rawEndPos[1] = 8.8;
+    fovStart = clamp(Math.max(fovStart, 44), 26, 56);
+    fovEnd = clamp(Math.max(fovEnd, shot.cameraMovement === 'pull_back' ? fovStart : 42), 26, 56);
+  }
+
+  const camStartPos = clampCameraPoint(rawStartPos, camStartLook, biome, terrP, fovStart, minDStart, floorMin);
+  let camEndPos = clampCameraPoint(rawEndPos, camEndLook, biome, terrP, fovEnd, minDEnd, floorMin);
   const camVia = shot.camVia
     ? clampCameraPoint(shot.camVia, midCamLook, biome, terrP, (fovStart + fovEnd) * 0.5, Math.min(minDStart, minDEnd), floorMin)
     : undefined;
 
-  // If the director chose a static locked-off camera, maintain stillness without forced drift
+  // Preserve static locked-off cameras; for moving shots with near-zero travel, apply movement-semantic motion
   if (shot.cameraMovement === 'static') {
     camEndPos = [...camStartPos];
   } else if (
@@ -457,15 +592,29 @@ export function sanitizeShotSpec(
       camEndPos[2] - camStartPos[2]
     ) < 0.25
   ) {
-    camEndPos = clampCameraPoint(
-      [camStartPos[0] + 0.45, camStartPos[1], camStartPos[2] + 0.65],
-      camEndLook,
-      biome,
-      terrP,
-      fovEnd,
-      minDEnd,
-      floorMin
-    );
+    const vx = camStartPos[0] - camEndLook[0];
+    const vy = camStartPos[1] - camEndLook[1];
+    const vz = camStartPos[2] - camEndLook[2];
+    const mv = shot.cameraMovement;
+    let candidateEnd: [number, number, number];
+    if (mv === 'pull_back') {
+      candidateEnd = [camEndLook[0] + vx * 1.22, camStartPos[1] + 0.65, camEndLook[2] + vz * 1.22];
+      fovEnd = clamp(fovStart + 2, 26, 56);
+    } else if (mv === 'crane_up' || mv === 'aerial_reveal') {
+      candidateEnd = [camEndLook[0] + vx * 1.12, camStartPos[1] + 1.85, camEndLook[2] + vz * 1.12];
+    } else if (mv === 'crane_down') {
+      candidateEnd = [camEndLook[0] + vx * 0.92, Math.max(1.3, camStartPos[1] - 1.25), camEndLook[2] + vz * 0.92];
+    } else if (mv === 'pan_orbit' || mv === 'pan_smooth' || mv === 'track_side' || mv === 'tracking') {
+      const ang = 0.16;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      candidateEnd = [camEndLook[0] + vx * ca - vz * sa, camEndLook[1] + vy, camEndLook[2] + vx * sa + vz * ca];
+    } else {
+      // push_in / dolly_smooth / whip_dramatic
+      candidateEnd = [camEndLook[0] + vx * 0.86, Math.max(1.1, camStartPos[1] - 0.12), camEndLook[2] + vz * 0.86];
+      fovEnd = clamp(fovStart - 2, 26, 56);
+    }
+    camEndPos = clampCameraPoint(candidateEnd, camEndLook, biome, terrP, fovEnd, minDEnd, floorMin);
   }
 
   return {

@@ -6,7 +6,8 @@ export type EnvironmentBiome =
   | 'bridge_river'
   | 'castle_cliff'
   | 'desert_dunes'
-  | 'lab_workshop';
+  | 'lab_workshop'
+  | 'island_coast';
 
 export type CameraMovementType =
   | 'push_in'
@@ -176,7 +177,24 @@ export interface CharacterDef {
   outfitKey: string;
   outfit: CharacterOutfit;
   useExtendedBody?: boolean;
+  /** AI-written identity and visual notes used to generate a reusable character model. */
+  visualDescription?: string;
+  aliases?: string[];
+  identityType?: 'named' | 'unnamed';
+  /** Persistent image asset generated once and reused by every shot containing this character. */
+  modelAssetId?: string;
+  modelImageUrl?: string;
 }
+
+export type ActorActionId =
+  | 'idle'
+  | 'aim'
+  | 'shoot'
+  | 'sign'
+  | 'glare'
+  | 'march'
+  | 'wander'
+  | 'fall';
 
 export interface ShotActorPlacement {
   characterId: string;
@@ -186,10 +204,13 @@ export interface ShotActorPlacement {
   dirX?: number;
   dirZ?: number;
   mode: 'stand' | 'walk' | 'march' | 'stroll' | 'hammer' | 'sit' | 'fall' | 'push';
+  action?: ActorActionId;
+  targetCharacterId?: string;
+  scale?: number;
   expression: ExpressionId;
   armL?: ArmPoseId;
   armR?: ArmPoseId;
-  prop?: 'shako' | 'icecream' | 'hammer' | 'pot' | 'rifle' | 'musket' | 'shotgun' | 'pistol' | 'sword' | null;
+  prop?: 'shako' | 'icecream' | 'hammer' | 'pot' | 'rifle' | 'musket' | 'shotgun' | 'pistol' | 'sword' | 'document' | 'quill' | null;
   moveToX?: number;
   moveToZ?: number;
   strikeFrame?: number;
@@ -197,29 +218,7 @@ export interface ShotActorPlacement {
   swirl?: boolean;
   wide?: boolean;
   pull?: number;
-  /**
-   * @deprecated Ignored by the engine. Lip-sync is OFF for every character unless a
-   * {@link DialogueSegment} names that character as `speakerId`. Older saved projects may still
-   * carry this flag; it no longer has any effect (narration is never character dialogue).
-   */
   lipSync?: boolean;
-}
-
-/**
- * A spoken line explicitly assigned to ONE character. This is the only thing that can make a
- * character's mouth move. Narration voiceover is never a DialogueSegment and never drives visemes.
- */
-export interface DialogueSegment {
-  id: string;
-  /** Exact `CharacterDef.id` of the speaker. Never inferred from the scene, script or visibility. */
-  speakerId: string;
-  text: string;
-  /** Absolute project time (seconds) when this character starts speaking. */
-  startSec: number;
-  /** Absolute project time (seconds) when this character stops speaking. */
-  endSec: number;
-  /** Optional word timings (absolute seconds) for this line only; otherwise words are spread across the window. */
-  words?: { word: string; start: number; end: number }[];
 }
 
 export interface ShotSfxCue {
@@ -229,6 +228,91 @@ export interface ShotSfxCue {
   pan?: number;
 }
 
+export type QuantityScale = 'single' | 'pair' | 'group' | 'crowd' | 'army' | 'fleet';
+
+export interface SentenceVisualAction {
+  actor: string;
+  action: string;
+  target?: string;
+  prop?: string;
+}
+
+export interface SentenceVisualAnalysis {
+  sentenceIndex: number;
+  narration: string;
+  subjects: string[];
+  charactersNeeded: string[];
+  animals: string[];
+  props: string[];
+  vehicles: string[];
+  structures: string[];
+  quantity: QuantityScale;
+  minActorCount: number;
+  minVehicleCount: number;
+  minStructureCount: number;
+  factions: string[];
+  actions: SentenceVisualAction[];
+  environmentHint: EnvironmentBiome | null;
+  cameraFraming: 'wide' | 'medium' | 'closeup';
+  requiredVisuals: string[];
+}
+
+export type SceneObjectKind =
+  | 'warship'
+  | 'boat'
+  | 'tent'
+  | 'camp'
+  | 'potato_patch'
+  | 'crops'
+  | 'desk'
+  | 'document'
+  | 'flag'
+  | 'cannon'
+  | 'custom_sprite';
+
+export interface SceneObjectPlacement {
+  id?: string;
+  kind: SceneObjectKind;
+  x: number;
+  y?: number;
+  z: number;
+  scale?: number;
+  rotY?: number;
+  faction?: 'american' | 'british' | 'german' | 'neutral';
+  label?: string;
+  assetId?: string;
+  imageUrl?: string;
+}
+
+export interface CrowdFormationSpec {
+  id?: string;
+  label: string;
+  faction?: 'american' | 'british' | 'german' | 'neutral';
+  presetId?: string;
+  outfit?: Partial<CharacterOutfit>;
+  count: number;
+  originX: number;
+  originZ: number;
+  dirX?: number;
+  dirZ?: number;
+  rows?: number;
+  spacingX?: number;
+  spacingZ?: number;
+  mode?: 'stand' | 'march' | 'walk';
+  view?: 'front' | 'side';
+  prop?: 'rifle' | 'musket' | 'sword' | null;
+  expression?: ExpressionId;
+}
+
+export interface VisualAssetRef {
+  id: string;
+  name: string;
+  category: 'character' | 'animal' | 'prop' | 'vehicle' | 'building' | 'crowd' | 'environment';
+  source: 'catalog' | 'procedural' | 'ai_image';
+  localPath?: string;
+  imageUrl?: string;
+}
+
 export interface ShotSpec {
   id: string;
   index: number;
@@ -236,6 +320,8 @@ export interface ShotSpec {
   startFrame: number;
   endFrame: number;
   narration: string;
+  dialogue?: string;
+  speakerId?: string;
   sceneDescription: string;
   environment: EnvironmentBiome;
   lighting: LightPresetId;
@@ -255,6 +341,9 @@ export interface ShotSpec {
   flashAtStart?: boolean;
   isTwist?: boolean;
   actors: ShotActorPlacement[];
+  crowds?: CrowdFormationSpec[];
+  sceneObjects?: SceneObjectPlacement[];
+  visualAnalysis?: SentenceVisualAnalysis;
   fxHints?: ('burst' | 'chips' | 'puff' | 'smoke' | 'birds' | 'glow' | 'shards' | 'route_long' | 'route_short' | 'slab_fall' | 'wall_break')[];
   sfxCues: ShotSfxCue[];
 }
@@ -267,8 +356,7 @@ export interface ShotPlan {
   musicMood: 'folk_march' | 'brass_parade' | 'mystery_box' | 'desert_drum' | 'workshop_tick';
   characters: CharacterDef[];
   shots: ShotSpec[];
-  /** Explicit character dialogue. Absent/empty means every character stays silent (narration-only). */
-  dialogue?: DialogueSegment[];
+  visualAssets?: VisualAssetRef[];
   usesMountainManDemo?: boolean;
 }
 

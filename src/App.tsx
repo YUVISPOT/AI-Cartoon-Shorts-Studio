@@ -76,14 +76,15 @@ export default function App() {
     });
   };
 
-  const withErrorBoundary = async <T,>(fn: () => Promise<T>): Promise<T> => {
+  const withErrorBoundary = async (fn: () => Promise<void>): Promise<boolean> => {
     setErrorMsg(null);
     try {
-      return await fn();
+      await fn();
+      return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setErrorMsg(msg);
-      throw err;
+      return false;
     }
   };
 
@@ -99,7 +100,7 @@ export default function App() {
     targetDurationSec: number;
     biome: EnvironmentBiome;
   }) => {
-    await withErrorBoundary(async () => {
+    return withErrorBoundary(async () => {
       const created = await api.createProject(data);
       syncUpdated(created);
       setActiveStage(1);
@@ -232,8 +233,8 @@ export default function App() {
     voiceName?: string;
     voiceStyle?: string;
   }) => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       const updated = await api.generateTts(activeProject.id, {
         script: activeProject.script,
         ...opts,
@@ -244,8 +245,8 @@ export default function App() {
 
   // Auto-produce actions (Dashboard & Stage 2)
   const handleAutoProduce = async (opts: AutoProducePayload) => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       await api.autoProduce(activeProject.id, opts);
       const fresh = await api.getProject(activeProject.id);
       syncUpdated(fresh);
@@ -254,7 +255,7 @@ export default function App() {
   };
 
   const handleAutoProduceFromDashboard = async (opts: AutoProducePayload) => {
-    await withErrorBoundary(async () => {
+    return withErrorBoundary(async () => {
       const words = opts.script.trim() ? opts.script.trim().split(/\s+/).length : 90;
       const targetDurationSec = Math.max(15, Math.min(90, Math.round(words / 3.1)));
       const created = await api.createProject({
@@ -280,8 +281,8 @@ export default function App() {
   };
 
   const handleUploadVoice = async (file: File) => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       const updated = await api.uploadVoice(activeProject.id, file);
       syncUpdated(updated);
     });
@@ -292,8 +293,8 @@ export default function App() {
     sfxEnabled: boolean,
     musicMood: ShotPlan['musicMood']
   ) => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       const updated = await api.mixAudio(activeProject.id, {
         musicEnabled,
         sfxEnabled,
@@ -305,24 +306,24 @@ export default function App() {
 
   // Stage 4 actions
   const handleGenerateShotPlan = async (biome: EnvironmentBiome, musicMood: ShotPlan['musicMood']) => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       const updated = await api.generateShotPlan(activeProject.id, { biome, musicMood });
       syncUpdated(updated);
     });
   };
 
   const handleUpdateShotPlan = async (shotPlan: ShotPlan) => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       const updated = await api.updateProject(activeProject.id, { shotPlan });
       syncUpdated(updated);
     });
   };
 
   const handleRegenerateShot = async (shotIndex: number, instruction?: string) => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       const updated = await api.regenerateShot(activeProject.id, shotIndex, instruction);
       syncUpdated(updated);
     });
@@ -330,8 +331,8 @@ export default function App() {
 
   // Stage 5 actions
   const handleGenerateContactSheet = async () => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       const updated = await api.generateContactSheet(activeProject.id);
       syncUpdated(updated);
     });
@@ -339,8 +340,8 @@ export default function App() {
 
   // Stage 6 actions
   const handleStartRender = async (resolution: '1080x1920' | '540x960', allowInstrumental: boolean) => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       await api.startRender(activeProject.id, { resolution, allowInstrumental });
       const fresh = await api.getProject(activeProject.id);
       syncUpdated(fresh);
@@ -348,8 +349,8 @@ export default function App() {
   };
 
   const handleCancelRender = async () => {
-    if (!activeProject) return;
-    await withErrorBoundary(async () => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
       await api.cancelRender(activeProject.id);
       const fresh = await api.getProject(activeProject.id);
       syncUpdated(fresh);

@@ -38,7 +38,7 @@ async function boot() {
     compCanvas.width = w;
     compCanvas.height = h;
     document.body.appendChild(compCanvas);
-    const compCtx = compCanvas.getContext('2d');
+    const compCtx = compCanvas.getContext('2d', { alpha: false });
     if (!compCtx) {
       throw new Error('Failed to create 2D composite canvas context');
     }
@@ -46,16 +46,17 @@ async function boot() {
     const fps = project.shotPlan.fps || 30;
     const chunks = buildSubtitleChunks(project.timing, project.shotPlan.shots, fps);
     const engine = new CartoonEngine(webglCanvas, project.shotPlan, w, h, project.timing ?? null);
+    await engine.prepareCharacterImages();
 
     window.TOTAL = project.shotPlan.totalFrames;
     window.renderFrame = (f: number) => {
-      engine.renderFrame(f, false);
-      compCtx.clearRect(0, 0, w, h);
-      compCtx.drawImage(webglCanvas, 0, 0);
-      if (!disableSubtitles) {
-        const sub = getSubtitleAtFrame(chunks, f, fps);
-        drawSubtitleOverlay(compCtx, sub, w, h);
+      const sub = disableSubtitles ? null : getSubtitleAtFrame(chunks, f, fps);
+      if (!sub) {
+        return engine.renderFrame(f, true);
       }
+      engine.renderFrame(f, false);
+      compCtx.drawImage(webglCanvas, 0, 0);
+      drawSubtitleOverlay(compCtx, sub, w, h);
       return compCanvas.toDataURL('image/jpeg', 0.86);
     };
     window.ready = true;

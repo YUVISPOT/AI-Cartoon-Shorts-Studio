@@ -99,6 +99,10 @@ export const CHARACTER_CATALOG: PresetCharacterTemplate[] = [
   { presetId: 'duck', label: 'Cartoon Duck', era: 'Animal / Creature', useExtendedBody: false, outfit: { species: 'duck', skin: '#fbbf24', jacket: '#fbbf24', pants: '#f59e0b', boots: '#f97316', belly: '#fffbeb', muzzle: '#f97316', ear: '#fbbf24', hat: 'none' } },
   { presetId: 'lion', label: 'Cartoon Lion', era: 'Animal / Creature', useExtendedBody: false, outfit: { species: 'lion', skin: '#d97706', jacket: '#d97706', pants: '#b45309', boots: '#92400e', belly: '#fef3c7', muzzle: '#fef3c7', ear: '#b45309', hat: 'none' } },
   { presetId: 'robot', label: 'Cartoon Robot', era: 'Sci-Fi / Mechanical', useExtendedBody: false, outfit: { species: 'robot', skin: '#94a3b8', jacket: '#94a3b8', pants: '#64748b', boots: '#334155', belly: '#0ea5e9', muzzle: '#cbd5e1', ear: '#94a3b8', hat: 'none' } },
+  { presetId: 'historical_commander', label: 'Historical Military Commander', era: 'Historical / Military', useExtendedBody: false, outfit: { jacket: '#1e293b', pants: '#f8fafc', sash: '#dc2626', hat: 'shako_tall', hair: '#1e1b18', buttons: '#eab308' } },
+  { presetId: 'modern_tech_executive', label: 'Modern Technology Executive', era: 'Modern / Tech', useExtendedBody: false, outfit: { jacket: '#111827', pants: '#1f2937', hat: 'hair', hair: '#111827', buttons: '#374151' } },
+  { presetId: 'historical_statesman', label: '20th-Century Political Statesman', era: '20th Century', useExtendedBody: false, outfit: { jacket: '#334155', pants: '#1e293b', hat: 'cap', cap: '#334155', moustache: '#111827', buttons: '#cbd5e1' } },
+  { presetId: 'elder_statesman', label: 'Elder Statesman in Formal Suit', era: '20th Century', useExtendedBody: false, outfit: { build: 'stout', jacket: '#27272a', pants: '#18181b', hat: 'tophat', hair: '#d4d4d8', buttons: '#a1a1a1' } },
 ];
 
 export interface AiCharacterAppearance {
@@ -140,7 +144,16 @@ export function inferSpeciesFromText(...texts: (string | undefined)[]): Characte
 }
 
 export function hydrateCharacterFromAi(
-  rc: { id: string; name: string; role: string; presetId: string; appearance?: AiCharacterAppearance },
+  rc: {
+    id: string;
+    name: string;
+    role: string;
+    presetId: string;
+    appearance?: AiCharacterAppearance;
+    visualDescription?: string;
+    aliases?: string[];
+    identityType?: 'named' | 'unnamed';
+  },
   idx: number
 ): CharacterDef {
   const detectedSpecies = rc.appearance?.species || inferSpeciesFromText(rc.name, rc.role, rc.presetId, rc.id);
@@ -234,6 +247,9 @@ export function hydrateCharacterFromAi(
     outfitKey: tpl.presetId,
     useExtendedBody,
     outfit,
+    visualDescription: rc.visualDescription?.trim() || undefined,
+    aliases: Array.isArray(rc.aliases) ? rc.aliases.map((alias) => alias.trim()).filter(Boolean) : undefined,
+    identityType: rc.identityType === 'unnamed' ? 'unnamed' : 'named',
   };
 }
 
@@ -375,11 +391,30 @@ export interface BodyFrontXOpts {
   swirl?: number;
   bob?: number;
   pot?: boolean;
+  prop?: string | [string, number] | null;
+  flash?: boolean;
+  action?: string;
+  aimSlope?: number;
   talkMouth?: string;
 }
 
 export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}) => {
-  if ((o.species && o.species !== 'human') || (!o.dhoti && !o.sari && !o.pagri && !o.kurta && !o.shorts && !o.barefoot)) {
+  const hasWeaponOrDoc =
+    opts.prop === 'rifle' ||
+    opts.prop === 'musket' ||
+    opts.prop === 'shotgun' ||
+    opts.prop === 'pistol' ||
+    opts.prop === 'document' ||
+    opts.prop === 'quill' ||
+    opts.action === 'shoot' ||
+    opts.action === 'aim' ||
+    opts.action === 'sign' ||
+    opts.flash;
+  if (
+    hasWeaponOrDoc ||
+    (o.species && o.species !== 'human') ||
+    (!o.dhoti && !o.sari && !o.pagri && !o.kurta && !o.shorts && !o.barefoot)
+  ) {
     bodyFront(p, o, opts);
     return;
   }
@@ -577,11 +612,30 @@ export interface BodySideXOpts {
   look?: number;
   armL?: string;
   armR?: string;
+  prop?: string | [string, number] | null;
+  flash?: boolean;
+  action?: string;
+  aimSlope?: number;
   talkMouth?: string;
 }
 
 export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) => {
-  if ((o.species && o.species !== 'human') || (!o.dhoti && !o.sari && !o.pagri && !o.kurta && !o.shorts && !o.barefoot)) {
+  const hasWeaponOrDoc =
+    opts.prop === 'rifle' ||
+    opts.prop === 'musket' ||
+    opts.prop === 'shotgun' ||
+    opts.prop === 'pistol' ||
+    opts.prop === 'document' ||
+    opts.prop === 'quill' ||
+    opts.action === 'shoot' ||
+    opts.action === 'aim' ||
+    opts.action === 'sign' ||
+    opts.flash;
+  if (
+    hasWeaponOrDoc ||
+    (o.species && o.species !== 'human') ||
+    (!o.dhoti && !o.sari && !o.pagri && !o.kurta && !o.shorts && !o.barefoot)
+  ) {
     bodySide(p, o, opts);
     return;
   }

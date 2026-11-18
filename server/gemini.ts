@@ -1,15 +1,27 @@
 import { GoogleGenAI, ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
 import { CHARACTER_CATALOG, hydrateCharacterFromAi, type AiCharacterAppearance } from '../src/engine/cast';
+import { globalAssetLibrary } from '../src/engine/assetLibrary';
 import {
   isPlaceholderCharacterList,
   resolveActorCharacterId,
   sanitizeShotPlan,
   sanitizeShotSpec,
 } from '../src/engine/sceneSanitizer';
+import {
+  analyzeScriptSentences,
+  ensurePlanCompleteness,
+  mergeVisualAnalyses,
+  recommendBiomeFromScript,
+  repairShotWithVisualAnalysis,
+  validateShotVisualCompleteness,
+} from '../src/engine/sceneValidation';
 import type {
   CharacterDef,
+  CrowdFormationSpec,
   EnvironmentBiome,
   PhraseTiming,
+  SceneObjectPlacement,
+  SentenceVisualAnalysis,
   ShotActorPlacement,
   ShotPlan,
   ShotSfxCue,
@@ -100,44 +112,123 @@ function isFatalGeminiError(err: unknown): boolean {
   );
 }
 
+export function isRateLimitError(err: unknown): boolean {
+  if ((err as { status?: number } | null)?.status === 429) return true;
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes('resource_exhausted') ||
+    msg.includes('rate exceeded') ||
+    msg.includes('rate limit') ||
+    msg.includes('429') ||
+    msg.includes('quota') ||
+    msg.includes('too many requests')
+  );
+}
+
+export function parseRetryDelayMs(err: unknown): number | null {
+  const msg = err instanceof Error ? err.message : String(err);
+  const match =
+    msg.match(/retry\s*(?:in|after)?\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(ms|s)\b/i) ||
+    msg.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)(ms|s)"/i);
+  if (!match) return null;
+  const val = Number(match[1]);
+  if (!Number.isFinite(val) || val <= 0) return null;
+  const ms = match[2].toLowerCase() === 'ms' ? val : val * 1000;
+  return Math.max(1000, Math.min(15000, Math.round(ms)));
+}
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function withGeminiRetry<T>(
-  operationName: string,
-  fn: (attempt: number) => Promise<T>,
-  maxAttempts = 5
-): Promise<T> {
-  let lastErr: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await fn(attempt);
-    } catch (err) {
-      lastErr = err;
-      if (isFatalGeminiError(err) || attempt === maxAttempts) {
-        break;
-      }
-      const msg = err instanceof Error ? err.message : String(err);
-      const isRateLimit =
-        msg.includes('RESOURCE_EXHAUSTED') ||
-        msg.includes('Rate exceeded') ||
-        msg.includes('429') ||
-        msg.includes('quota') ||
-        msg.includes('too many requests');
-      const waitMs = isRateLimit
-        ? 2000 * Math.pow(2, attempt - 1) + Math.random() * 500
-        : 1000 * attempt;
+const MIN_GEMINI_SPACING_MS = 500;
+let geminiQueueTail: Promise<void> = Promise.resolve();
+let geminiNextAllowedAt = 0;
+
+function scheduleGeminiCall<T>(task: () => Promise<T>): Promise<T> {
+  const run = geminiQueueTail.then(async () => {
+    const waitMs = geminiNextAllowedAt - Date.now();
+    if (waitMs > 0) {
       await delay(waitMs);
     }
+    geminiNextAllowedAt = Date.now() + MIN_GEMINI_SPACING_MS;
+    return task();
+  });
+  geminiQueueTail = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+const DEFAULT_TEXT_RETRY_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite',
+];
+
+export interface GeminiRetryOptions {
+  maxAttempts?: number;
+  maxNonRateLimitAttempts?: number;
+  models?: string[];
+  pacing?: boolean;
+}
+
+export async function withGeminiRetry<T>(
+  operationName: string,
+  fn: (attempt: number, model: string) => Promise<T>,
+  options: number | GeminiRetryOptions = {}
+): Promise<T> {
+  const opts: GeminiRetryOptions =
+    typeof options === 'number' ? { maxAttempts: options, maxNonRateLimitAttempts: options } : options;
+  const models = opts.models?.length ? opts.models : DEFAULT_TEXT_RETRY_MODELS;
+  const maxAttempts = opts.maxAttempts ?? models.length;
+  const maxNonRateLimitAttempts = opts.maxNonRateLimitAttempts ?? Math.min(2, maxAttempts);
+  const usePacing = opts.pacing !== false;
+
+  let lastErr: unknown;
+  let nonRateLimitFailures = 0;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const model = models[Math.min(attempt - 1, models.length - 1)];
+    try {
+      return await (usePacing ? scheduleGeminiCall(() => fn(attempt, model)) : fn(attempt, model));
+    } catch (err) {
+      lastErr = err;
+      if (isFatalGeminiError(err)) {
+        break;
+      }
+      const rateLimited = isRateLimitError(err);
+      if (!rateLimited) {
+        nonRateLimitFailures++;
+        if (nonRateLimitFailures >= maxNonRateLimitAttempts) {
+          break;
+        }
+      }
+      if (attempt === maxAttempts) {
+        break;
+      }
+      const hintedMs = rateLimited ? parseRetryDelayMs(err) : null;
+      const backoffMs = rateLimited
+        ? hintedMs ?? Math.min(12000, 2200 * Math.pow(2, attempt - 1) + Math.round(Math.random() * 450))
+        : 900 * attempt;
+      if (rateLimited) {
+        geminiNextAllowedAt = Math.max(geminiNextAllowedAt, Date.now() + backoffMs);
+      } else {
+        await delay(backoffMs);
+      }
+    }
   }
+
+  if (isRateLimitError(lastErr)) {
+    const rateErr = new Error(
+      'Gemini API rate limit / quota exceeded. Please wait a few seconds and try again.'
+    ) as Error & { status?: number };
+    rateErr.status = 429;
+    throw rateErr;
+  }
+
   const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
-  const userMsg =
-    msg.includes('Rate exceeded') ||
-    msg.includes('RESOURCE_EXHAUSTED') ||
-    msg.includes('429') ||
-    msg.includes('quota')
-      ? 'Gemini API rate limit / quota exceeded. Please wait a few seconds and try again.'
-      : msg;
-  throw new Error(userMsg || `${operationName} failed after ${maxAttempts} attempts.`);
+  throw new Error(msg || `${operationName} failed after ${maxAttempts} attempts.`);
 }
 
 export async function generateIdeas(params: {
@@ -152,9 +243,9 @@ export async function generateIdeas(params: {
     : 'Cover diverse eras and themes: unsung historical feats, folklore twists, clever animals, impossible engineering, everyday kindness, or comic rivalries.';
   const genreHint = params.genre?.trim() ? `Preferred genre tone: ${params.genre.trim()}.` : '';
 
-  const parsed = await withGeminiRetry('generateIdeas', async () => {
+  const parsed = await withGeminiRetry('generateIdeas', async (_attempt, model) => {
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model,
       contents: `You are a veteran cartoon shorts director creating vertical 9:16 animated shorts (${dur}s runtime, YouTube Shorts / Reels / TikTok).
 Generate 10 distinct, visually vivid cartoon short story ideas.
 ${topicHint}
@@ -224,9 +315,9 @@ export async function generateScript(params: {
   const wps = params.voicePaceWps || 3.1;
   const targetWords = Math.round(dur * wps);
 
-  const parsed = await withGeminiRetry('generateScript', async () => {
+  const parsed = await withGeminiRetry('generateScript', async (_attempt, model) => {
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model,
       contents: `Write a spoken narration script for a ${dur}-second vertical cartoon short based on:
 Title: ${params.idea.title}
 Premise: ${params.idea.premise}
@@ -244,7 +335,7 @@ Requirements:
   4. Pivot / Twist ("You see..." or surprising truth)
   5. Payoff & Satisfying Closing Line
 - Also return a concise visualPlanSummary (2-3 sentences describing visual progression) and pick the best matching 3D environment biome from:
-  mountain_village, town_square, bridge_river, castle_cliff, desert_dunes, lab_workshop`,
+  mountain_village, town_square, bridge_river, castle_cliff, desert_dunes, lab_workshop, island_coast`,
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
@@ -255,7 +346,15 @@ Requirements:
             visualPlanSummary: { type: Type.STRING },
             recommendedBiome: {
               type: Type.STRING,
-              enum: ['mountain_village', 'town_square', 'bridge_river', 'castle_cliff', 'desert_dunes', 'lab_workshop'],
+              enum: [
+                'mountain_village',
+                'town_square',
+                'bridge_river',
+                'castle_cliff',
+                'desert_dunes',
+                'lab_workshop',
+                'island_coast',
+              ],
             },
           },
           required: ['script', 'visualPlanSummary', 'recommendedBiome'],
@@ -319,17 +418,21 @@ export async function generateTtsNarration(params: {
     });
   };
 
-  let response;
-  try {
-    response = await runTts(true);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (params.voiceStyle?.trim() && msg.includes('speechMetadata')) {
-      response = await runTts(false);
-    } else {
-      throw err;
-    }
-  }
+  const response = await withGeminiRetry(
+    'generateTtsNarration',
+    async () => {
+      try {
+        return await runTts(true);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (params.voiceStyle?.trim() && msg.includes('speechMetadata')) {
+          return await runTts(false);
+        }
+        throw err;
+      }
+    },
+    { maxAttempts: 4, maxNonRateLimitAttempts: 2, models: ['gemini-3.8-flash-lite-tts'] }
+  );
 
   const parts = response.candidates?.[0]?.content?.parts || [];
   const inline = parts.find((p) => p.inlineData?.data)?.inlineData;
@@ -374,6 +477,8 @@ const BIOME_ANCHORS: Record<EnvironmentBiome, string> = {
     'Rolling sand dunes around (0, 0..35) with oasis palms at (±14, 15) and ancient columns around (±6..9, -6..4).',
   lab_workshop:
     'Enclosed workshop interior with back wall at z=-12, side walls at x=±16, wooden workbench obstacle at x=-3.8..3.8, z=-3.8..-1.2 (coil at (-2,-2.5), glowing orb at (2,-2.5)). Place actors in front of bench (z=-0.5..14, x=-9..9) and keep ALL cameras strictly INSIDE the room: x=-13..13, z=-10..21, y=1.2..9.0.',
+  island_coast:
+    'Grassy green coastal island centered at (0, 8) spanning x=-22..22, z=-14..28 surrounded by sandy beach and open sea water at z<-24 and |x|>26. Place land actors, armies, camps, tents, and potato patches compactly on dry central land (x=-5..5, z=4..12) so everything fits inside vertical 9:16 framing. Place warships and boats in open deep water (x=-9.5..9.5, z=-34..-58, staggered >=15m apart, scale ~0.95) rotated broadside (rotY ~ ±0.88).',
 };
 
 export interface RawShotPlanResponse {
@@ -385,6 +490,9 @@ export interface RawShotPlanResponse {
     role: string;
     presetId: string;
     appearance?: AiCharacterAppearance;
+    visualDescription?: string;
+    aliases?: string[];
+    identityType?: 'named' | 'unnamed';
   }[];
   shots?: Partial<ShotSpec>[];
 }
@@ -418,7 +526,7 @@ export function normalizeBatchShots(
   }));
 }
 
-export function reconcileShotPlanResult(params: {
+function buildBaseShotPlan(params: {
   raw: RawShotPlanResponse;
   existingCharacters: CharacterDef[];
   preserveExistingCharacters: boolean;
@@ -461,21 +569,74 @@ export function reconcileShotPlanResult(params: {
   const shots: ShotSpec[] = phraseWindows.map((win, idx) => {
     const byIdx = rawShots.find((s) => typeof s.index === 'number' && s.index === idx);
     const gs = byIdx || rawShots[idx] || rawShots[rawShots.length - 1] || {};
-    const defaultZ = chosenBiome === 'town_square' ? 16 : chosenBiome === 'lab_workshop' ? 3 : chosenBiome === 'mountain_village' ? 38 : 10;
+    const defaultZ =
+      chosenBiome === 'town_square'
+        ? 16
+        : chosenBiome === 'lab_workshop'
+        ? 3
+        : chosenBiome === 'mountain_village'
+        ? 38
+        : chosenBiome === 'island_coast'
+        ? 8
+        : 10;
     const actors: ShotActorPlacement[] = (gs.actors || []).map((a: ShotActorPlacement, aIdx: number) => ({
       characterId: resolveActorCharacterId(a.characterId, characters, aIdx),
       view: a.view === 'side' ? 'side' : 'front',
-      x: typeof a.x === 'number' && Number.isFinite(a.x) ? a.x : (aIdx % 2 === 0 ? -1.1 : 1.1),
+      x: typeof a.x === 'number' && Number.isFinite(a.x) ? a.x : aIdx % 2 === 0 ? -1.1 : 1.1,
       z: typeof a.z === 'number' && Number.isFinite(a.z) ? a.z : defaultZ,
+      dirX: typeof a.dirX === 'number' && Number.isFinite(a.dirX) ? a.dirX : undefined,
+      dirZ: typeof a.dirZ === 'number' && Number.isFinite(a.dirZ) ? a.dirZ : undefined,
       moveToX: typeof a.moveToX === 'number' && Number.isFinite(a.moveToX) ? a.moveToX : undefined,
       moveToZ: typeof a.moveToZ === 'number' && Number.isFinite(a.moveToZ) ? a.moveToZ : undefined,
       mode: a.mode || 'stand',
+      action: a.action,
+      targetCharacterId: a.targetCharacterId ? resolveActorCharacterId(a.targetCharacterId, characters, aIdx) : undefined,
+      scale: typeof a.scale === 'number' && Number.isFinite(a.scale) ? a.scale : undefined,
       expression: a.expression || 'neutral',
       armL: a.armL,
       armR: a.armR,
       prop: a.prop,
       swirl: a.swirl,
     }));
+
+    const crowds: CrowdFormationSpec[] | undefined = Array.isArray(gs.crowds) && gs.crowds.length
+      ? gs.crowds.map((c, cIdx) => ({
+          id: c.id || `crowd_${idx}_${cIdx}`,
+          label: c.label || 'Soldier Formation',
+          faction: c.faction,
+          presetId: c.presetId,
+          outfit: c.outfit,
+          count: Math.max(1, Math.min(24, Math.round(c.count || 5))),
+          originX: typeof c.originX === 'number' && Number.isFinite(c.originX) ? c.originX : 0,
+          originZ: typeof c.originZ === 'number' && Number.isFinite(c.originZ) ? c.originZ : defaultZ,
+          dirX: typeof c.dirX === 'number' && Number.isFinite(c.dirX) ? c.dirX : undefined,
+          dirZ: typeof c.dirZ === 'number' && Number.isFinite(c.dirZ) ? c.dirZ : undefined,
+          rows: typeof c.rows === 'number' && Number.isFinite(c.rows) ? c.rows : 2,
+          spacingX: typeof c.spacingX === 'number' && Number.isFinite(c.spacingX) ? c.spacingX : 1.4,
+          spacingZ: typeof c.spacingZ === 'number' && Number.isFinite(c.spacingZ) ? c.spacingZ : 1.5,
+          mode: c.mode || 'stand',
+          view: c.view === 'front' ? 'front' : 'side',
+          prop: c.prop,
+          expression: c.expression || 'stern',
+        }))
+      : undefined;
+
+    const sceneObjects: SceneObjectPlacement[] | undefined =
+      Array.isArray(gs.sceneObjects) && gs.sceneObjects.length
+        ? gs.sceneObjects.map((o, oIdx) => ({
+            id: o.id || `${o.kind}_${idx}_${oIdx}`,
+            kind: o.kind,
+            x: typeof o.x === 'number' && Number.isFinite(o.x) ? o.x : 0,
+            y: typeof o.y === 'number' && Number.isFinite(o.y) ? o.y : undefined,
+            z: typeof o.z === 'number' && Number.isFinite(o.z) ? o.z : defaultZ,
+            scale: typeof o.scale === 'number' && Number.isFinite(o.scale) ? o.scale : undefined,
+            rotY: typeof o.rotY === 'number' && Number.isFinite(o.rotY) ? o.rotY : undefined,
+            faction: o.faction,
+            label: o.label,
+            assetId: o.assetId,
+            imageUrl: o.imageUrl,
+          }))
+        : undefined;
 
     return {
       id: `shot_${idx + 1}`,
@@ -499,6 +660,9 @@ export function reconcileShotPlanResult(params: {
       flashAtStart: Boolean(gs.flashAtStart),
       fxHints: gs.fxHints || [],
       actors,
+      crowds,
+      sceneObjects,
+      visualAnalysis: gs.visualAnalysis,
       sfxCues: (gs.sfxCues || []).map((c: ShotSfxCue) => ({
         kind: c.kind,
         offsetSec: Math.max(0, c.offsetSec || 0),
@@ -516,6 +680,23 @@ export function reconcileShotPlanResult(params: {
     shots,
     usesMountainManDemo: false,
   });
+}
+
+export function reconcileShotPlanResult(params: {
+  raw: RawShotPlanResponse;
+  existingCharacters: CharacterDef[];
+  preserveExistingCharacters: boolean;
+  phraseWindows: PhraseWindow[];
+  chosenBiome: EnvironmentBiome;
+  musicMood: ShotPlan['musicMood'];
+  fps?: number;
+}): ShotPlan {
+  const sanitizedPlan = buildBaseShotPlan(params);
+  const completedPlan = ensurePlanCompleteness(sanitizedPlan);
+  return {
+    ...completedPlan,
+    visualAssets: globalAssetLibrary.collectAssetsForPlan(completedPlan),
+  };
 }
 
 const SHOT_ITEM_SCHEMA = {
@@ -564,18 +745,63 @@ const SHOT_ITEM_SCHEMA = {
           view: { type: Type.STRING, enum: ['front', 'side'] },
           x: { type: Type.NUMBER },
           z: { type: Type.NUMBER },
+          dirX: { type: Type.NUMBER },
+          dirZ: { type: Type.NUMBER },
           moveToX: { type: Type.NUMBER },
           moveToZ: { type: Type.NUMBER },
           mode: { type: Type.STRING, enum: ['stand', 'walk', 'march', 'stroll', 'hammer', 'sit', 'fall', 'push'] },
+          action: { type: Type.STRING, enum: ['idle', 'aim', 'shoot', 'sign', 'glare', 'march', 'wander', 'fall'] },
+          targetCharacterId: { type: Type.STRING },
+          scale: { type: Type.NUMBER },
           expression: {
             type: Type.STRING,
             enum: ['neutral', 'stern', 'grin', 'laugh', 'whistle', 'nervous', 'shock', 'relief', 'relief_open', 'dazed', 'pained', 'smile', 'smile_closed', 'sad', 'stubborn', 'strain', 'soft', 'squint', 'mock', 'worried', 'calm'],
           },
           armL: { type: Type.STRING, enum: ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'] },
           armR: { type: Type.STRING, enum: ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'] },
-          prop: { type: Type.STRING, enum: ['shako', 'icecream', 'hammer', 'pot', 'rifle', 'musket', 'shotgun', 'pistol', 'sword'] },
+          prop: { type: Type.STRING, enum: ['shako', 'icecream', 'hammer', 'pot', 'rifle', 'musket', 'shotgun', 'pistol', 'sword', 'document', 'quill'] },
         },
         required: ['characterId', 'view', 'x', 'z', 'mode', 'expression'],
+      },
+    },
+    crowds: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          label: { type: Type.STRING },
+          faction: { type: Type.STRING, enum: ['american', 'british', 'german', 'neutral'] },
+          count: { type: Type.NUMBER },
+          originX: { type: Type.NUMBER },
+          originZ: { type: Type.NUMBER },
+          dirX: { type: Type.NUMBER },
+          dirZ: { type: Type.NUMBER },
+          rows: { type: Type.NUMBER },
+          mode: { type: Type.STRING, enum: ['stand', 'march', 'walk'] },
+          view: { type: Type.STRING, enum: ['front', 'side'] },
+          prop: { type: Type.STRING, enum: ['rifle', 'musket', 'sword'] },
+          expression: { type: Type.STRING },
+        },
+        required: ['label', 'count', 'originX', 'originZ'],
+      },
+    },
+    sceneObjects: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          kind: {
+            type: Type.STRING,
+            enum: ['warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document', 'flag', 'cannon'],
+          },
+          x: { type: Type.NUMBER },
+          z: { type: Type.NUMBER },
+          scale: { type: Type.NUMBER },
+          rotY: { type: Type.NUMBER },
+          faction: { type: Type.STRING, enum: ['american', 'british', 'german', 'neutral'] },
+          label: { type: Type.STRING },
+        },
+        required: ['kind', 'x', 'z'],
       },
     },
     sfxCues: {
@@ -640,8 +866,11 @@ const CHARACTER_ITEM_SCHEMA = {
         hasMoustache: { type: Type.BOOLEAN },
       },
     },
+    visualDescription: { type: Type.STRING },
+    aliases: { type: Type.ARRAY, items: { type: Type.STRING } },
+    identityType: { type: Type.STRING, enum: ['named', 'unnamed'] },
   },
-  required: ['id', 'name', 'role', 'presetId'],
+  required: ['id', 'name', 'role', 'presetId', 'visualDescription', 'identityType'],
 };
 
 export async function generateShotPlan(params: {
@@ -660,11 +889,22 @@ export async function generateShotPlan(params: {
 
   let phraseWindows: PhraseWindow[] = [];
   if (params.timing?.phrases?.length) {
-    phraseWindows = params.timing.phrases.map((p: PhraseTiming, idx: number) => ({
+    const rawPhrases = params.timing.phrases;
+    const totalVoiceFrames = Math.max(
+      rawPhrases[rawPhrases.length - 1]?.f1 || 0,
+      Math.round((params.timing.duration || 0) * fps)
+    );
+    const boundaries: number[] = [0];
+    for (let i = 1; i < rawPhrases.length; i++) {
+      const mid = Math.round((rawPhrases[i - 1].f1 + rawPhrases[i].f0) * 0.5);
+      boundaries.push(Math.max(boundaries[i - 1] + 1, mid));
+    }
+    boundaries.push(Math.max(boundaries[rawPhrases.length - 1] + 1, totalVoiceFrames));
+    phraseWindows = rawPhrases.map((p: PhraseTiming, idx: number) => ({
       index: idx,
       text: p.text,
-      startFrame: p.f0,
-      endFrame: p.f1,
+      startFrame: boundaries[idx],
+      endFrame: boundaries[idx + 1],
     }));
   } else {
     const sentences = params.script
@@ -690,9 +930,26 @@ export async function generateShotPlan(params: {
   const totalFrames = phraseWindows[phraseWindows.length - 1]?.endFrame || Math.round(params.targetDurationSec * fps);
   const catalogList = CHARACTER_CATALOG.map((t) => `${t.presetId}: ${t.label}`).join(', ');
 
+  const deterministicAnalyses = analyzeScriptSentences(
+    phraseWindows.map((w) => w.text),
+    realExisting
+  );
+  const recommendedFallbackBiome = recommendBiomeFromScript(params.script);
+
   const initialCharGuidance = preserveExisting
     ? `Locked User Cast (MUST use these exact IDs and names): ${realExisting.map((c) => `${c.id} ("${c.name}", role: ${c.role})`).join('; ')}`
-    : 'Fresh Cast Required: Extract EVERY named or key character directly from the script (2 to 4 characters). Give each an explicit slug id (e.g. "oliver_pig", "farmer_joe"), exact script name, story role, exact matching presetId (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion, robot, soldier, officer, townsfolk_m, etc.), AND custom appearance (species, furColor, topColor, pantsColor, dressColor, build) so they unmistakably match the story. If a character is an animal or creature, you MUST select that animal presetId and set appearance.species to the matching animal.';
+    : 'Fresh Cast Required: Read the ENTIRE script and extract every distinct person, animal, named fictional character, historical figure, modern public figure, and unnamed individual who must be individually visible or has a recurring story role. There is NO fixed cast-size limit: do not stop after a few characters and do not omit a person just because they appear briefly. Use one reusable character entry for each distinct individual; do not create a separate entry for each member of a crowd or army because those are staged through crowds[]. Give each an explicit stable slug id, exact display name (use a descriptive role name for unnamed people), story role, the closest available outfit preset, and a custom appearance. Mark identityType as "named" for specifically named/identifiable figures and "unnamed" for generic people. For a named real person, preserve the actual identity (never rename them to a generic archetype) and write a detailed visualDescription of recognisable physical traits, hair/facial hair, signature clothing, accessories, and historically appropriate era. For fictional figures, use their established visual traits when known. For unnamed figures, invent a plausible design grounded in the script. Add aliases for references and pronouns only when useful. Return visualDescription for EVERY character so the image model can create a matching character model. Animal species must be explicit in appearance.species; rulers/emperors should have appropriate regalia rather than being silently replaced by a generic townsfolk.';
+
+  const formatSentenceRequirements = (windows: PhraseWindow[], analyses: SentenceVisualAnalysis[]) =>
+    windows
+      .map((w) => {
+        const an = analyses[w.index];
+        const reqSummary = an
+          ? ` [MUST SHOW -> subjects: ${an.subjects.join(', ') || 'cast'}; quantity: ${an.quantity} (minActors=${an.minActorCount}, minShips=${an.minVehicleCount}, minStructures=${an.minStructureCount}); props: ${an.props.join(', ') || 'none'}; structures: ${an.structures.join(', ') || 'none'}; vehicles: ${an.vehicles.join(', ') || 'none'}; framing: ${an.cameraFraming}; reqs: ${an.requiredVisuals.join(', ') || 'story action'}]`
+          : '';
+        return `Shot ${w.index} [frames ${w.startFrame}..${w.endFrame}] (${((w.endFrame - w.startFrame) / fps).toFixed(2)}s): "${w.text}"${reqSummary}`;
+      })
+      .join('\n');
 
   const runBatch = async (
     batchWindows: PhraseWindow[],
@@ -700,13 +957,14 @@ export async function generateShotPlan(params: {
       includeCastAndMeta: boolean;
       lockedCharacters?: RawShotPlanResponse['characters'];
       lockedBiome?: EnvironmentBiome;
+      repairHintsByIndex?: Map<number, string[]>;
     }
   ): Promise<RawShotPlanResponse> => {
     const activeBiomePrompt =
       options.lockedBiome
         ? `Primary Biome: ${options.lockedBiome}\nSpatial Stage Rule: ${BIOME_ANCHORS[options.lockedBiome]}`
         : params.biome === 'auto'
-        ? `Primary Biome: AUTO-SELECT the single best biome from (${Object.keys(BIOME_ANCHORS).join(', ')}) matching the script setting and set recommendedBiome.\nSpatial Stage Rules:\n${Object.entries(BIOME_ANCHORS)
+        ? `Primary Biome: AUTO-SELECT the single best biome from (${Object.keys(BIOME_ANCHORS).join(', ')}) matching the script setting (recommended hint: ${recommendedFallbackBiome}) and set recommendedBiome.\nSpatial Stage Rules:\n${Object.entries(BIOME_ANCHORS)
             .map(([k, v]) => `- ${k}: ${v}`)
             .join('\n')}`
         : `Primary Biome: ${params.biome}\nSpatial Stage Rule: ${BIOME_ANCHORS[params.biome]}`;
@@ -717,14 +975,24 @@ export async function generateShotPlan(params: {
           .join('; ')}`
       : initialCharGuidance;
 
+    const repairBlock = options.repairHintsByIndex?.size
+      ? `\nREPAIR MODE — Previous pass was missing mandatory visuals. Fix EVERY listed issue on each shot:\n${batchWindows
+          .map((w) => {
+            const fixes = options.repairHintsByIndex?.get(w.index);
+            return fixes?.length ? `- Shot ${w.index}: ${fixes.join(' | ')}` : '';
+          })
+          .filter(Boolean)
+          .join('\n')}\n`
+      : '';
+
     const rangeLabel = `${batchWindows[0].index}..${batchWindows[batchWindows.length - 1].index}`;
 
     return withGeminiRetry(
       `generateShotPlan[${rangeLabel}]`,
-      async () => {
+      async (_attempt, model) => {
         const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: `You are the 3D Cartoon Director converting a narrated story into a tightly synchronized, faithful ShotPlan for our Three.js billboard-toon animation engine. Keep descriptions concise and crisp.
+          model,
+          contents: `You are the 3D Cartoon Director converting a narrated story into a tightly synchronized, visually complete ShotPlan for our Three.js billboard-toon animation engine. Keep descriptions concise and crisp.
 
 Story Title: ${params.title}
 ${params.visualPlanSummary ? `Visual Arc Note: ${params.visualPlanSummary}\n` : ''}Full Narration Script:
@@ -735,17 +1003,21 @@ ${params.script}
 ${activeBiomePrompt}
 Total Frames: ${totalFrames} at ${fps} FPS.
 Cast Guidance: ${lockedCastPrompt}
-${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}
-Phrase Windows to generate NOW (produce EXACTLY 1 shot for EACH index listed below; keep each index number exact):
-${batchWindows.map((w) => `Shot ${w.index} [frames ${w.startFrame}..${w.endFrame}] (${((w.endFrame - w.startFrame) / fps).toFixed(2)}s): "${w.text}"`).join('\n')}
+${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${repairBlock}
+Phrase Windows & Sentence-Level Visual Requirements (produce EXACTLY 1 shot for EACH index listed below; keep each index number exact):
+${formatSentenceRequirements(batchWindows, deterministicAnalyses)}
 
-Strict Faithfulness & Framing Rules:
-1. FIDELITY TO SCRIPT: Every shot MUST visually stage what its specific spoken phrase describes (exact action, facing/view, arm pose, expression, prop, FX). Never invent unrelated idle filler.
-2. ANIMAL & SPECIES ACCURACY (MANDATORY): If a character is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion) or robot, set appearance.species to that exact animal AND choose the matching presetId ('pig', 'rabbit', etc.). Quadruped animals such as pigs walk on all fours — prefer view:'side' whenever they walk, stroll, or trot so their 4-legged stride reads clearly.
-3. SPATIAL PLACEMENT: Respect the biome's Spatial Stage Rule strictly! Spread multiple characters ~1.4m–3.0m apart and NEVER place them inside obstacles, walls, fountains, or water.
-4. CINEMATIC 9:16 CAMERA: Aim camStartLook at actors' START position and camEndLook at actors' END position (~0.65m height for quadrupeds/small animals, ~1.0m–1.4m for humans). Keep cameras ~2.5m–16m away so characters frame cleanly inside vertical 9:16.
-5. EXPRESSIONS & POSES: Vary views ('front' or 'side'), modes, armL/armR poses, fxHints, and sfxCues inside each shot.
-6. WEAPONS & SHOOTING FIDELITY: When the script describes shooting, firearms, guns, muskets, rifles, or hunters/farmers shooting (e.g. "the farmer shot the pig"), ALWAYS assign a weapon prop ('rifle', 'musket', 'shotgun', or 'pistol') to the shooter actor, set flashAtStart: true, and include a sfxCue with kind: 'crack_sharp' or 'rock_hit'.`,
+Strict Visual Completeness & Framing Rules:
+1. FIDELITY TO SCRIPT: Every shot MUST visually stage every subject, animal, prop, vehicle, structure, and action required by its sentence. Never omit mentioned characters or invent unrelated idle filler. Use the complete locked cast; refer to a specific named person by that person's exact character ID, not by a generic replacement.
+2. ANIMAL & SPECIES ACCURACY: If a character is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion), set appearance.species and presetId to that animal. Quadrupeds walk on all fours — prefer view:'side'.
+3. ACTION, AIMING & WEAPONS: When a sentence describes shooting or firearms (e.g. "he shot it"), equip the shooter with prop ('rifle', 'musket', 'shotgun', or 'pistol'), set action:'shoot', view:'side', targetCharacterId pointing to the target actor, flashAtStart:true, and sfxCue 'crack_sharp'. Place shooter & target ~2.5m-4m apart facing each other!
+4. SIGNING & AUTHORITY SCENES: When a sentence describes an emperor/king/ruler signing a document or treaty, include the royal character (hat:'crown'), set prop:'document' and action:'sign', AND add a 'desk' object in sceneObjects right in front of them.
+5. QUANTITIES, CROWDS & ARMIES: NEVER represent plural soldiers or armies with 1-2 actors! Use shot.crowds[] (CrowdFormationSpec with count: 5..8 per army, rows: 3, distinct faction 'american'|'british'|'german') whenever narration says soldiers, troops, or armies. For "two armies", emit TWO separate CrowdFormationSpec entries on opposite sides compactly within 9:16 bounds (originX ~ -3.1 facing +1, and originX ~ +3.1 facing -1, spacingX: 1.0) plus tents behind them (x ~ ±3.5..±4.8, z ~ 4.4..5.8) in sceneObjects!
+6. SHIPS, STRUCTURES & CROPS: When narration mentions warships/boats, add >=2 'warship' or 'boat' entries in sceneObjects placed in open deep water (staggered >=15m apart around x=-9.5..9.0, z=-34..-56, scale ~0.95) with angled broadside rotation (rotY: 0.85 or -0.92) so full hulls, masts, and sails show cleanly without overlapping in vertical 9:16! When narration mentions a potato patch, crops, flags, or military tents/camps, include them in sceneObjects (place potato_patch slightly behind action line at z-2 so bushes don't hide actors)!
+7. CINEMATIC 9:16 CAMERA: Avoid repetitive flat dead-center angles and NEVER clip subjects at narrow 9:16 left/right edges!
+   - Wide fleet/army/camp scenes: elevated 3/4 crane/overlook (distance 26m..45m, camera height 9m..13.5m, fov 44..48) looking slightly down across shore troops toward separated broadside warships in open sea.
+   - Medium action/shooting/confrontation scenes: 3/4 diagonal angle (cam X offset ±0.8m..±1.5m, distance 10m..14m, fov 40..42, look Y ~1.05m for humans, ~0.62m for low animals) keeping shooter + target + props framed above the bottom 15% caption band.
+   - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.`,
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             responseMimeType: 'application/json',
@@ -755,7 +1027,15 @@ Strict Faithfulness & Framing Rules:
                   properties: {
                     recommendedBiome: {
                       type: Type.STRING,
-                      enum: ['mountain_village', 'town_square', 'bridge_river', 'castle_cliff', 'desert_dunes', 'lab_workshop'],
+                      enum: [
+                        'mountain_village',
+                        'town_square',
+                        'bridge_river',
+                        'castle_cliff',
+                        'desert_dunes',
+                        'lab_workshop',
+                        'island_coast',
+                      ],
                     },
                     twistFrame: { type: Type.NUMBER },
                     characters: { type: Type.ARRAY, items: CHARACTER_ITEM_SCHEMA },
@@ -784,7 +1064,10 @@ Strict Faithfulness & Framing Rules:
           shots: normalizeBatchShots(batchWindows, parsed.data.shots),
         };
       },
-      batchWindows.length > 6 ? 1 : 2
+      {
+        maxAttempts: 4,
+        maxNonRateLimitAttempts: batchWindows.length > 6 ? 1 : 2,
+      }
     );
   };
 
@@ -794,12 +1077,14 @@ Strict Faithfulness & Framing Rules:
       includeCastAndMeta: boolean;
       lockedCharacters?: RawShotPlanResponse['characters'];
       lockedBiome?: EnvironmentBiome;
+      repairHintsByIndex?: Map<number, string[]>;
     }
   ): Promise<RawShotPlanResponse> => {
     try {
       return await runBatch(batchWindows, options);
     } catch (err) {
-      if (isFatalGeminiError(err) || batchWindows.length <= 3) {
+      // Never split on fatal or rate-limit errors (splitting multiplies API calls and worsens 429s)
+      if (isFatalGeminiError(err) || isRateLimitError(err) || batchWindows.length <= 3) {
         throw err;
       }
       const mid = Math.ceil(batchWindows.length / 2);
@@ -814,6 +1099,7 @@ Strict Faithfulness & Framing Rules:
         includeCastAndMeta: false,
         lockedCharacters: nextChars,
         lockedBiome: nextBiome,
+        repairHintsByIndex: options.repairHintsByIndex,
       });
       return {
         recommendedBiome: firstHalf.recommendedBiome,
@@ -824,40 +1110,93 @@ Strict Faithfulness & Framing Rules:
     }
   };
 
-  // Use single pass up to 16 phrases for minimal latency; subdivide automatically on >16 or empty/truncated batch
-  const MAX_BATCH = 16;
+  // Single-pass up to 24 phrases minimizes RPM usage; remaining chunks run sequentially (never parallel bursts)
+  const MAX_BATCH = 24;
   const firstSlice = phraseWindows.slice(0, MAX_BATCH);
   const firstRes = await runBatchWithSplit(firstSlice, { includeCastAndMeta: true });
 
   const chosenBiome: EnvironmentBiome =
     params.biome === 'auto'
-      ? (firstRes.recommendedBiome && firstRes.recommendedBiome in BIOME_ANCHORS ? firstRes.recommendedBiome : 'town_square')
+      ? firstRes.recommendedBiome && firstRes.recommendedBiome in BIOME_ANCHORS
+        ? firstRes.recommendedBiome
+        : recommendedFallbackBiome
       : params.biome;
 
   const allShots: Partial<ShotSpec>[] = [...(firstRes.shots || [])];
   const lockedCharacters = firstRes.characters;
 
   if (phraseWindows.length > MAX_BATCH) {
-    const remainingChunks: PhraseWindow[][] = [];
     for (let i = MAX_BATCH; i < phraseWindows.length; i += MAX_BATCH) {
-      remainingChunks.push(phraseWindows.slice(i, i + MAX_BATCH));
-    }
-    const restResults = await Promise.all(
-      remainingChunks.map((chunk) =>
-        runBatchWithSplit(chunk, {
-          includeCastAndMeta: false,
-          lockedCharacters,
-          lockedBiome: chosenBiome,
-        })
-      )
-    );
-    for (const r of restResults) {
+      const chunk = phraseWindows.slice(i, i + MAX_BATCH);
+      const r = await runBatchWithSplit(chunk, {
+        includeCastAndMeta: false,
+        lockedCharacters,
+        lockedBiome: chosenBiome,
+      });
       if (r.shots?.length) allShots.push(...r.shots);
     }
   }
 
   if (!allShots.length) {
     throw new Error('Gemini returned an empty shot plan.');
+  }
+
+  // Validation Gate: deterministic repair handles missing props/crowds/ships/framing without burning quota;
+  // only issue an AI repair call if any shot came back completely empty (no actors, crowds, or objects).
+  const basePlan = buildBaseShotPlan({
+    raw: {
+      recommendedBiome: chosenBiome,
+      twistFrame: firstRes.twistFrame,
+      characters: lockedCharacters,
+      shots: allShots,
+    },
+    existingCharacters: params.characters,
+    preserveExistingCharacters: preserveExisting,
+    phraseWindows,
+    chosenBiome,
+    musicMood: params.musicMood,
+    fps,
+  });
+
+  const baseAnalyses = analyzeScriptSentences(
+    phraseWindows.map((w) => w.text),
+    basePlan.characters
+  );
+  const repairHintsByIndex = new Map<number, string[]>();
+  const emptyWindows: PhraseWindow[] = [];
+
+  for (let i = 0; i < basePlan.shots.length; i++) {
+    const s = basePlan.shots[i];
+    const hasVisualContent =
+      s.actors.length > 0 || (s.crowds?.length || 0) > 0 || (s.sceneObjects?.length || 0) > 0;
+    if (!hasVisualContent) {
+      const validation = validateShotVisualCompleteness(s, baseAnalyses[i], basePlan.characters);
+      repairHintsByIndex.set(phraseWindows[i].index, validation.fixesNeeded);
+      emptyWindows.push(phraseWindows[i]);
+    }
+  }
+
+  if (emptyWindows.length > 0) {
+    try {
+      for (let i = 0; i < emptyWindows.length; i += MAX_BATCH) {
+        const chunk = emptyWindows.slice(i, i + MAX_BATCH);
+        const batch = await runBatchWithSplit(chunk, {
+          includeCastAndMeta: false,
+          lockedCharacters,
+          lockedBiome: chosenBiome,
+          repairHintsByIndex,
+        });
+        for (const rShot of batch.shots || []) {
+          if (typeof rShot.index === 'number') {
+            const idxInAll = allShots.findIndex((s) => s.index === rShot.index);
+            if (idxInAll >= 0) allShots[idxInAll] = rShot;
+            else allShots.push(rShot);
+          }
+        }
+      }
+    } catch (repairErr) {
+      console.warn('[gemini] targeted repair pass failed, falling back to deterministic completion:', repairErr);
+    }
   }
 
   return reconcileShotPlanResult({
@@ -901,10 +1240,15 @@ export async function regenerateSingleShot(params: {
         `${c.id} ("${c.name}", role: ${c.role}, species: ${c.outfit?.species || 'human'}, preset: ${c.outfitKey})`
     )
     .join('; ');
+  const sentenceAnalyses = analyzeScriptSentences(
+    shotPlan.shots.map((s) => s.narration || s.sceneDescription),
+    shotPlan.characters
+  );
+  const shotAnalysis = sentenceAnalyses[shotIndex];
 
-  const regenerated = await withGeminiRetry(`regenerateSingleShot[${shotIndex}]`, async () => {
+  const regenerated = await withGeminiRetry(`regenerateSingleShot[${shotIndex}]`, async (_attempt, model) => {
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model,
       contents: `You are the 3D Cartoon Director regenerating ONLY ONE scene in an existing vertical 9:16 cartoon short while keeping character identity, world biome, and timing locked.
 
 Story Title: ${params.title}
@@ -916,11 +1260,12 @@ Target Scene to Regenerate:
 - Shot Index: ${shotIndex}
 - Locked Frame Range: frames ${existingShot.startFrame}..${existingShot.endFrame} (${((existingShot.endFrame - existingShot.startFrame) / fps).toFixed(2)}s @ ${fps} fps)
 - Locked Narration: "${existingShot.narration}"
+- Sentence Visual Requirements: subjects=${shotAnalysis?.subjects.join(', ') || 'cast'}, quantity=${shotAnalysis?.quantity || 'single'}, minActors=${shotAnalysis?.minActorCount || 1}, minShips=${shotAnalysis?.minVehicleCount || 0}, props=${shotAnalysis?.props.join(', ') || 'none'}, structures=${shotAnalysis?.structures.join(', ') || 'none'}, vehicles=${shotAnalysis?.vehicles.join(', ') || 'none'}, framing=${shotAnalysis?.cameraFraming || 'medium'}
 - Previous Scene Summary: ${prevShot ? `Shot ${shotIndex} ("${prevShot.title}"): ${prevShot.sceneDescription}` : 'None (this is the opening hook)'}
 - Next Scene Summary: ${nextShot ? `Shot ${shotIndex + 2} ("${nextShot.title}"): ${nextShot.sceneDescription}` : 'None (this is the final payoff)'}
 - Current Staging (for reference): "${existingShot.title}" — ${existingShot.sceneDescription}
 ${params.instruction?.trim() ? `- Director's New Instruction for this Scene: "${params.instruction.trim()}"\n` : '- Make a fresh, more vivid and expressive staging/camera angle than the previous attempt while staying 100% faithful to the narration.\n'}
-Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates and frame actors clearly for vertical 9:16.`,
+Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates, populate crowds[] for armies/soldiers and sceneObjects[] for ships/tents/crops/desk, and frame clearly for vertical 9:16.`,
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
@@ -949,23 +1294,38 @@ Return a single JSON object containing { shot } with index=${shotIndex}. Respect
     return fallback;
   };
 
-  const defaultZ = chosenBiome === 'town_square' ? 16 : chosenBiome === 'lab_workshop' ? 3 : chosenBiome === 'mountain_village' ? 38 : 10;
+  const defaultZ =
+    chosenBiome === 'town_square'
+      ? 16
+      : chosenBiome === 'lab_workshop'
+      ? 3
+      : chosenBiome === 'mountain_village'
+      ? 38
+      : chosenBiome === 'island_coast'
+      ? 8
+      : 10;
   const actors: ShotActorPlacement[] = (regenerated.actors || existingShot.actors || []).map((a, aIdx) => ({
     characterId: resolveActorCharacterId(a.characterId, shotPlan.characters, aIdx),
     view: a.view === 'side' ? 'side' : 'front',
     x: typeof a.x === 'number' && Number.isFinite(a.x) ? a.x : aIdx % 2 === 0 ? -1.1 : 1.1,
     z: typeof a.z === 'number' && Number.isFinite(a.z) ? a.z : defaultZ,
+    dirX: typeof a.dirX === 'number' && Number.isFinite(a.dirX) ? a.dirX : undefined,
+    dirZ: typeof a.dirZ === 'number' && Number.isFinite(a.dirZ) ? a.dirZ : undefined,
     moveToX: typeof a.moveToX === 'number' && Number.isFinite(a.moveToX) ? a.moveToX : undefined,
     moveToZ: typeof a.moveToZ === 'number' && Number.isFinite(a.moveToZ) ? a.moveToZ : undefined,
     mode: a.mode || 'stand',
+    action: a.action,
+    targetCharacterId: a.targetCharacterId ? resolveActorCharacterId(a.targetCharacterId, shotPlan.characters, aIdx) : undefined,
+    scale: typeof a.scale === 'number' && Number.isFinite(a.scale) ? a.scale : undefined,
     expression: a.expression || 'neutral',
     armL: a.armL,
     armR: a.armR,
     prop: a.prop,
     swirl: a.swirl,
+    lipSync: a.lipSync,
   }));
 
-  const mergedShot: ShotSpec = sanitizeShotSpec(
+  const mergedBase: ShotSpec = sanitizeShotSpec(
     {
       ...existingShot,
       title: regenerated.title || existingShot.title,
@@ -984,6 +1344,8 @@ Return a single JSON object containing { shot } with index=${shotIndex}. Respect
       flashAtStart: regenerated.flashAtStart !== undefined ? Boolean(regenerated.flashAtStart) : existingShot.flashAtStart,
       fxHints: regenerated.fxHints || [],
       actors,
+      crowds: regenerated.crowds?.length ? regenerated.crowds : existingShot.crowds,
+      sceneObjects: regenerated.sceneObjects?.length ? regenerated.sceneObjects : existingShot.sceneObjects,
       sfxCues: (regenerated.sfxCues || existingShot.sfxCues || []).map((c) => ({
         kind: c.kind,
         offsetSec: Math.max(0, c.offsetSec || 0),
@@ -993,10 +1355,18 @@ Return a single JSON object containing { shot } with index=${shotIndex}. Respect
     chosenBiome
   );
 
+  const mergedShot = shotAnalysis
+    ? repairShotWithVisualAnalysis(mergedBase, mergeVisualAnalyses(shotAnalysis, existingShot.visualAnalysis), shotPlan.characters, chosenBiome)
+    : mergedBase;
+
   const nextShots = shotPlan.shots.map((s, idx) => (idx === shotIndex ? mergedShot : s));
-  return {
+  const nextPlan: ShotPlan = {
     ...shotPlan,
     usesMountainManDemo: false,
     shots: nextShots,
+  };
+  return {
+    ...nextPlan,
+    visualAssets: globalAssetLibrary.collectAssetsForPlan(nextPlan),
   };
 }

@@ -3,9 +3,12 @@ import test from 'node:test';
 import type { GenerateContentResponse } from '@google/genai';
 import {
   getAiClient,
+  isRateLimitError,
   normalizeBatchShots,
   parseJsonFromGeminiResponse,
+  parseRetryDelayMs,
   reconcileShotPlanResult,
+  withGeminiRetry,
 } from './gemini.ts';
 
 test('getAiClient defaults to v1beta so speechConfig and speechMetadata are supported', () => {
@@ -29,6 +32,50 @@ test('getAiClient throws clear message when GEMINI_API_KEY is missing', () => {
   } finally {
     if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
   }
+});
+
+test('isRateLimitError and parseRetryDelayMs detect 429/RESOURCE_EXHAUSTED and extract delay', () => {
+  assert.equal(isRateLimitError(new Error('429 Too Many Requests: RESOURCE_EXHAUSTED')), true);
+  assert.equal(isRateLimitError(Object.assign(new Error('rate'), { status: 429 })), true);
+  assert.equal(isRateLimitError(new Error('Invalid JSON response')), false);
+
+  assert.equal(parseRetryDelayMs(new Error('Please retry in 4.5s')), 4500);
+  assert.equal(parseRetryDelayMs(new Error('{"retryDelay":"8s"}')), 8000);
+  assert.equal(parseRetryDelayMs(new Error('Please retry in 120s')), 15000);
+  assert.equal(parseRetryDelayMs(new Error('no delay hint')), null);
+});
+
+test('withGeminiRetry switches to fallback model on 429 and tags exhausted rate-limit errors with status 429', async () => {
+  const modelsTried: string[] = [];
+  const okRes = await withGeminiRetry(
+    'testFallback',
+    async (_attempt, model) => {
+      modelsTried.push(model);
+      if (model === 'gemini-4-hydrogen') {
+        throw new Error('429 RESOURCE_EXHAUSTED retry in 1s');
+      }
+      return 'ok-from-fallback';
+    },
+    {
+      maxAttempts: 4,
+      models: ['gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'],
+      pacing: false,
+    }
+  );
+  assert.equal(okRes, 'ok-from-fallback');
+  assert.deepEqual(modelsTried, ['gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
+
+  await assert.rejects(
+    () =>
+      withGeminiRetry(
+        'testExhausted',
+        async () => {
+          throw new Error('429 RESOURCE_EXHAUSTED retry in 1s');
+        },
+        { maxAttempts: 2, models: ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'], pacing: false }
+      ),
+    (err: Error & { status?: number }) => err.status === 429 && /rate limit/i.test(err.message)
+  );
 });
 
 test('parseJsonFromGeminiResponse strips markdown fences, skips thought parts, and captures finishReason', () => {

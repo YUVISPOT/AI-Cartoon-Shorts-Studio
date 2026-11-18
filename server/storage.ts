@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createMountainManDemoProject } from '../src/shared/demoProject';
+import { createMountainManDemoProject, createPigWarDemoProject } from '../src/shared/demoProject';
 import type { Project } from '../src/shared/types';
 
 export const DATA_ROOT = path.resolve(process.cwd(), 'data', 'projects');
@@ -49,6 +49,37 @@ export async function initStorage(): Promise<void> {
   } catch {
     const demo = createMountainManDemoProject();
     await saveProject(demo);
+  }
+  const pigWarId = 'demo-pig-war';
+  const pPig = projectPaths(pigWarId);
+  let needsPigWarSeed = false;
+  try {
+    const raw = await fs.readFile(pPig.json, 'utf8');
+    const existing = JSON.parse(raw) as Project;
+    const shot2 = existing.shotPlan?.shots?.find((s) => s.id === 'shot_2');
+    const shot4 = existing.shotPlan?.shots?.find((s) => s.id === 'shot_4');
+    const ship1 = shot4?.sceneObjects?.find((o) => o.kind === 'warship');
+    const shot6 = existing.shotPlan?.shots?.find((s) => s.id === 'shot_6');
+    const shot7 = existing.shotPlan?.shots?.find((s) => s.id === 'shot_7');
+    // Refresh seeded demo automatically if it still carries legacy burst hint, overlapping warships, emperor glow washout, or clipped shot_7 framing
+    if (
+      (shot2?.fxHints || []).includes('burst') ||
+      !ship1 ||
+      ship1.x < -12 ||
+      ship1.z > -32 ||
+      Math.abs(ship1.rotY || 0) < 0.5 ||
+      Math.abs(ship1.rotY || 0) > 0.95 ||
+      (shot6?.fxHints || []).includes('glow') ||
+      (shot7?.camStartPos?.[1] ?? 0) < 2.0
+    ) {
+      needsPigWarSeed = true;
+    }
+  } catch {
+    needsPigWarSeed = true;
+  }
+  if (needsPigWarSeed) {
+    const demoPig = createPigWarDemoProject();
+    await saveProject(demoPig);
   }
 }
 

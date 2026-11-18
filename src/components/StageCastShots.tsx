@@ -5,7 +5,6 @@ import type {
   ArmPoseId,
   CameraMovementType,
   CharacterDef,
-  DialogueSegment,
   EnvironmentBiome,
   ExpressionId,
   LightPresetId,
@@ -19,9 +18,9 @@ import { CharacterPortrait } from './CharacterPortrait';
 
 interface StageCastShotsProps {
   project: Project;
-  onGenerateShotPlan: (biome: EnvironmentBiome, musicMood: ShotPlan['musicMood']) => Promise<void>;
-  onUpdateShotPlan: (shotPlan: ShotPlan) => Promise<void>;
-  onRegenerateShot: (shotIndex: number, instruction?: string) => Promise<void>;
+  onGenerateShotPlan: (biome: EnvironmentBiome, musicMood: ShotPlan['musicMood']) => Promise<boolean | void>;
+  onUpdateShotPlan: (shotPlan: ShotPlan) => Promise<boolean | void>;
+  onRegenerateShot: (shotIndex: number, instruction?: string) => Promise<boolean | void>;
   onAdvanceToPreview: () => void;
 }
 
@@ -32,6 +31,7 @@ const BIOME_OPTIONS: { id: EnvironmentBiome; label: string }[] = [
   { id: 'castle_cliff', label: 'Castle Courtyard' },
   { id: 'desert_dunes', label: 'Desert Dunes & Oasis' },
   { id: 'lab_workshop', label: 'Inventor Workshop' },
+  { id: 'island_coast', label: 'Island Coastline & Sea' },
 ];
 
 const LIGHT_OPTIONS: LightPresetId[] = ['day', 'morning', 'golden', 'night', 'memory'];
@@ -74,7 +74,19 @@ const EXPR_OPTIONS: ExpressionId[] = [
 ];
 const ARM_OPTIONS: ArmPoseId[] = ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'];
 type PropId = NonNullable<ShotActorPlacement['prop']>;
-const PROP_OPTIONS: PropId[] = ['shako', 'icecream', 'hammer', 'pot', 'rifle', 'musket', 'shotgun', 'pistol', 'sword'];
+const PROP_OPTIONS: PropId[] = [
+  'shako',
+  'icecream',
+  'hammer',
+  'pot',
+  'rifle',
+  'musket',
+  'shotgun',
+  'pistol',
+  'sword',
+  'document',
+  'quill',
+];
 const SFX_OPTIONS: SfxCueKind[] = [
   'whoosh',
   'rock_hit',
@@ -132,8 +144,8 @@ export function StageCastShots({
   const handleGenerate = async () => {
     setGenerating(true);
     try {
-      await onGenerateShotPlan(biome, project.audio.musicMood || plan?.musicMood || 'folk_march');
-      setSelectedShotIdx(0);
+      const ok = await onGenerateShotPlan(biome, project.audio.musicMood || plan?.musicMood || 'folk_march');
+      if (ok !== false) setSelectedShotIdx(0);
     } finally {
       setGenerating(false);
     }
@@ -143,8 +155,8 @@ export function StageCastShots({
     if (!activeShot) return;
     setRegeneratingShot(true);
     try {
-      await onRegenerateShot(selectedShotIdx, sceneInstruction.trim() || undefined);
-      setSceneInstruction('');
+      const ok = await onRegenerateShot(selectedShotIdx, sceneInstruction.trim() || undefined);
+      if (ok !== false) setSceneInstruction('');
     } finally {
       setRegeneratingShot(false);
     }
@@ -202,42 +214,6 @@ export function StageCastShots({
       setReferenceChar(next[charIdx]);
     }
   };
-
-
-  // --- Character dialogue (explicit lines only; narration never lip-syncs) ---
-  const planFps = plan?.fps || 30;
-  const allDialogue: DialogueSegment[] = plan?.dialogue || [];
-  const shotStartSec = activeShot ? activeShot.startFrame / planFps : 0;
-  const shotEndSec = activeShot ? activeShot.endFrame / planFps : 0;
-  const shotSpeakerIds: string[] = activeShot
-    ? Array.from(
-        new Set(
-          activeShot.actors
-            .map((a) => a.characterId)
-            .filter((id): id is string => Boolean(id) && characters.some((c) => c.id === id))
-        )
-      )
-    : [];
-  const shotDialogue = allDialogue
-    .map((line, index) => ({ line, index }))
-    .filter(({ line }) => line.endSec > shotStartSec && line.startSec < shotEndSec);
-
-  const setDialogue = (next: DialogueSegment[]) => {
-    if (!plan) return;
-    void onUpdateShotPlan({ ...plan, dialogue: next, usesMountainManDemo: false });
-  };
-  const addDialogueLine = () => {
-    if (!activeShot || shotSpeakerIds.length === 0) return;
-    const startSec = Number((shotStartSec + 0.2).toFixed(2));
-    const endSec = Number(Math.min(shotEndSec, startSec + 1.5).toFixed(2));
-    setDialogue([
-      ...allDialogue,
-      { id: `dlg_${Date.now().toString(36)}`, speakerId: shotSpeakerIds[0], text: 'New line', startSec, endSec },
-    ]);
-  };
-  const patchDialogueLine = (index: number, patch: Partial<DialogueSegment>) =>
-    setDialogue(allDialogue.map((l, i) => (i === index ? { ...l, ...patch } : l)));
-  const removeDialogueLine = (index: number) => setDialogue(allDialogue.filter((_, i) => i !== index));
 
   const patchShot = (idx: number, patch: Partial<ShotSpec>) => {
     if (!plan) return;
@@ -804,6 +780,20 @@ export function StageCastShots({
                               className="w-20 rounded bg-[#13161E] border border-white/[0.1] px-2 py-1 font-mono text-white"
                             />
                           </label>
+                          <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={act.lipSync !== false}
+                              onChange={(e) => {
+                                const next = activeShot.actors.map((a, i) =>
+                                  i === aIdx ? { ...a, lipSync: e.target.checked } : a
+                                );
+                                patchShot(selectedShotIdx, { actors: next });
+                              }}
+                              className="accent-amber-500"
+                            />
+                            Lip-Sync
+                          </label>
                         </div>
                         <button
                           type="button"
@@ -823,78 +813,22 @@ export function StageCastShots({
                 </div>
               </div>
 
-              {/* Character dialogue: the ONLY thing that moves a character's mouth. Narration never does. */}
-              <div className="space-y-2" data-testid="dialogue-editor">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-300">
-                    Character Dialogue ({shotDialogue.length})
-                  </span>
-                  <button
-                    type="button"
-                    disabled={shotSpeakerIds.length === 0}
-                    onClick={addDialogueLine}
-                    className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1 disabled:opacity-40"
-                  >
-                    <Plus className="w-3 h-3" /> Add Dialogue Line
-                  </button>
+              {(activeShot.crowds?.length || activeShot.sceneObjects?.length) ? (
+                <div className="rounded bg-[#0B0D12] border border-white/[0.06] px-3 py-2 text-[11px] text-slate-300 flex flex-wrap items-center gap-3">
+                  {activeShot.crowds?.length ? (
+                    <span>
+                      <strong className="text-amber-300">Formations:</strong>{' '}
+                      {activeShot.crowds.map((c) => `${c.label} (${c.count})`).join(', ')}
+                    </span>
+                  ) : null}
+                  {activeShot.sceneObjects?.length ? (
+                    <span>
+                      <strong className="text-amber-300">Scene Assets:</strong>{' '}
+                      {activeShot.sceneObjects.map((o) => o.label || o.kind).join(', ')}
+                    </span>
+                  ) : null}
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  Narration is not character dialogue: every character keeps a resting mouth while the narrator speaks.
-                  A character only lip-syncs during a line assigned to them here.
-                </p>
-                {shotDialogue.map(({ line, index }) => (
-                  <div key={line.id} className="flex flex-wrap items-center gap-2 rounded bg-[#0B0D12] border border-white/[0.08] px-2 py-1.5 text-[11px]">
-                    <select
-                      aria-label="Speaker"
-                      value={line.speakerId}
-                      onChange={(e) => patchDialogueLine(index, { speakerId: e.target.value })}
-                      className="bg-[#13161E] border border-white/[0.1] rounded px-1.5 py-1 text-amber-300"
-                    >
-                      {!shotSpeakerIds.includes(line.speakerId) && (
-                        <option value={line.speakerId}>{characters.find((c) => c.id === line.speakerId)?.name || line.speakerId} (not in shot)</option>
-                      )}
-                      {shotSpeakerIds.map((id) => (
-                        <option key={id} value={id}>
-                          {characters.find((c) => c.id === id)?.name || id}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      aria-label="Dialogue text"
-                      value={line.text}
-                      onChange={(e) => patchDialogueLine(index, { text: e.target.value, words: undefined })}
-                      className="flex-1 min-w-[10rem] rounded bg-[#13161E] border border-white/[0.1] px-2 py-1 text-white"
-                    />
-                    <input
-                      aria-label="Start seconds"
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      value={line.startSec}
-                      onChange={(e) => patchDialogueLine(index, { startSec: Number(e.target.value), words: undefined })}
-                      className="w-16 rounded bg-[#13161E] border border-white/[0.1] px-1.5 py-1 font-mono text-white"
-                    />
-                    <span className="text-slate-500">to</span>
-                    <input
-                      aria-label="End seconds"
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      value={line.endSec}
-                      onChange={(e) => patchDialogueLine(index, { endSec: Number(e.target.value), words: undefined })}
-                      className="w-16 rounded bg-[#13161E] border border-white/[0.1] px-1.5 py-1 font-mono text-white"
-                    />
-                    <button
-                      type="button"
-                      aria-label="Remove dialogue line"
-                      onClick={() => removeDialogueLine(index)}
-                      className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-500/10"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+              ) : null}
 
               {/* SFX Cues */}
               <div className="space-y-2">

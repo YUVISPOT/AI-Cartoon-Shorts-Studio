@@ -451,47 +451,7 @@ export function generateSrt(chunks: SubtitleChunk[]): string {
 
 const VISEME_CYCLE: LipSyncState['mouth'][] = ['o', 'grin', 'O', 'smile', 'dash', 'grin', 'o'];
 
-/** Resting mouth: nothing is being spoken by this character. */
-export const SILENT_LIP: LipSyncState = Object.freeze({ speaking: false, mouth: 'dash', openness: 0 }) as LipSyncState;
-
 /**
- * Syllable-driven mouth shape for ONE word that is being spoken at time `t`. Pure: it only reads the
- * word it is given, so it can be driven by any explicitly assigned dialogue line.
- */
-export function mouthForWord(word: { word: string; start: number; end: number }, t: number): LipSyncState {
-  const clean = word.word.toLowerCase().replace(/[^a-z]/g, '');
-  const dur = Math.max(0.08, word.end - word.start);
-  const u = Math.min(0.999, Math.max(0, (t - word.start) / dur));
-  const nSyl = Math.max(1, syl(word.word));
-  const phase = (u * nSyl) % 1;
-  // Quantized viseme inside syllable: open vowel peak in middle, soft transition at edges
-  if (phase < 0.14 || phase > 0.88) {
-    return { speaking: true, mouth: 'smile', openness: 0.25 };
-  }
-  if (/[ou]/i.test(clean) && !/[ae]/i.test(clean)) {
-    return { speaking: true, mouth: phase > 0.35 && phase < 0.7 ? 'O' : 'o', openness: 0.75 };
-  }
-  if (/[aei]/i.test(clean)) {
-    return { speaking: true, mouth: phase > 0.3 && phase < 0.75 ? 'grin' : 'O', openness: 0.9 };
-  }
-  return { speaking: true, mouth: 'o', openness: 0.6 };
-}
-
-/** The word active at time `t` in a word list, using the same 60 ms minimum window as subtitles. */
-export function activeWordAt<T extends { start: number; end: number }>(words: T[] | undefined, t: number): T | undefined {
-  return words?.find((w) => t >= w.start && t <= Math.max(w.start + 0.06, w.end));
-}
-
-/** Spreads `text` evenly (by syllable weight) across [start, end] when no word timings were supplied. */
-export function spreadWords(text: string, start: number, end: number): TimedWord[] {
-  return distributeWordsAcrossWindow(text, start, end);
-}
-
-/**
- * @deprecated Do NOT feed this narration/voiceover timing and apply the result to a character: narration
- * is not dialogue. It is kept only as a generic "word timing -> mouth shape" helper for tests. Character
- * mouths are driven exclusively by `getDialogueLipSync` (see ./dialogue.ts).
- *
  * Computes syllable-driven, frame-quantized mouth shapes synchronized to spoken words or speech segments.
  */
 export function getLipSyncAtFrame(
@@ -504,9 +464,24 @@ export function getLipSyncAtFrame(
   const t = Math.max(0, frame) / safeFps;
 
   // 1. Check active word if available
-  const activeWord = activeWordAt(timing?.words, t);
+  const activeWord = timing?.words?.find((w) => t >= w.start && t <= Math.max(w.start + 0.06, w.end));
   if (activeWord) {
-    return mouthForWord(activeWord, t);
+    const clean = activeWord.word.toLowerCase().replace(/[^a-z]/g, '');
+    const dur = Math.max(0.08, activeWord.end - activeWord.start);
+    const u = Math.min(0.999, Math.max(0, (t - activeWord.start) / dur));
+    const nSyl = Math.max(1, syl(activeWord.word));
+    const phase = (u * nSyl) % 1;
+    // Quantized viseme inside syllable: open vowel peak in middle, soft transition at edges
+    if (phase < 0.14 || phase > 0.88) {
+      return { speaking: true, mouth: 'smile', openness: 0.25 };
+    }
+    if (/[ou]/i.test(clean) && !/[ae]/i.test(clean)) {
+      return { speaking: true, mouth: phase > 0.35 && phase < 0.7 ? 'O' : 'o', openness: 0.75 };
+    }
+    if (/[aei]/i.test(clean)) {
+      return { speaking: true, mouth: phase > 0.3 && phase < 0.75 ? 'grin' : 'O', openness: 0.9 };
+    }
+    return { speaking: true, mouth: 'o', openness: 0.6 };
   }
 
   // 2. Fallback: active speech segment or phrase/shot narration when word-level timings are absent

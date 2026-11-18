@@ -10,10 +10,10 @@ interface ProjectDashboardProps {
   elevenlabsConfigured: boolean;
   elevenlabsVoices: ElevenLabsVoiceOption[];
   onOpenProject: (project: Project, stage?: number) => void;
-  onCreateProject: (data: { title: string; genre: string; targetDurationSec: number; biome: EnvironmentBiome }) => Promise<void>;
-  onAutoProduceNew: (data: AutoProducePayload) => Promise<void>;
-  onDeleteProject: (id: string) => Promise<void>;
-  onResetDemo: () => Promise<void>;
+  onCreateProject: (data: { title: string; genre: string; targetDurationSec: number; biome: EnvironmentBiome }) => Promise<boolean | void>;
+  onAutoProduceNew: (data: AutoProducePayload) => Promise<boolean | void>;
+  onDeleteProject: (id: string) => Promise<boolean | void>;
+  onResetDemo: () => Promise<boolean | void>;
 }
 
 const BIOMES: { id: EnvironmentBiome; label: string; desc: string }[] = [
@@ -23,6 +23,7 @@ const BIOMES: { id: EnvironmentBiome; label: string; desc: string }[] = [
   { id: 'castle_cliff', label: 'Castle Courtyard', desc: 'Stone battlements, twin towers & courtyard' },
   { id: 'desert_dunes', label: 'Desert Dunes & Oasis', desc: 'Rolling dunes, sandstone pillars & date palms' },
   { id: 'lab_workshop', label: 'Inventor Workshop', desc: 'Timber bench, copper coils, wall gears & warm lamp' },
+  { id: 'island_coast', label: 'Island Coastline & Sea', desc: 'Coastal grass island, sandy beach, open sea & ships' },
 ];
 
 const GEMINI_VOICES = [
@@ -84,14 +85,16 @@ export function ProjectDashboard({
     e.preventDefault();
     setCreating(true);
     try {
-      await onCreateProject({
+      const ok = await onCreateProject({
         title: title.trim() || 'Untitled Cartoon Short',
         genre,
         targetDurationSec: duration,
         biome,
       });
-      setShowCreate(false);
-      setTitle('');
+      if (ok !== false) {
+        setShowCreate(false);
+        setTitle('');
+      }
     } finally {
       setCreating(false);
     }
