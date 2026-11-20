@@ -17,7 +17,7 @@ import {
   type LightPreset,
 } from './storyCompiler';
 import { groundAt, ridgeH, sstep, terrainH } from './terrain';
-import { Pen, fxBurst, fxCreak, fxNote, fxPuff, fxRing, fxSplash, fxStars } from './toonbase';
+import { Pen, fxBurst, fxCreak, fxExplosion, fxHeat, fxNote, fxPuff, fxRing, fxSplash, fxStars } from './toonbase';
 import { analyzePixelLumaStats, type PixelLumaStats } from './frameReview';
 import {
   GRADE_PRESETS,
@@ -1804,6 +1804,8 @@ export class CartoonEngine {
       note: [220, 240],
       splash: [800, 800],
       ring: [600, 600],
+      explosion: [500, 500],
+      heat: [400, 400],
     };
     const [w, h] = FXSIZE[kind];
     const cv = document.createElement('canvas');
@@ -2048,7 +2050,7 @@ export class CartoonEngine {
     // Keep procedural animated pose drawing whenever the character acts, walks,
     // blinks, glances, gestures, tilts, speaks, or carries props so movement never freezes.
     if (
-      opts.talkMouth || opts.action || opts.prop || opts.rifle || opts.hammer || opts.pot || opts.flash ||
+      opts.talkMouth || opts.action || opts.prop || opts.rifle || opts.hammer || opts.pot || opts.flash || opts.faceTint || opts.steamEars || opts.sweatDrop ||
       opts.wave !== undefined ||
       (opts.swirl !== undefined && Number(opts.swirl) >= 0) ||
       (opts.armL && opts.armL !== 'hang') ||
@@ -2078,6 +2080,8 @@ export class CartoonEngine {
       case 'note': fxNote(p, s.seed || 0, s.col || '#1f2a44'); break;
       case 'splash': fxSplash(p, s.t ?? 0); break;
       case 'ring': fxRing(p, s.t ?? 0); break;
+      case 'explosion': fxExplosion(p, s.t ?? 0); break;
+      case 'heat': fxHeat(p, s.t ?? 0); break;
     }
   }
 
@@ -2289,14 +2293,121 @@ export class CartoonEngine {
       return g;
     }
 
+    const makeLabelTex = (headline: string, sub?: string, bg = '#f8f4e8', fg = '#18181b', border = '#241726') => {
+      const cv = document.createElement('canvas');
+      cv.width = 512;
+      cv.height = 384;
+      const ctx = cv.getContext('2d')!;
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(10, 10, cv.width - 20, cv.height - 20);
+      if (sub) {
+        ctx.fillStyle = '#991b1b';
+        ctx.font = 'bold 28px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(sub.slice(0, 32), cv.width / 2, 64);
+        ctx.fillRect(36, 82, cv.width - 72, 4);
+      }
+      ctx.fillStyle = fg;
+      ctx.font = '900 44px "Plus Jakarta Sans", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      const words = (headline || 'EXTRA!').split(/\s+/);
+      const lines: string[] = [];
+      let cur = '';
+      for (const w of words) {
+        const test = cur ? `${cur} ${w}` : w;
+        if (ctx.measureText(test).width > cv.width - 72 && cur) {
+          lines.push(cur);
+          cur = w;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) lines.push(cur);
+      const startY = sub ? 150 : 120;
+      lines.slice(0, 4).forEach((ln, li) => {
+        ctx.fillText(ln, cv.width / 2, startY + li * 54);
+      });
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.disposables.push(tex);
+      return tex;
+    };
+
     if (obj.kind === 'document') {
-      const scroll = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 1.35), sailCanvas);
-      scroll.position.set(0, 0.95, 0);
-      scroll.rotation.x = 0.25;
-      g.add(scroll);
+      if (obj.label) {
+        const tex = makeLabelTex(obj.label, 'OFFICIAL RECORD');
+        const mat = new THREE.MeshLambertMaterial({ map: tex });
+        this.disposables.push(mat);
+        const scroll = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.06, 1.35), mat);
+        scroll.position.set(0, 0.95, 0);
+        scroll.rotation.x = 0.25;
+        g.add(scroll);
+      } else {
+        const scroll = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 1.35), sailCanvas);
+        scroll.position.set(0, 0.95, 0);
+        scroll.rotation.x = 0.25;
+        g.add(scroll);
+      }
       const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10), this.objMat('sealRed', 0xdc2626));
       seal.position.set(0.22, 0.88, 0.35);
       g.add(seal);
+      markWorld(g);
+      return g;
+    }
+
+    if (obj.kind === 'newspaper') {
+      const tex = makeLabelTex(obj.label || 'BREAKING NEWS!', 'THE DAILY HERALD', '#f5f0e1', '#111827', '#27272a');
+      const mat = new THREE.MeshLambertMaterial({ map: tex });
+      this.disposables.push(mat);
+      const page = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 0.05), mat);
+      page.position.set(0, 1.15, 0);
+      g.add(page);
+      markWorld(g);
+      return g;
+    }
+
+    if (obj.kind === 'sign') {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 8), darkWood);
+      post.position.set(0, 1.1, 0);
+      g.add(post);
+      const tex = makeLabelTex(obj.label || 'NOTICE', undefined, '#fef3c7', '#1c1917', '#78350f');
+      const mat = new THREE.MeshLambertMaterial({ map: tex });
+      this.disposables.push(mat);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.05, 0.1), mat);
+      board.position.set(0, 2.15, 0.06);
+      g.add(board);
+      markWorld(g);
+      return g;
+    }
+
+    if (obj.kind === 'thermometer') {
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.85, 0.12), sailCanvas);
+      board.position.set(0, 1.25, 0);
+      g.add(board);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), this.objMat('thermoRed', 0xdc2626));
+      bulb.position.set(0, 0.55, 0.08);
+      g.add(bulb);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.25, 10), this.objMat('thermoRed', 0xdc2626));
+      col.position.set(0, 1.22, 0.08);
+      g.add(col);
+      markWorld(g);
+      return g;
+    }
+
+    if (obj.kind === 'train_track') {
+      for (let i = -3; i <= 3; i++) {
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.24), darkWood);
+        tie.position.set(0, 0.06, i * 0.72);
+        g.add(tie);
+      }
+      for (const rx of [-0.62, 0.62]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 5.2), ironMat);
+        rail.position.set(rx, 0.18, 0);
+        g.add(rail);
+      }
       markWorld(g);
       return g;
     }

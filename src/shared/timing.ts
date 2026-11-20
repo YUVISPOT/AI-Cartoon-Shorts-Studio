@@ -394,7 +394,7 @@ export function buildSubtitleChunks(
     const endsSentence = /[.!?]$/.test(w.word);
     const endsClause = /[,;:—]$/.test(w.word);
     const charLen = bucket.reduce((s, b) => s + b.word.length + 1, 0);
-    if (bucket.length >= 4 || charLen >= 26 || endsSentence || (endsClause && bucket.length >= 2)) {
+    if (bucket.length >= 3 || charLen >= 18 || endsSentence || (endsClause && bucket.length >= 2)) {
       flush();
     }
   }

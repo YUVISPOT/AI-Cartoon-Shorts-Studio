@@ -837,18 +837,19 @@ vec3 enc(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(
 void main(){
   if (abs(uWhip) > 0.05) {
     float peak = sin(clamp(alpha, 0.0, 1.0) * 3.14159265);
-    float blurSpan = peak * 0.045;
-    vec2 shiftA = vec2(uWhip * alpha * 0.06, 0.0);
-    vec2 shiftB = vec2(-uWhip * (1.0 - alpha) * 0.06, 0.0);
+    float blurSpan = peak * 0.085;
+    vec2 zoomUv = (vUv - 0.5) * (1.0 - peak * 0.06) + 0.5;
+    vec2 shiftA = vec2(uWhip * alpha * 0.14, 0.0);
+    vec2 shiftB = vec2(-uWhip * (1.0 - alpha) * 0.14, 0.0);
     vec3 cA = vec3(0.0);
     vec3 cB = vec3(0.0);
-    for (int i = -2; i <= 2; i++) {
-      float fi = float(i) * 0.5;
-      cA += ${sample0('tA', 'clamp(vUv + shiftA + vec2(fi * blurSpan, 0.0), vec2(0.0), vec2(1.0))')}.rgb;
-      cB += ${sample0('tB', 'clamp(vUv + shiftB + vec2(fi * blurSpan, 0.0), vec2(0.0), vec2(1.0))')}.rgb;
+    for (int i = -4; i <= 4; i++) {
+      float fi = float(i) * 0.25;
+      cA += ${sample0('tA', 'clamp(zoomUv + shiftA + vec2(fi * blurSpan, 0.0), vec2(0.0), vec2(1.0))')}.rgb;
+      cB += ${sample0('tB', 'clamp(zoomUv + shiftB + vec2(fi * blurSpan, 0.0), vec2(0.0), vec2(1.0))')}.rgb;
     }
-    cA *= 0.2;
-    cB *= 0.2;
+    cA /= 9.0;
+    cB /= 9.0;
     gl_FragColor = vec4(enc(mix(cA, cB, alpha)), 1.0);
   } else {
     vec2 uvA = (vUv - 0.5) * (1.0 - alpha * 0.015) + 0.5;

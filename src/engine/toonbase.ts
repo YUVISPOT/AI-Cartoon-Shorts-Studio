@@ -668,6 +668,57 @@ const animalSnout = (
   }
 };
 
+const FACE_TINT_MAP: Record<string, string> = {
+  purple: '#9333ea',
+  red: '#ef4444',
+  crimson: '#dc2626',
+  blue: '#60a5fa',
+  green: '#4ade80',
+  orange: '#fb923c',
+};
+
+export const resolveFaceSkin = (baseSkin: string, faceTint?: string): string => {
+  if (!faceTint || !faceTint.trim()) return baseSkin;
+  const key = faceTint.trim().toLowerCase();
+  const target = FACE_TINT_MAP[key] || (key.startsWith('#') && /^#[0-9a-f]{6}$/i.test(key) ? key : '');
+  if (!target) return baseSkin;
+  return mix(baseSkin, target, 0.72);
+};
+
+const drawSteamEars = (p: Pen, cx: number, cy: number, W: number, phase: number) => {
+  const u = W / 100;
+  const cycle = ((phase * 2.2) % 1 + 1) % 1;
+  for (const dir of [-1, 1]) {
+    for (let k = 0; k < 2; k++) {
+      const t = (cycle + k * 0.48) % 1;
+      const sx = cx + dir * (56 + t * 44) * u;
+      const sy = cy - (2 + t * 28 + Math.sin(t * Math.PI) * 6) * u;
+      const r = (9 + t * 14) * u;
+      p.g.save();
+      p.g.globalAlpha = Math.max(0.12, 1 - t * 0.88);
+      p.ell(sx, sy, r * 1.15, r * 0.9, '#f8fafc', 2.4 * u);
+      p.ell(sx + dir * r * 0.35, sy - r * 0.3, r * 0.72, r * 0.65, '#f1f5f9', 2.0 * u);
+      p.g.restore();
+    }
+  }
+};
+
+const drawSweatDrop = (p: Pen, x: number, y: number, u: number, phase: number) => {
+  const dropOffset = (((phase * 1.5) % 1) * 7) * u;
+  const dy = y + dropOffset;
+  p.poly(
+    [
+      [x, dy - 7 * u],
+      [x + 4.5 * u, dy + 2 * u],
+      [x, dy + 6.5 * u],
+      [x - 4.5 * u, dy + 2 * u],
+    ],
+    '#7dd3fc',
+    2.2 * u
+  );
+  p.dot(x - 1.3 * u, dy + 1.5 * u, 1.3 * u, '#ffffff');
+};
+
 export const faceFront = (
   p: Pen,
   cx: number,
@@ -1107,6 +1158,9 @@ export interface BodyFrontOpts {
   action?: string;
   aimSlope?: number;
   talkMouth?: string;
+  faceTint?: string;
+  steamEars?: boolean;
+  sweatDrop?: boolean;
 }
 
 const drawPigLeg = (
@@ -1255,7 +1309,7 @@ const drawPigFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) => {
   p.rot = Ah ? [rad(Ah), 300, hc + H.b * 0.7, cpx - 300, cpy - (hc + H.b * 0.7)] : null;
   animalHeadBehind(p, o, H, 300, hc, light, thick, ow, false);
   const hp = blobPts(300, hc, H);
-  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+  p.shadedFill(hp, headSkin, mul(headSkin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
   hatOn(p, o, hp, H, 300, hc, light, seed, facing, false);
   const brim = !!o.hat && o.hat !== 'none' && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap';
@@ -1464,9 +1518,13 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     action,
     aimSlope = 0,
     talkMouth,
+    faceTint,
+    steamEars = false,
+    sweatDrop = false,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
+  const headSkin = resolveFaceSkin(skin, faceTint);
   const two = Math.PI * 2;
   const lid = lidOf(blink);
   const H = headBlob(seed, Bd.a, facing);
@@ -1800,7 +1858,9 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     p.ell(306, crown + 0.06 * HH - 0.36 * HH, 0.36 * HH, 0.33 * HH, '#b4532f', 0.05 * HH);
   }
   const brim = !!o.hat && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap' && o.hat !== 'none';
-  faceFront(p, 300, hc, W, expr, facing, look, lid, brim, skin, o.moustache, o.build === 'stout', o, talkMouth);
+  faceFront(p, 300, hc, W, expr, facing, look, lid, brim, headSkin, o.moustache, o.build === 'stout', o, talkMouth);
+  if (steamEars) drawSteamEars(p, 300, hc, W, phase);
+  if (sweatDrop) drawSweatDrop(p, 300 + 42 * u * (facing || 1), hc - 22 * u, u, phase);
   if (swirl >= 0 && armR === 'temple' && arms[1]) {
     const [hx, hy] = arms[1].pts[2];
     const s: Pt[] = [];
@@ -1849,6 +1909,9 @@ export interface BodySideOpts {
   tilt?: number;
   wave?: number;
   bob?: number;
+  faceTint?: string;
+  steamEars?: boolean;
+  sweatDrop?: boolean;
 }
 
 const drawMuzzleFlash = (p: Pen, B0: Pt, B1: Pt, u: number) => {
@@ -1913,9 +1976,13 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     tilt = 0,
     wave,
     bob: extraBob = 0,
+    faceTint,
+    steamEars = false,
+    sweatDrop = false,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
+  const headSkin = resolveFaceSkin(skin, faceTint);
   const two = Math.PI * 2;
   const lid = lidOf(blink);
   const H: BlobSpec = { ...headBlob(seed, Bd.a, 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5) + headTilt) };
@@ -2172,7 +2239,7 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   hatBehind(p, o, H, hx, hc, light, thick, ow, true);
   animalHeadBehind(p, o, H, hx, hc, light, thick, ow, true);
   const hp = blobPts(hx, hc, H);
-  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+  p.shadedFill(hp, headSkin, mul(headSkin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
   if (o.beard) {
     const bk = o.beardSize ?? 1;
@@ -2183,7 +2250,9 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   }
   hatOn(p, o, hp, H, hx, hc, light, seed, 1, true);
   const brim = !!o.hat && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap' && o.hat !== 'none';
-  faceSide(p, hx, hc, W, expr, lid, brim, skin, o.moustache, o.build === 'stout', o, talkMouth);
+  faceSide(p, hx, hc, W, expr, lid, brim, headSkin, o.moustache, o.build === 'stout', o, talkMouth);
+  if (steamEars) drawSteamEars(p, hx, hc, W, phase);
+  if (sweatDrop) drawSweatDrop(p, hx - 30 * u, hc - 24 * u, u, phase);
   if (pot) {
     const px = hx + 4 * u;
     const py = crown + 0.05 * HH;
@@ -2320,4 +2389,40 @@ export const fxRing = (p: Pen, t: number) => {
     g.lineWidth = 9 * (1 - u) + 3;
     g.stroke();
   }
+};
+
+export const fxExplosion = (p: Pen, t: number) => {
+  const u = clamp(t, 0, 1);
+  const g = p.g;
+  const rOuter = 70 + 200 * Math.sin(Math.min(1, u * 1.2) * Math.PI * 0.5);
+  const alpha = u < 0.75 ? 1 : Math.max(0, 1 - (u - 0.75) / 0.25);
+  g.save();
+  g.globalAlpha = alpha;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + u * 0.8;
+    const dist = rOuter * 0.58;
+    p.ell(250 + Math.cos(a) * dist, 250 + Math.sin(a) * dist, rOuter * 0.42, rOuter * 0.38, '#ea580c', 6);
+  }
+  p.ell(250, 250, rOuter * 0.78, rOuter * 0.74, '#f97316', 7);
+  p.ell(250, 250, rOuter * 0.48, rOuter * 0.45, '#fef08a', 0);
+  p.ell(250, 250, rOuter * 0.24, rOuter * 0.22, '#ffffff', 0);
+  g.restore();
+};
+
+export const fxHeat = (p: Pen, t: number) => {
+  const g = p.g;
+  g.save();
+  for (let i = 0; i < 4; i++) {
+    const x0 = 90 + i * 75;
+    const phase = (t + i * 0.23) % 1;
+    const yBot = 360 - phase * 110;
+    const pts: Pt[] = [];
+    for (let s = 0; s <= 10; s++) {
+      const k = s / 10;
+      pts.push([x0 + Math.sin(k * Math.PI * 3 + phase * Math.PI * 4) * 14, yBot - k * 140]);
+    }
+    g.globalAlpha = Math.sin(phase * Math.PI) * 0.72;
+    p.stroke(pts, 7, i % 2 === 0 ? '#fb923c' : '#fef08a');
+  }
+  g.restore();
 };

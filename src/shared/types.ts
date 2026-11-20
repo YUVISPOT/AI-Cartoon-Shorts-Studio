@@ -231,6 +231,12 @@ export interface ShotActorPlacement {
   wide?: boolean;
   pull?: number;
   lipSync?: boolean;
+  /** Optional face color tint for exaggerated emotion (e.g. 'purple', 'red', 'blue', or hex). */
+  faceTint?: string;
+  /** Emit animated cartoon steam puffs from ears (rage/overwhelm). */
+  steamEars?: boolean;
+  /** Show an animated cartoon sweat drop on forehead/temple. */
+  sweatDrop?: boolean;
 }
 
 export interface ShotSfxCue {
@@ -285,6 +291,10 @@ export type SceneObjectKind =
   | 'lantern'
   | 'boulder'
   | 'table'
+  | 'newspaper'
+  | 'sign'
+  | 'thermometer'
+  | 'train_track'
   | 'custom_sprite';
 
 export interface SceneObjectPlacement {
@@ -373,7 +383,7 @@ export interface ShotSpec {
   crowds?: CrowdFormationSpec[];
   sceneObjects?: SceneObjectPlacement[];
   visualAnalysis?: SentenceVisualAnalysis;
-  fxHints?: ('burst' | 'chips' | 'puff' | 'smoke' | 'birds' | 'glow' | 'shards' | 'route_long' | 'route_short' | 'slab_fall' | 'wall_break')[];
+  fxHints?: ('burst' | 'chips' | 'puff' | 'smoke' | 'birds' | 'glow' | 'shards' | 'route_long' | 'route_short' | 'slab_fall' | 'wall_break' | 'steam_ears' | 'explosion' | 'heat')[];
   sfxCues: ShotSfxCue[];
 }
 

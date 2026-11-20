@@ -404,7 +404,9 @@ export interface FrameFx {
     | 'creak'
     | 'note'
     | 'splash'
-    | 'ring';
+    | 'ring'
+    | 'explosion'
+    | 'heat';
   pos: [number, number, number];
   size: number;
   t?: number;
@@ -1458,6 +1460,11 @@ export function compileShotPlanFrameForShotIndex(
     }
 
     if (act.swirl) opts.swirl = q(((f - a) / 14) % 1, 0.08);
+    if (act.faceTint) opts.faceTint = act.faceTint;
+    if (act.steamEars || ((shot.fxHints || []).includes('steam_ears') && (idx === 0 || act.expression === 'stern'))) {
+      opts.steamEars = true;
+    }
+    if (act.sweatDrop) opts.sweatDrop = true;
 
     const ayActor = groundAt(x, z, terrP, biome);
     if (
@@ -1692,6 +1699,29 @@ export function compileShotPlanFrameForShotIndex(
     const glowZ = actors.length > 0 ? shot.camEndLook[2] - 2.6 : shot.camEndLook[2];
     const glowY = actors.length > 0 ? shot.camEndLook[1] + 1.8 : shot.camEndLook[1] + 1.0;
     fx.push({ id: 'glow_scene', kind: 'glow', pos: [shot.camEndLook[0], glowY, glowZ], size: actors.length > 0 ? 6.5 : 9, alpha: actors.length > 0 ? 0.3 : 0.8 });
+  }
+  if (hints.includes('explosion')) {
+    const et = clamp((f - a) / Math.max(12, Math.min(36, b - a)), 0, 1);
+    fx.push({
+      id: 'explosion_scene',
+      kind: 'explosion',
+      pos: pullTo(cam.pos, [shot.camEndLook[0], cy + 1.6, shot.camEndLook[2]], 0.55),
+      size: 5.8,
+      t: q(et, 0.05),
+    });
+    if (f >= a && f < a + 10) {
+      kicks.push({ f: a, a: 0.055 });
+    }
+  }
+  if (hints.includes('heat')) {
+    const ht = ((f - a) % 30) / 30;
+    fx.push({
+      id: 'heat_scene',
+      kind: 'heat',
+      pos: pullTo(cam.pos, [center[0], cy + 1.0, center[1]], 0.4),
+      size: 2.8,
+      t: q(ht, 0.05),
+    });
   }
   if (shot.lighting === 'night' || shot.lighting === 'golden' || shot.lighting === 'memory') {
     for (let li = 0; li < (shot.sceneObjects || []).length; li++) {
