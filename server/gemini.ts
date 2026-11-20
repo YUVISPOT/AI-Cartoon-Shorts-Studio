@@ -773,7 +773,7 @@ const SHOT_ITEM_SCHEMA = {
     flashAtStart: { type: Type.BOOLEAN },
     fxHints: {
       type: Type.ARRAY,
-      items: { type: Type.STRING, enum: ['burst', 'chips', 'puff', 'smoke', 'birds', 'glow', 'shards'] },
+      items: { type: Type.STRING, enum: ['burst', 'chips', 'puff', 'smoke', 'birds', 'glow', 'shards', 'steam_ears', 'explosion', 'heat'] },
     },
     actors: {
       type: Type.ARRAY,
@@ -800,6 +800,9 @@ const SHOT_ITEM_SCHEMA = {
           armL: { type: Type.STRING, enum: ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'] },
           armR: { type: Type.STRING, enum: ['hang', 'hip', 'belly', 'point', 'temple', 'up', 'pot', 'shoulder', 'chin', 'knee'] },
           prop: { type: Type.STRING, enum: ['shako', 'icecream', 'hammer', 'pot', 'rifle', 'musket', 'shotgun', 'pistol', 'sword', 'document', 'quill'] },
+          faceTint: { type: Type.STRING },
+          steamEars: { type: Type.BOOLEAN },
+          sweatDrop: { type: Type.BOOLEAN },
         },
         required: ['characterId', 'view', 'x', 'z', 'mode', 'expression'],
       },
@@ -832,7 +835,7 @@ const SHOT_ITEM_SCHEMA = {
         properties: {
           kind: {
             type: Type.STRING,
-            enum: ['warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document', 'flag', 'cannon', 'tree', 'crate', 'lantern', 'boulder', 'table'],
+            enum: ['warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document', 'flag', 'cannon', 'tree', 'crate', 'lantern', 'boulder', 'table', 'newspaper', 'sign', 'thermometer', 'train_track'],
           },
           x: { type: Type.NUMBER },
           z: { type: Type.NUMBER },
@@ -1065,6 +1068,7 @@ Strict Visual Completeness & Framing Rules:
    - 3-PLANE DEPTH FRAMING: Stage foreground depth (trees, lanterns, crates, boulders, tables slightly off-center in front/side), clear midground action, and background landmarks/crowds/structures behind subjects for rich parallax.
    - EYE-LINE & REACTION BEATS: Give non-speaking actors lookAtTargetId pointing at the speaker or focal object, plus expressive reactions (shock, worried, mock, squint, grin, relief, strain) instead of deadpan neutral stares.
    - ACT LIGHTING & MOTIVATED TRANSITIONS: Progress lighting across story beats when time or mood shifts (morning -> day -> golden -> night, or memory for flashbacks). Set transition ('dissolve' for time/memory/lighting shifts, 'whip' for sharp twists/impacts, 'glide' for smooth spatial continuation, 'cut' for snappy dialogue cuts) and energy ('calm'|'balanced'|'dynamic').
+   - VIRAL SHORTS VISUAL PUNCH: Use Dutch-angle rollDeg (±5..12) on dramatic/shock/climax beats, 'whip' transitions for rapid location jumps, actor faceTint ('purple'|'red') + steamEars:true for extreme anger/rage, sweatDrop:true for tension/worry, readable 'newspaper'/'sign' sceneObjects with bold label text when headlines or signs appear, and fxHints 'explosion' or 'heat' for fiery/thermal climaxes.
    - Wide fleet/army/camp scenes: elevated 3/4 crane/overlook (distance 26m..45m, camera height 9m..13.5m, fov 44..48) looking slightly down across shore troops toward separated broadside warships in open sea.
    - Medium action/shooting/confrontation scenes: 3/4 diagonal angle (cam X offset ±0.8m..±1.5m, distance 10m..14m, fov 40..42, look Y ~1.05m for humans, ~0.62m for low animals) keeping shooter + target + props framed above the bottom 15% caption band.
    - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk or face (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.`,
