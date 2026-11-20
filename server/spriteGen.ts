@@ -6,10 +6,30 @@ import {
   globalAssetLibrary,
   type VisualAssetDef,
 } from '../src/engine/assetLibrary';
-import { getAiClient } from './gemini';
+import { getAiClient, isRateLimitError, isZeroQuotaError, withGeminiRetry } from './gemini';
 
 const ASSETS_DIR = path.resolve(process.cwd(), 'data', 'assets');
 const MANIFEST_PATH = path.join(ASSETS_DIR, 'manifest.json');
+const ZERO_QUOTA_COOLDOWN_MS = 10 * 60 * 1000;
+
+let quotaCooldownUntil = 0;
+let quotaCooldownKeyFingerprint = '';
+
+function currentKeyFingerprint(): string {
+  const key = process.env.GEMINI_API_KEY?.trim() || '';
+  return key ? `${key.length}:${key.slice(-6)}` : '';
+}
+
+export function isImageQuotaCoolingDown(): boolean {
+  const fp = currentKeyFingerprint();
+  if (!fp || fp !== quotaCooldownKeyFingerprint) return false;
+  return Date.now() < quotaCooldownUntil;
+}
+
+export function resetSpriteQuotaCooldown(): void {
+  quotaCooldownUntil = 0;
+  quotaCooldownKeyFingerprint = '';
+}
 
 export interface GenerateSpriteRequest {
   /** Optional stable identity key; useful when two assets share the same display name. */
@@ -68,21 +88,46 @@ export async function listCachedAssets(): Promise<VisualAssetDef[]> {
   return globalAssetLibrary.listAll();
 }
 
+export async function findCachedSpriteAsset(req: {
+  key?: string;
+  assetId?: string;
+  name: string;
+  category: VisualAssetDef['category'];
+}): Promise<VisualAssetDef | undefined> {
+  await initAssetLibraryCache();
+  const id = req.assetId || buildStableAssetId(req.category, req.key || req.name);
+  const existing =
+    globalAssetLibrary.getAsset(id) ||
+    (!req.key && !req.assetId ? globalAssetLibrary.findMatchingAsset(req.name, req.category) : undefined);
+  if (existing && existing.source === 'ai_image' && existing.localPath && fsSync.existsSync(existing.localPath)) {
+    return existing;
+  }
+  return undefined;
+}
+
 export async function generateOrReuseSpriteAsset(req: GenerateSpriteRequest): Promise<SpriteGenResult> {
   await initAssetLibraryCache();
   const id = req.assetId || buildStableAssetId(req.category, req.key || req.name);
 
   if (!req.forceRegenerate) {
-    const existing =
-      globalAssetLibrary.getAsset(id) ||
-      (!req.key && !req.assetId ? globalAssetLibrary.findMatchingAsset(req.name, req.category) : undefined);
-    if (existing && existing.source === 'ai_image' && existing.localPath && fsSync.existsSync(existing.localPath)) {
+    const existing = await findCachedSpriteAsset(req);
+    if (existing) {
       return { asset: existing, reused: true };
     }
   }
 
   const ai = getAiClient();
   const model = process.env.GEMINI_IMAGE_MODEL?.trim() || 'gemini-3.1-flash-lite-image';
+
+  if (!req.forceRegenerate && isImageQuotaCoolingDown()) {
+    const cooldownErr = new Error(
+      `Image generation skipped: ${model} requires a paid-tier Gemini API key (free-tier quota limit: 0).`
+    ) as Error & { status?: number; isQuotaZero?: boolean };
+    cooldownErr.status = 429;
+    cooldownErr.isQuotaZero = true;
+    throw cooldownErr;
+  }
+
   const prompt = req.category === 'character'
     ? [
         `Create the canonical full-body character model sprite for ${req.name}.`,
@@ -98,17 +143,46 @@ export async function generateOrReuseSpriteAsset(req: GenerateSpriteRequest): Pr
         'Clean bold ink outlines, vibrant flat cel-shading, isolated single subject centered on a pure solid white background (#FFFFFF) with no text, no labels, no watermark, and no scenery clutter.',
       ].join(' ');
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: {
-      parts: [{ text: prompt }],
-    },
-    config: {
-      imageConfig: {
-        aspectRatio: req.aspectRatio || (req.category === 'character' ? '9:16' : '1:1'),
-      },
-    },
-  });
+  let response;
+  try {
+    response = await withGeminiRetry(
+      `spriteGen:${req.name}`,
+      async (_attempt, activeModel) =>
+        ai.models.generateContent({
+          model: activeModel,
+          contents: {
+            parts: [{ text: prompt }],
+          },
+          config: {
+            imageConfig: {
+              aspectRatio: req.aspectRatio || (req.category === 'character' ? '9:16' : '1:1'),
+            },
+          },
+        }),
+      { maxAttempts: 2, models: [model] }
+    );
+  } catch (err) {
+    if (isZeroQuotaError(err)) {
+      quotaCooldownKeyFingerprint = currentKeyFingerprint();
+      quotaCooldownUntil = Date.now() + ZERO_QUOTA_COOLDOWN_MS;
+      const quotaErr = new Error(
+        `Gemini image model (${model}) requires a paid-tier API key (free-tier quota limit: 0). Select a billing-enabled API key in Settings > Secrets, or rely on animated procedural rigs.`
+      ) as Error & { status?: number; isQuotaZero?: boolean };
+      quotaErr.status = 429;
+      quotaErr.isQuotaZero = true;
+      throw quotaErr;
+    }
+    if (isRateLimitError(err)) {
+      const rateErr = new Error(
+        `Gemini image model (${model}) rate limit exceeded. Retaining procedural fallback.`
+      ) as Error & { status?: number };
+      rateErr.status = 429;
+      throw rateErr;
+    }
+    throw err;
+  }
+
+  quotaCooldownUntil = 0;
 
   const parts = response.candidates?.[0]?.content?.parts ?? [];
   const imagePart = parts.find((p) => p.inlineData?.data);

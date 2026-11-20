@@ -376,6 +376,10 @@ const hammerDraw = (p: Pen, g: Pt, ang: number, L: number, u: number): Pt => {
 };
 
 export interface BodyFrontXOpts {
+  phase?: number;
+  lift?: number;
+  stride?: number;
+  wave?: number;
   expr?: string;
   look?: number;
   blink?: boolean | number;
@@ -419,6 +423,9 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     return;
   }
   const {
+    phase = 0,
+    lift = 60,
+    wave,
     expr = 'neutral',
     look = 0,
     blink = false,
@@ -432,19 +439,31 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     armR = 'hang',
     hammer = null,
     swirl = -1,
-    bob = 0,
+    bob: extraBob = 0,
     pot = false,
     talkMouth,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
+  const two = Math.PI * 2;
   const lid = lidOf(blink);
   const H = headBlob(seed, Bd.a, facing);
   const W = 2 * H.a;
   const HH = 2 * H.b;
   const u = W / 100;
+  const tall = (1 + Bd.torso + Bd.legs) * HH;
   const sole = 975;
-  const torsoBot = mode === 'sit' ? sole - 0.22 * HH : sole - Bd.legs * HH + bob;
+  const isRun = mode === 'run';
+  const isWalky = mode === 'walk' || mode === 'march' || mode === 'stroll' || isRun;
+  const walkBob =
+    (isRun
+      ? -0.028 * tall * Math.abs(Math.sin(two * phase))
+      : mode === 'march'
+      ? 0.025 * tall * Math.cos(2 * two * phase)
+      : isWalky
+      ? 0.015 * tall * Math.cos(2 * two * phase)
+      : 0) + extraBob;
+  const torsoBot = mode === 'sit' ? sole - 0.22 * HH + extraBob * 0.4 : sole - Bd.legs * HH + walkBob;
   const chin = torsoBot - Bd.torso * HH;
   const hc = chin - H.b;
   const crown = hc - H.b;
@@ -479,9 +498,14 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     for (const dx of [-6, 0, 6]) p.stroke([[300 + dx * u, hipY + 0.2 * HH], [300 + dx * 1.6 * u, sole - 0.12 * HH]], 1.6 * u, mul(o.sari, [0.7, 0.7, 0.75]));
   } else {
     const hem = hipY + (o.shorts ? 0.3 : 0.7) * (sole - hipY);
-    for (const side of [-1, 1]) {
-      const fx = 300 + side * 20 * u;
-      const fy = sole - 4 * u;
+    const L = isRun ? lift * 1.48 : mode === 'march' ? lift * 1.25 : isWalky ? lift * 0.65 : 0;
+    for (const [side, ph] of [
+      [-1, 0],
+      [1, 0.5],
+    ]) {
+      const up = isWalky ? Math.max(0, Math.sin(two * (phase + ph))) * L : 0;
+      const fx = 300 + side * (isRun ? 23 : 20) * u;
+      const fy = sole - 4 * u - up;
       p.stroke([[300 + side * 15 * u, hem - 10 * u], [fx, fy]], 5.6 * u, skinLeg);
       foot(fx, fy + 3 * u, side);
     }
@@ -503,16 +527,25 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     }
   }
 
-  p.rot = tilt ? [rad(tilt), 300, hipY] : null;
+  const walkSway = isRun ? 2.8 * Math.sin(two * phase) : mode === 'march' ? 1.6 * Math.sin(two * phase) : isWalky ? 1.0 * Math.sin(two * phase) : 0;
+  const A = tilt + walkSway;
+  p.rot = A ? [rad(A), 300, hipY] : null;
   const long = o.kurta ? 0.22 * HH : 0;
   const T = { a: ((Bd.tw / 2) * W) / 1.06, b: 0.5 * (torsoBot + long - (chin - 0.25 * HH)), nTop: 2.2, nBot: 2.6, egg: 0.12, asym: 0.04 * facing, rot: 0, noise: 0.006, seed: seed + 7 };
   const tcx = 300 + 3 * u * facing;
   const tcy = torsoBot + long - T.b;
   const tp = blobPts(tcx, tcy, T);
   const sh = (side: number): Pt => [tcx + side * 0.85 * T.a, chin + 0.12 * HH];
+  const sw = isRun ? Math.sin(two * phase) * 1.45 : isWalky ? Math.sin(two * phase) : 0;
   const pose = (name: string, side: number): { pts: [Pt, Pt, Pt]; front: boolean; finger?: boolean; late?: boolean } => {
     const S = sh(side);
     const X = (k: number) => tcx + side * k;
+    if (side === 1 && name === 'hang' && wave !== undefined) {
+      return {
+        pts: [S, [tcx + 1.1 * T.a + 10 * u + 3 * u * wave, S[1] - 0.22 * HH], [tcx + 1.18 * T.a + 16 * u + 12 * u * wave, S[1] - 0.6 * HH]],
+        front: false,
+      };
+    }
     switch (name) {
       case 'hip': return { pts: [S, [X(1.25 * T.a + 12 * u), S[1] + 0.34 * HH], [X(0.92 * T.a), torsoBot - 0.28 * HH]], front: true };
       case 'belly': return { pts: [S, [X(1.12 * T.a + 6 * u), S[1] + 0.42 * HH], [X(0.22 * T.a), torsoBot - 0.36 * HH]], front: true };
@@ -524,8 +557,10 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
       case 'chin': return { pts: [S, [X(1.15 * T.a + 6 * u), S[1] + 0.36 * HH], [300 + side * 0.35 * H.a, chin + 0.02 * HH]], front: true };
       case 'knee': return { pts: [S, [X(1.1 * T.a + 8 * u), S[1] + 0.34 * HH], [X(1.3 * T.a + 10 * u), torsoBot + 0.02 * HH]], front: false };
       default: {
-        const ex = tcx + side * (1.12 * T.a + 4 * u);
-        return { pts: [S, [ex, S[1] + 0.48 * HH], [ex + side * 3 * u, chin + 1.04 * HH]], front: false };
+        const fwd = side < 0 ? -sw : sw;
+        const ex = tcx + side * (1.12 * T.a + (isRun ? 8 : 4) * u);
+        const hx = ex + side * 3 * u - side * 6 * u * Math.max(0, fwd) + side * 4 * u * Math.max(0, -fwd);
+        return { pts: [S, [ex, S[1] + (isRun ? 0.36 : 0.48) * HH], [hx, chin + (isRun ? 0.78 : 1.04) * HH - Math.abs(fwd) * (isRun ? 14 : 9) * u]], front: false };
       }
     }
   };
@@ -566,8 +601,8 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     p.dot(hx, hy, 3.6 * u, skin);
   }
 
-  const Ah = tilt + headTilt;
-  const [cpx, cpy] = rotAbout([300, chin], rad(tilt), [300, hipY]);
+  const Ah = A + headTilt;
+  const [cpx, cpy] = rotAbout([300, chin], rad(A), [300, hipY]);
   p.rot = Ah ? [rad(Ah), 300, chin, cpx - 300, cpy - chin] : null;
   if (o.sari) palluBehind(p, o, H, 300, hc, light, thick, ow, false);
   const hp = blobPts(300, hc, H);
@@ -583,7 +618,7 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
   if (o.pagri) pagriOn(p, o, hp, H, 300, hc, light, false, facing);
   if (o.sari) palluFront(p, o, hp, H, 300, hc, light, false);
   if (pot) potDraw(p, 300 + 6 * u, crown + 0.06 * HH, 0.36 * HH);
-  p.rot = tilt ? [rad(tilt), 300, hipY] : null;
+  p.rot = A ? [rad(A), 300, hipY] : null;
   for (const a of arms) if (a.late) drawArm(a);
   if (swirl >= 0 && armR === 'temple') {
     const [hx, hy] = arms[1].pts[2];
@@ -617,6 +652,10 @@ export interface BodySideXOpts {
   action?: string;
   aimSlope?: number;
   talkMouth?: string;
+  headTilt?: number;
+  tilt?: number;
+  wave?: number;
+  bob?: number;
 }
 
 export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) => {
@@ -639,12 +678,12 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
     bodySide(p, o, opts);
     return;
   }
-  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, k = 0, stride = 1, light = DEF_LIGHT, seed = 1, lean0 = 0, pot = false, talkMouth } = opts;
+  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, k = 0, stride = 1, light = DEF_LIGHT, seed = 1, lean0 = 0, pot = false, talkMouth, headTilt = 0, tilt = 0, armR, wave, bob: extraBob = 0 } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
   const two = Math.PI * 2;
   const lid = lidOf(blink);
-  const H = { ...headBlob(seed, Bd.a, 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5)) };
+  const H = { ...headBlob(seed, Bd.a, 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5) + headTilt) };
   const W = 2 * H.a;
   const HH = 2 * H.b;
   const u = W / 100;
@@ -656,35 +695,43 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
   const l1 = legLen / 2;
   const l2 = legLen / 2;
   const legs: { ank: Pt; pitch: number; near: boolean }[] = [];
-  let hipY = ankY - legLen * 0.995;
-  let lean = lean0;
+  let hipY = ankY - legLen * 0.995 + extraBob * 0.5;
+  let lean = lean0 + tilt * 0.45;
   let nearFwd = 0;
 
-  if (mode === 'walk') {
-    const S = 370 * stride * 0.85;
-    const liftH = 26;
+  const isRun = mode === 'run';
+  const isWalky = mode === 'walk' || mode === 'march' || mode === 'stroll' || isRun;
+  if (isWalky) {
+    const S = (isRun ? 415 : 370 * (mode === 'march' ? 1 : 0.85)) * stride;
+    const liftH = isRun ? 42 : mode === 'march' ? 38 : mode === 'stroll' ? 18 : 26;
     const st = (ph: number) => {
       const c = (((phase + ph) % 1) + 1) % 1;
-      if (c < 0.5) {
-        const s = c / 0.5;
+      const stanceFrac = isRun ? 0.42 : 0.5;
+      if (c < stanceFrac) {
+        const s = c / stanceFrac;
         return { x: S / 2 - S * s, h: 0, stance: true, s };
       }
-      const s = (c - 0.5) / 0.5;
+      const s = (c - stanceFrac) / (1 - stanceFrac);
       return { x: -S / 2 + S * s - (S / Math.PI) * Math.sin(2 * Math.PI * s), h: liftH * Math.sin(Math.PI * s), stance: false, s };
     };
     const nL = st(0);
     const fL = st(0.5);
     const stance = nL.stance ? nL : fL;
-    const Leff = legLen * (1 - 0.03 * Math.sin(Math.PI * stance.s));
-    hipY = ankY - Math.sqrt(Math.max(1, Leff * Leff - stance.x * stance.x));
+    const Leff = legLen * (1 - (isRun ? 0.06 : 0.03) * Math.sin(Math.PI * stance.s));
+    const bounceY = isRun ? -16 * Math.abs(Math.sin(two * phase)) : 0;
+    hipY = ankY - Math.sqrt(Math.max(1, Leff * Leff - stance.x * stance.x)) + bounceY;
     for (const [L, near] of [
       [fL, false],
       [nL, true],
     ] as const) {
-      legs.push({ ank: [300 + L.x, ankY - L.h], pitch: L.stance ? 0 : rad(30 * Math.sin(Math.PI * L.s) * (1 - 1.6 * L.s)), near });
+      legs.push({ ank: [300 + L.x, ankY - L.h], pitch: L.stance ? 0 : rad((isRun ? 42 : 30) * Math.sin(Math.PI * L.s) * (1 - 1.6 * L.s)), near });
     }
-    lean += 3 + 2 * Math.cos(2 * two * phase);
+    lean += (isRun ? 11 : mode === 'march' ? 4 : 3) + (isRun ? 3.5 : 2) * Math.cos(2 * two * phase);
     nearFwd = nL.x / (S / 2);
+  } else if (mode === 'sit') {
+    hipY = ankY - 0.56 * legLen + extraBob * 0.4;
+    legs.push({ ank: [300 + 38 * u, ankY], pitch: 0, near: false }, { ank: [300 + 46 * u, ankY], pitch: 0, near: true });
+    lean -= 2;
   } else if (mode === 'hammer') {
     hipY = ankY - 0.9 * legLen;
     legs.push({ ank: [300 - 0.42 * legLen, ankY], pitch: 0, near: false }, { ank: [300 + 0.36 * legLen, ankY], pitch: 0, near: true });
@@ -701,7 +748,7 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
   p.rot = null;
   const skinLeg = mix(skin, INK, 0.1);
   const skinFar = mix(skin, INK, 0.3);
-  const knees = legs.map((L) => ik(hip, L.ank, l1, l2));
+  const knees = legs.map((L) => (mode === 'sit' ? [300 + l1 * 0.9 + (L.near ? 4 : -4) * u, hipY + 8 * u] as Pt : ik(hip, L.ank, l1, l2)));
   const footS = (L: { ank: Pt; pitch: number }, near: boolean) => {
     const c = Math.cos(L.pitch);
     const s = Math.sin(L.pitch);
@@ -746,7 +793,7 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
   const aLen = 0.95 * HH;
   const swingArm = (ang: number): [Pt, Pt, Pt] => {
     const e: Pt = [S[0] + Math.sin(ang) * aLen * 0.5, S[1] + Math.cos(ang) * aLen * 0.5];
-    const a2 = ang + rad(16) * Math.sign(ang || 1);
+    const a2 = ang + rad(isRun ? 42 : 16) * Math.sign(ang || 1);
     return [S, e, [e[0] + Math.sin(a2) * aLen * 0.5, e[1] + Math.cos(a2) * aLen * 0.5]];
   };
   const hand = (q: Pt, col: string) => {
@@ -772,9 +819,25 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
   } else if (pot) {
     far = [S, [S[0] - 22 * u, S[1] - 0.32 * HH], [300 - 30 * u, crown - 0.08 * HH]];
     near = swingArm(rad(-25) * nearFwd);
+  } else if (wave !== undefined) {
+    near = [S, [S[0] + 0.22 * HH + 3 * u * wave, S[1] - 0.24 * HH], [S[0] + 0.34 * HH + 10 * u * wave, S[1] - 0.62 * HH]];
+    far = null;
+  } else if (armR === 'point') {
+    near = [S, [S[0] + 0.42 * HH, S[1] - 0.04 * HH], [S[0] + 0.88 * HH, S[1] - 0.12 * HH]];
+    far = null;
+  } else if (armR === 'up') {
+    near = [S, [S[0] + 0.25 * HH, S[1] - 0.35 * HH], [S[0] + 0.35 * HH, S[1] - 0.78 * HH]];
+    far = null;
+  } else if (armR === 'belly') {
+    near = [S, [S[0] - 8 * u, S[1] + 0.42 * HH], [tcx + 0.85 * T.a, torsoBot - 0.36 * HH]];
+    far = null;
+  } else if (mode === 'sit') {
+    near = [S, [S[0] + 14 * u, S[1] + 0.38 * HH], [S[0] + 34 * u, torsoBot + 0.02 * HH]];
+    far = [S, [S[0] + 10 * u, S[1] + 0.34 * HH], [S[0] + 28 * u, torsoBot + 0.04 * HH]];
   } else {
-    near = swingArm(rad(-28) * nearFwd);
-    far = mode === 'walk' ? swingArm(rad(28) * nearFwd) : null;
+    const armAng = isRun ? -44 : -28;
+    near = swingArm(rad(armAng) * nearFwd);
+    far = isWalky ? swingArm(rad(-armAng) * nearFwd) : null;
   }
 
   if (far) {

@@ -11,6 +11,13 @@ import { buildProjectAudio } from './audioSynth';
 import { generateCharacterModelAssets } from './characterModels';
 import { generateElevenLabsNarration } from './elevenlabs';
 import { generateShotPlan, generateTtsNarration } from './gemini';
+import {
+  autoRepairPlanIssues,
+  formatRenderedPixelQaSummary,
+  reviewShotPlanFrames,
+  type FrameReviewReport,
+  type PixelLumaStats,
+} from '../src/engine/frameReview';
 import { ensureProjectDirs, findRawVoiceFile, getProject, projectPaths, saveProject } from './storage';
 
 const execFileAsync = promisify(execFile);
@@ -66,6 +73,42 @@ export interface RenderCacheMeta {
   shotRanges: [number, number][];
 }
 
+export const RENDER_CACHE_VERSION = 3;
+
+let tmpWriteSeq = 0;
+
+export async function atomicWriteFile(targetPath: string, data: Buffer | string): Promise<void> {
+  const tmpPath = `${targetPath}.tmp.${process.pid}.${++tmpWriteSeq}`;
+  try {
+    await fs.writeFile(tmpPath, data);
+    await fs.rename(tmpPath, targetPath);
+  } catch (err) {
+    await fs.unlink(tmpPath).catch(() => undefined);
+    throw err;
+  }
+}
+
+export interface MidpointRenderGroup {
+  frame: number;
+  stillIndices: number[];
+}
+
+export function dedupeMidpointFrames(
+  shots: ReadonlyArray<{ startFrame: number; endFrame: number }>,
+  totalFrames: number
+): MidpointRenderGroup[] {
+  const maxFrame = Math.max(0, totalFrames - 1);
+  const byFrame = new Map<number, number[]>();
+  for (let idx = 0; idx < shots.length; idx++) {
+    const s = shots[idx];
+    const f = Math.min(Math.max(0, Math.round((s.startFrame + s.endFrame) / 2)), maxFrame);
+    const list = byFrame.get(f);
+    if (list) list.push(idx);
+    else byFrame.set(f, [idx]);
+  }
+  return Array.from(byFrame.entries()).map(([frame, stillIndices]) => ({ frame, stillIndices }));
+}
+
 export function computeRenderSignature(
   shotPlan: ShotPlan,
   timing: TimingSummary | null | undefined,
@@ -95,7 +138,7 @@ export function computeRenderSignature(
   });
 
   return {
-    version: 2,
+    version: RENDER_CACHE_VERSION,
     resolution,
     totalFrames: shotPlan.totalFrames,
     shotHashes,
@@ -107,7 +150,7 @@ export function computeStaleFrames(prevMeta: RenderCacheMeta | null, nextMeta: R
   const stale = new Set<number>();
   if (
     !prevMeta ||
-    prevMeta.version !== 2 ||
+    prevMeta.version !== RENDER_CACHE_VERSION ||
     prevMeta.resolution !== nextMeta.resolution ||
     prevMeta.shotHashes.length !== nextMeta.shotHashes.length
   ) {
@@ -181,21 +224,27 @@ async function renderContactSheetOnPage(
   project: Project,
   stillsDir: string,
   outSheetPath: string
-): Promise<void> {
+): Promise<PixelLumaStats[]> {
   const shots = project.shotPlan?.shots || [];
-  if (!shots.length) return;
+  if (!shots.length) return [];
 
   const oldStills = await fs.readdir(stillsDir).catch(() => [] as string[]);
   await Promise.all(oldStills.map((f) => fs.unlink(path.join(stillsDir, f)).catch(() => undefined)));
 
   const stillFiles: string[] = [];
+  const pixelStats: PixelLumaStats[] = [];
   for (let i = 0; i < shots.length; i++) {
     const s = shots[i];
     const mid = Math.min(Math.max(0, Math.round((s.startFrame + s.endFrame) / 2)), (project.shotPlan?.totalFrames || 1) - 1);
-    const dataUrl = await page.evaluate((f: number) => window.renderFrame!(f), mid);
+    const { dataUrl, stats } = await page.evaluate((f: number) => {
+      const url = window.renderFrame!(f);
+      const st = window.sampleFrameStats ? window.sampleFrameStats() : null;
+      return { dataUrl: url, stats: st };
+    }, mid);
+    if (stats) pixelStats.push(stats);
     const b64 = dataUrl.split(',')[1];
     const file = path.join(stillsDir, `still_${String(i).padStart(3, '0')}.jpg`);
-    await fs.writeFile(file, Buffer.from(b64, 'base64'));
+    await atomicWriteFile(file, Buffer.from(b64, 'base64'));
     stillFiles.push(file);
   }
 
@@ -213,11 +262,40 @@ async function renderContactSheetOnPage(
     '3',
     outSheetPath,
   ]);
+  return pixelStats;
+}
+
+export async function runProjectFrameReview(projectId: string): Promise<{
+  report: FrameReviewReport;
+  project: Project;
+}> {
+  const project = await getProject(projectId);
+  if (!project) throw new Error('Project not found');
+  if (!project.shotPlan?.shots?.length) {
+    throw new Error('Project has no shotPlan to review.');
+  }
+  let report = reviewShotPlanFrames(project.shotPlan, project.timing);
+  if (
+    !project.shotPlan.usesMountainManDemo &&
+    report.issues.some(
+      (i) => i.code === 'TERRAIN_CLIPPING' || i.code === 'FROZEN_SHOT' || i.code === 'REPETITIVE_FRAMING'
+    )
+  ) {
+    project.shotPlan = autoRepairPlanIssues(project.shotPlan, report);
+    report = reviewShotPlanFrames(project.shotPlan, project.timing);
+  }
+  project.render = {
+    ...project.render,
+    qaSummary: report.summary,
+    updatedAt: new Date().toISOString(),
+  };
+  await saveProject(project);
+  return { report, project };
 }
 
 export async function generateContactSheet(projectId: string, port = 3000): Promise<Project> {
-  const project = await getProject(projectId);
-  if (!project) throw new Error('Project not found');
+  const reviewed = await runProjectFrameReview(projectId);
+  const project = reviewed.project;
   if (!project.shotPlan?.shots?.length) {
     throw new Error('Generate or load a Shot Plan first before creating a contact sheet.');
   }
@@ -231,8 +309,9 @@ export async function generateContactSheet(projectId: string, port = 3000): Prom
     const renderErr = await page.evaluate(() => window.renderError);
     if (renderErr) throw new Error(`WebGL engine failed to initialize: ${renderErr}`);
 
-    await renderContactSheetOnPage(page, project, paths.stillsDir, paths.contactSheet);
-    const updated = await updateRenderStatus(projectId, { hasContactSheet: true });
+    const pixelStats = await renderContactSheetOnPage(page, project, paths.stillsDir, paths.contactSheet);
+    const qaSummary = formatRenderedPixelQaSummary(reviewed.report, pixelStats);
+    const updated = await updateRenderStatus(projectId, { hasContactSheet: true, qaSummary });
     return updated || project;
   } finally {
     await browser.close();
@@ -281,7 +360,7 @@ export async function startRenderJob(
         staleFrames.map((f) => fs.unlink(path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`)).catch(() => undefined))
       );
     }
-    await fs.writeFile(metaPath, JSON.stringify(nextMeta), 'utf-8');
+    await atomicWriteFile(metaPath, JSON.stringify(nextMeta));
 
     // Stage 1: Audio mix & mastering
     await updateRenderStatus(projectId, {
@@ -509,7 +588,8 @@ async function renderFramesAndMux(
   port: number
 ): Promise<void> {
   const [width, height] = resolution === '1080x1920' ? [1080, 1920] : [540, 960];
-  const project = await getProject(projectId);
+  const reviewed = await runProjectFrameReview(projectId);
+  const project = reviewed.project;
   if (!project || !project.shotPlan?.shots?.length) {
     throw new Error('Cannot render without a Shot Plan.');
   }
@@ -547,13 +627,15 @@ async function renderFramesAndMux(
     const launchedPages = await Promise.all(Array.from({ length: workerCount }, () => openWorkerPage()));
     workers.push(...launchedPages);
 
-    const renderFrameToBuffer = async (workerIdx: number, f: number): Promise<Buffer | null> => {
+    const renderFrameToBuffer = async (workerIdx: number, f: number, forceRender = false): Promise<Buffer | null> => {
       const framePath = path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`);
-      try {
-        const st = await fs.stat(framePath);
-        if (st.size > 2000) return null;
-      } catch {
-        // file missing, render below
+      if (!forceRender) {
+        try {
+          const st = await fs.stat(framePath);
+          if (st.size > 2000) return null;
+        } catch {
+          // file missing, render below
+        }
       }
       let lastErr: unknown;
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -580,38 +662,52 @@ async function renderFramesAndMux(
       throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
     };
 
-    const renderFrameToDisk = async (workerIdx: number, f: number): Promise<boolean> => {
-      const buf = await renderFrameToBuffer(workerIdx, f);
+    const renderFrameToDisk = async (workerIdx: number, f: number, forceRender = false): Promise<boolean> => {
+      const buf = await renderFrameToBuffer(workerIdx, f, forceRender);
       if (!buf) return false;
       const framePath = path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`);
-      await fs.writeFile(framePath, buf);
+      await atomicWriteFile(framePath, buf);
       return true;
     };
 
-    // Pass A: Render shot midpoint frames first, save directly into framesDir AND stillsDir concurrently
+    // Pass A: Render deduplicated shot midpoint frames first, saving atomically into framesDir & stillsDir
     const oldStills = await fs.readdir(paths.stillsDir).catch(() => [] as string[]);
     await Promise.all(oldStills.map((f) => fs.unlink(path.join(paths.stillsDir, f)).catch(() => undefined)));
-    const midpoints = shots.map((s, idx) => ({
-      idx,
-      frame: Math.min(Math.max(0, Math.round((s.startFrame + s.endFrame) / 2)), totalFrames - 1),
-    }));
+    const midpointGroups = dedupeMidpointFrames(shots, totalFrames);
     let nextMid = 0;
     await Promise.all(
       workers.map(async (_page, workerIdx) => {
         let pendingWrite: Promise<void> = Promise.resolve();
         try {
-          while (nextMid < midpoints.length) {
+          while (nextMid < midpointGroups.length) {
             if (activeCancellations.has(projectId)) throw new Error('Cancelled by user');
-            const item = midpoints[nextMid++];
-            const buf = await renderFrameToBuffer(workerIdx, item.frame);
+            const group = midpointGroups[nextMid++];
+            const srcFrame = path.join(paths.framesDir, `f${String(group.frame).padStart(4, '0')}.jpg`);
+            let buf = await renderFrameToBuffer(workerIdx, group.frame);
+            if (!buf) {
+              try {
+                const cached = await fs.readFile(srcFrame);
+                if (cached.length > 2000) {
+                  buf = cached;
+                } else {
+                  buf = await renderFrameToBuffer(workerIdx, group.frame, true);
+                }
+              } catch {
+                buf = await renderFrameToBuffer(workerIdx, group.frame, true);
+              }
+            }
             await pendingWrite;
-            const srcFrame = path.join(paths.framesDir, `f${String(item.frame).padStart(4, '0')}.jpg`);
-            const dstStill = path.join(paths.stillsDir, `still_${String(item.idx).padStart(3, '0')}.jpg`);
             if (buf) {
               newlyRenderedFrames++;
-              pendingWrite = Promise.all([fs.writeFile(srcFrame, buf), fs.writeFile(dstStill, buf)]).then(() => undefined);
+              const frameBuf = buf;
+              pendingWrite = Promise.all([
+                atomicWriteFile(srcFrame, frameBuf),
+                ...group.stillIndices.map((idx) =>
+                  atomicWriteFile(path.join(paths.stillsDir, `still_${String(idx).padStart(3, '0')}.jpg`), frameBuf)
+                ),
+              ]).then(() => undefined);
             } else {
-              pendingWrite = fs.copyFile(srcFrame, dstStill);
+              pendingWrite = Promise.resolve();
             }
           }
         } finally {
@@ -620,9 +716,9 @@ async function renderFramesAndMux(
       })
     );
 
-    if (midpoints.length > 0) {
-      const cols = Math.min(4, Math.max(1, midpoints.length));
-      const rows = Math.ceil(midpoints.length / cols);
+    if (shots.length > 0) {
+      const cols = Math.min(4, Math.max(1, shots.length));
+      const rows = Math.ceil(shots.length / cols);
       await execFileAsync('ffmpeg', [
         '-y',
         '-v',
@@ -659,7 +755,7 @@ async function renderFramesAndMux(
             await pendingWrite;
             if (buf) {
               const framePath = path.join(paths.framesDir, `f${String(f).padStart(4, '0')}.jpg`);
-              pendingWrite = fs.writeFile(framePath, buf);
+              pendingWrite = atomicWriteFile(framePath, buf);
               renderedThisRun++;
               newlyRenderedFrames++;
             } else {
@@ -706,8 +802,12 @@ async function renderFramesAndMux(
         ok = false;
       }
       if (!ok) {
-        const didRender = await renderFrameToDisk(0, f);
+        const didRender = await renderFrameToDisk(0, f, true);
         if (didRender) newlyRenderedFrames++;
+      }
+      const verified = await fs.stat(framePath).catch(() => null);
+      if (!verified || verified.size <= 2000) {
+        throw new Error(`Missing or corrupt rendered frame f${String(f).padStart(4, '0')}.jpg before MP4 muxing`);
       }
     }
   } finally {
@@ -766,7 +866,7 @@ async function renderFramesAndMux(
 
   const reusedCount = Math.max(0, totalFrames - newlyRenderedFrames);
   const cacheNote = reusedCount > 0 ? ` (reused ${reusedCount} cached frame${reusedCount === 1 ? '' : 's'})` : '';
-  let qaSummary = `Passed QA: 0 black frames, continuous motion verified${cacheNote}.`;
+  let qaSummary = `Passed QA: 0 black frames, continuous motion verified${cacheNote}. ${reviewed.report.summary}`;
   try {
     const { stderr } = await execFileAsync('ffmpeg', [
       '-v',
@@ -783,10 +883,10 @@ async function renderFramesAndMux(
     const freezeMatches = stderr.match(/freeze_start:/g)?.length || 0;
     qaSummary =
       blackMatches === 0 && freezeMatches === 0
-        ? `Passed QA: ${totalFrames} frames @ ${fps} fps, 0 black intervals, 0 frozen intervals${cacheNote}.`
-        : `QA notice: ${blackMatches} dark interval(s), ${freezeMatches} low-motion interval(s) detected${cacheNote}.`;
+        ? `Passed QA: ${totalFrames} frames @ ${fps} fps, 0 black intervals, 0 frozen intervals${cacheNote}. ${reviewed.report.summary}`
+        : `QA notice: ${blackMatches} dark interval(s), ${freezeMatches} low-motion interval(s) detected${cacheNote}. ${reviewed.report.summary}`;
   } catch {
-    qaSummary = `Encoded ${totalFrames} frames @ ${fps} fps (${resolution})${cacheNote}.`;
+    qaSummary = `Encoded ${totalFrames} frames @ ${fps} fps (${resolution})${cacheNote}. ${reviewed.report.summary}`;
   }
 
   const stat = await fs.stat(paths.finalMp4);

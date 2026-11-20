@@ -1,29 +1,81 @@
 import type { CharacterDef, ShotPlan } from '../src/shared/types';
-import { generateOrReuseSpriteAsset } from './spriteGen';
+import { isRateLimitError, isZeroQuotaError } from './gemini';
+import {
+  findCachedSpriteAsset,
+  generateOrReuseSpriteAsset,
+  isImageQuotaCoolingDown,
+  type GenerateSpriteRequest,
+  type SpriteGenResult,
+} from './spriteGen';
 
 import { buildCharacterModelAssetKey, buildCharacterModelDescription } from '../src/engine/characterModels';
 export { buildCharacterModelAssetKey, buildCharacterModelDescription };
 
+export interface CharacterModelDeps {
+  generateAsset?: (req: GenerateSpriteRequest) => Promise<SpriteGenResult>;
+  findCachedAsset?: typeof findCachedSpriteAsset;
+  isCoolingDown?: () => boolean;
+}
+
 /**
  * Creates each reusable character model using the project's already-configured
  * Gemini image provider. Work is intentionally sequential to avoid bursting the
- * provider's image-generation quota. A failed image leaves the proven procedural
- * character renderer available as a fallback rather than failing the whole video.
+ * provider's image-generation quota. If quota is exhausted or unavailable on
+ * the active key, remaining un-cached characters immediately retain the
+ * animated procedural character renderer without hammering the API.
  */
 export async function generateCharacterModelAssets(
   plan: ShotPlan,
-  projectId: string
-): Promise<{ plan: ShotPlan; generated: number; reused: number; failed: string[] }> {
+  projectId: string,
+  deps: CharacterModelDeps = {}
+): Promise<{ plan: ShotPlan; generated: number; reused: number; failed: string[]; notice?: string }> {
+  const generateAsset = deps.generateAsset ?? generateOrReuseSpriteAsset;
+  const findCached = deps.findCachedAsset ?? findCachedSpriteAsset;
+  const isCoolingDown = deps.isCoolingDown ?? isImageQuotaCoolingDown;
+
   let generated = 0;
   let reused = 0;
   const failed: string[] = [];
   const characters: CharacterDef[] = [];
   const refs = new Map((plan.visualAssets || []).map((asset) => [asset.id, asset]));
+  let batchHaltedReason: string | null = isCoolingDown()
+    ? 'Gemini image generation unavailable on current free-tier quota (limit: 0); retaining animated procedural characters.'
+    : null;
 
   for (const character of plan.characters || []) {
+    const key = buildCharacterModelAssetKey(character, projectId);
+
+    if (batchHaltedReason) {
+      try {
+        const cached = await findCached({ key, name: character.name, category: 'character' });
+        if (cached) {
+          characters.push({
+            ...character,
+            modelAssetId: cached.id,
+            modelImageUrl: cached.imageUrl || `/api/assets/${encodeURIComponent(cached.id)}/file`,
+          });
+          refs.set(cached.id, {
+            id: cached.id,
+            name: cached.name,
+            category: 'character',
+            source: 'ai_image',
+            localPath: cached.localPath,
+            imageUrl: cached.imageUrl,
+          });
+          reused++;
+          continue;
+        }
+      } catch {
+        // Cache check failed; fall through to procedural fallback cleanly.
+      }
+      failed.push(character.name);
+      characters.push(character);
+      continue;
+    }
+
     try {
-      const result = await generateOrReuseSpriteAsset({
-        key: buildCharacterModelAssetKey(character, projectId),
+      const result = await generateAsset({
+        key,
         name: character.name,
         category: 'character',
         description: buildCharacterModelDescription(character),
@@ -49,11 +101,25 @@ export async function generateCharacterModelAssets(
     } catch (error) {
       failed.push(character.name);
       characters.push(character);
-      console.warn(
-        `[character-models] Could not generate ${character.name}; retaining animated procedural fallback:`,
-        error instanceof Error ? error.message : String(error)
-      );
+      const rawMsg = error instanceof Error ? error.message : String(error);
+      const isMissingKey = rawMsg.includes('GEMINI_API_KEY is not configured');
+      if (isZeroQuotaError(error)) {
+        batchHaltedReason =
+          'Gemini image model requires a paid-tier API key (free-tier quota limit: 0); retaining animated procedural characters.';
+      } else if (isRateLimitError(error)) {
+        batchHaltedReason =
+          'Gemini image generation rate limit reached; retaining animated procedural characters.';
+      } else if (isMissingKey) {
+        batchHaltedReason =
+          'GEMINI_API_KEY is not configured; retaining animated procedural characters.';
+      } else {
+        console.info(`[character-models] Procedural fallback active for ${character.name}: ${rawMsg.slice(0, 180)}`);
+      }
     }
+  }
+
+  if (batchHaltedReason && failed.length > 0) {
+    console.info(`[character-models] ${batchHaltedReason} (${failed.length} character${failed.length === 1 ? '' : 's'})`);
   }
 
   return {
@@ -61,5 +127,6 @@ export async function generateCharacterModelAssets(
     generated,
     reused,
     failed,
+    ...(batchHaltedReason ? { notice: batchHaltedReason } : {}),
   };
 }

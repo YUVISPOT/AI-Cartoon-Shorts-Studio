@@ -125,6 +125,19 @@ export function isRateLimitError(err: unknown): boolean {
   );
 }
 
+export function isZeroQuotaError(err: unknown): boolean {
+  if (!isRateLimitError(err)) return false;
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    /limit:\s*0\b/.test(msg) ||
+    /"limit"\s*:\s*0\b/.test(msg) ||
+    msg.includes('free_tier_requests') ||
+    msg.includes('free_tier_input_token_count') ||
+    msg.includes('per day limit exceeded') ||
+    msg.includes('requires a paid')
+  );
+}
+
 export function parseRetryDelayMs(err: unknown): number | null {
   const msg = err instanceof Error ? err.message : String(err);
   const match =
@@ -198,6 +211,12 @@ export async function withGeminiRetry<T>(
         break;
       }
       const rateLimited = isRateLimitError(err);
+      if (rateLimited && isZeroQuotaError(err)) {
+        const nextDistinctModel = models.slice(attempt).find((m) => m !== model);
+        if (!nextDistinctModel) {
+          break;
+        }
+      }
       if (!rateLimited) {
         nonRateLimitFailures++;
         if (nonRateLimitFailures >= maxNonRateLimitAttempts) {
@@ -217,6 +236,15 @@ export async function withGeminiRetry<T>(
         await delay(backoffMs);
       }
     }
+  }
+
+  if (isZeroQuotaError(lastErr)) {
+    const quotaErr = new Error(
+      'Gemini quota unavailable on the current API key (limit: 0). Select a paid-tier API key in Settings > Secrets to enable this model.'
+    ) as Error & { status?: number; isQuotaZero?: boolean };
+    quotaErr.status = 429;
+    quotaErr.isQuotaZero = true;
+    throw quotaErr;
   }
 
   if (isRateLimitError(lastErr)) {
@@ -591,6 +619,7 @@ function buildBaseShotPlan(params: {
       mode: a.mode || 'stand',
       action: a.action,
       targetCharacterId: a.targetCharacterId ? resolveActorCharacterId(a.targetCharacterId, characters, aIdx) : undefined,
+      lookAtTargetId: a.lookAtTargetId ? resolveActorCharacterId(a.lookAtTargetId, characters, aIdx) : undefined,
       scale: typeof a.scale === 'number' && Number.isFinite(a.scale) ? a.scale : undefined,
       expression: a.expression || 'neutral',
       armL: a.armL,
@@ -645,6 +674,8 @@ function buildBaseShotPlan(params: {
       startFrame: win.startFrame,
       endFrame: win.endFrame,
       narration: win.text,
+      dialogue: typeof gs.dialogue === 'string' && gs.dialogue.trim() ? gs.dialogue.trim() : undefined,
+      speakerId: gs.speakerId ? resolveActorCharacterId(gs.speakerId, characters, 0) : undefined,
       sceneDescription: gs.sceneDescription || win.text,
       environment: chosenBiome,
       lighting: gs.lighting || 'day',
@@ -654,8 +685,10 @@ function buildBaseShotPlan(params: {
       camStartLook: sanitizeVec3(gs.camStartLook, [0, 1.3, defaultZ]),
       camEndPos: sanitizeVec3(gs.camEndPos, [2.1, 1.9, defaultZ + 5.8]),
       camEndLook: sanitizeVec3(gs.camEndLook, [0, 1.3, defaultZ]),
+      camVia: Array.isArray(gs.camVia) && gs.camVia.length >= 3 ? sanitizeVec3(gs.camVia, [0, 2.5, defaultZ + 7]) : undefined,
       fovStart: typeof gs.fovStart === 'number' ? gs.fovStart : 40,
       fovEnd: typeof gs.fovEnd === 'number' ? gs.fovEnd : 37,
+      followActorId: gs.followActorId ? resolveActorCharacterId(gs.followActorId, characters, 0) : undefined,
       isTwist: Boolean(gs.isTwist),
       flashAtStart: Boolean(gs.flashAtStart),
       fxHints: gs.fxHints || [],
@@ -728,8 +761,14 @@ const SHOT_ITEM_SCHEMA = {
     camStartLook: { type: Type.ARRAY, items: { type: Type.NUMBER } },
     camEndPos: { type: Type.ARRAY, items: { type: Type.NUMBER } },
     camEndLook: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+    camVia: { type: Type.ARRAY, items: { type: Type.NUMBER } },
     fovStart: { type: Type.NUMBER },
     fovEnd: { type: Type.NUMBER },
+    followActorId: { type: Type.STRING },
+    transition: { type: Type.STRING, enum: ['cut', 'dissolve', 'glide', 'whip'] },
+    energy: { type: Type.STRING, enum: ['calm', 'balanced', 'dynamic'] },
+    dialogue: { type: Type.STRING },
+    speakerId: { type: Type.STRING },
     isTwist: { type: Type.BOOLEAN },
     flashAtStart: { type: Type.BOOLEAN },
     fxHints: {
@@ -749,9 +788,10 @@ const SHOT_ITEM_SCHEMA = {
           dirZ: { type: Type.NUMBER },
           moveToX: { type: Type.NUMBER },
           moveToZ: { type: Type.NUMBER },
-          mode: { type: Type.STRING, enum: ['stand', 'walk', 'march', 'stroll', 'hammer', 'sit', 'fall', 'push'] },
-          action: { type: Type.STRING, enum: ['idle', 'aim', 'shoot', 'sign', 'glare', 'march', 'wander', 'fall'] },
+          mode: { type: Type.STRING, enum: ['stand', 'walk', 'run', 'march', 'stroll', 'hammer', 'sit', 'fall', 'push'] },
+          action: { type: Type.STRING, enum: ['idle', 'walk', 'run', 'sit', 'look', 'wave', 'point', 'react', 'laugh', 'shock', 'celebrate', 'work', 'aim', 'shoot', 'sign', 'glare', 'march', 'wander', 'fall'] },
           targetCharacterId: { type: Type.STRING },
+          lookAtTargetId: { type: Type.STRING },
           scale: { type: Type.NUMBER },
           expression: {
             type: Type.STRING,
@@ -792,7 +832,7 @@ const SHOT_ITEM_SCHEMA = {
         properties: {
           kind: {
             type: Type.STRING,
-            enum: ['warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document', 'flag', 'cannon'],
+            enum: ['warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document', 'flag', 'cannon', 'tree', 'crate', 'lantern', 'boulder', 'table'],
           },
           x: { type: Type.NUMBER },
           z: { type: Type.NUMBER },
@@ -1009,15 +1049,25 @@ ${formatSentenceRequirements(batchWindows, deterministicAnalyses)}
 
 Strict Visual Completeness & Framing Rules:
 1. FIDELITY TO SCRIPT: Every shot MUST visually stage every subject, animal, prop, vehicle, structure, and action required by its sentence. Never omit mentioned characters or invent unrelated idle filler. Use the complete locked cast; refer to a specific named person by that person's exact character ID, not by a generic replacement.
-2. ANIMAL & SPECIES ACCURACY: If a character is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion), set appearance.species and presetId to that animal. Quadrupeds walk on all fours — prefer view:'side'.
-3. ACTION, AIMING & WEAPONS: When a sentence describes shooting or firearms (e.g. "he shot it"), equip the shooter with prop ('rifle', 'musket', 'shotgun', or 'pistol'), set action:'shoot', view:'side', targetCharacterId pointing to the target actor, flashAtStart:true, and sfxCue 'crack_sharp'. Place shooter & target ~2.5m-4m apart facing each other!
-4. SIGNING & AUTHORITY SCENES: When a sentence describes an emperor/king/ruler signing a document or treaty, include the royal character (hat:'crown'), set prop:'document' and action:'sign', AND add a 'desk' object in sceneObjects right in front of them.
-5. QUANTITIES, CROWDS & ARMIES: NEVER represent plural soldiers or armies with 1-2 actors! Use shot.crowds[] (CrowdFormationSpec with count: 5..8 per army, rows: 3, distinct faction 'american'|'british'|'german') whenever narration says soldiers, troops, or armies. For "two armies", emit TWO separate CrowdFormationSpec entries on opposite sides compactly within 9:16 bounds (originX ~ -3.1 facing +1, and originX ~ +3.1 facing -1, spacingX: 1.0) plus tents behind them (x ~ ±3.5..±4.8, z ~ 4.4..5.8) in sceneObjects!
-6. SHIPS, STRUCTURES & CROPS: When narration mentions warships/boats, add >=2 'warship' or 'boat' entries in sceneObjects placed in open deep water (staggered >=15m apart around x=-9.5..9.0, z=-34..-56, scale ~0.95) with angled broadside rotation (rotY: 0.85 or -0.92) so full hulls, masts, and sails show cleanly without overlapping in vertical 9:16! When narration mentions a potato patch, crops, flags, or military tents/camps, include them in sceneObjects (place potato_patch slightly behind action line at z-2 so bushes don't hide actors)!
-7. CINEMATIC 9:16 CAMERA: Avoid repetitive flat dead-center angles and NEVER clip subjects at narrow 9:16 left/right edges!
+2. SCRIPT-DRIVEN ACTING & LOCOMOTION: Give characters authentic physical performance!
+   - When narration says walking/entering/approaching/running, set moveToX/moveToZ across 2m-5m, set view:'side', mode:'walk' or 'run', and action:'walk' or 'run' (or set followActorId so the camera tracks them!).
+   - Never use walk/run mode without moveToX/moveToZ travel distance.
+   - Use sit, wave, point, react, shock, laugh, celebrate, glare, sign, shoot, and look (with lookAtTargetId!) so silent actors interact visually instead of staring blankly.
+   - NARRATOR vs DIALOGUE: Only populate shot.dialogue and shot.speakerId when a character actually speaks quoted dialogue aloud in the story; leave them blank for third-person narrator voiceover.
+3. ANIMAL & SPECIES ACCURACY: If a character is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion), set appearance.species and presetId to that animal. Quadrupeds walk on all fours — prefer view:'side'.
+4. ACTION, AIMING & WEAPONS: When a sentence describes shooting or firearms (e.g. "he shot it"), equip the shooter with prop ('rifle', 'musket', 'shotgun', or 'pistol'), set action:'shoot', view:'side', targetCharacterId pointing to the target actor, flashAtStart:true, and sfxCue 'crack_sharp'. Place shooter & target ~2.5m-4m apart facing each other!
+5. SIGNING & AUTHORITY SCENES: When a sentence describes an emperor/king/ruler signing a document or treaty, include the royal character (hat:'crown'), set prop:'document' and action:'sign', AND add a 'desk' object in sceneObjects right in front of them.
+6. QUANTITIES, CROWDS & ARMIES: NEVER represent plural soldiers or armies with 1-2 actors! Use shot.crowds[] (CrowdFormationSpec with count: 5..8 per army, rows: 3, distinct faction 'american'|'british'|'german') whenever narration says soldiers, troops, or armies. For "two armies", emit TWO separate CrowdFormationSpec entries on opposite sides compactly within 9:16 bounds (originX ~ -3.1 facing +1, and originX ~ +3.1 facing -1, spacingX: 1.0) plus tents behind them (x ~ ±3.5..±4.8, z ~ 4.4..5.8) in sceneObjects!
+7. SHIPS, STRUCTURES & MENTIONED OBJECTS: When narration mentions warships/boats, add >=2 'warship' or 'boat' entries in sceneObjects placed in open deep water (staggered >=15m apart around x=-9.5..9.0, z=-34..-56, scale ~0.95) with angled broadside rotation (rotY: 0.85 or -0.92) so full hulls, masts, and sails show cleanly without overlapping in vertical 9:16! Also stage any mentioned potato_patch, crops, flags, tents, trees, crates, lanterns, boulders, or tables in sceneObjects.
+8. CINEMATIC 9:16 CAMERA, SHOT RHYTHM & VISUAL STORYTELLING: Produce real film directing rather than repetitive static slides!
+   - SHOT-SCALE ALTERNATION: Alternate shot scales rhythmically across consecutive shots — e.g. Wide Establishing -> 3/4 Medium Two-Shot -> Intimate Close-Up / Prop Insert -> Over-Shoulder / Low-Angle -> Pull-Back Reveal. Never place 3 shots in a row at the exact same camera distance and angle.
+   - CAMERA ARCS & TRACKING: Mix push_in, pan_orbit, track_side, crane_down, crane_up, pull_back, dolly_smooth, and whip_dramatic. Supply camVia [x,y,z] mid-arc waypoints on curved orbits/cranes, and set followActorId whenever cameraMovement tracks a walking/running actor.
+   - 3-PLANE DEPTH FRAMING: Stage foreground depth (trees, lanterns, crates, boulders, tables slightly off-center in front/side), clear midground action, and background landmarks/crowds/structures behind subjects for rich parallax.
+   - EYE-LINE & REACTION BEATS: Give non-speaking actors lookAtTargetId pointing at the speaker or focal object, plus expressive reactions (shock, worried, mock, squint, grin, relief, strain) instead of deadpan neutral stares.
+   - ACT LIGHTING & MOTIVATED TRANSITIONS: Progress lighting across story beats when time or mood shifts (morning -> day -> golden -> night, or memory for flashbacks). Set transition ('dissolve' for time/memory/lighting shifts, 'whip' for sharp twists/impacts, 'glide' for smooth spatial continuation, 'cut' for snappy dialogue cuts) and energy ('calm'|'balanced'|'dynamic').
    - Wide fleet/army/camp scenes: elevated 3/4 crane/overlook (distance 26m..45m, camera height 9m..13.5m, fov 44..48) looking slightly down across shore troops toward separated broadside warships in open sea.
    - Medium action/shooting/confrontation scenes: 3/4 diagonal angle (cam X offset ±0.8m..±1.5m, distance 10m..14m, fov 40..42, look Y ~1.05m for humans, ~0.62m for low animals) keeping shooter + target + props framed above the bottom 15% caption band.
-   - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.`,
+   - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk or face (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.`,
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             responseMimeType: 'application/json',
@@ -1261,11 +1311,11 @@ Target Scene to Regenerate:
 - Locked Frame Range: frames ${existingShot.startFrame}..${existingShot.endFrame} (${((existingShot.endFrame - existingShot.startFrame) / fps).toFixed(2)}s @ ${fps} fps)
 - Locked Narration: "${existingShot.narration}"
 - Sentence Visual Requirements: subjects=${shotAnalysis?.subjects.join(', ') || 'cast'}, quantity=${shotAnalysis?.quantity || 'single'}, minActors=${shotAnalysis?.minActorCount || 1}, minShips=${shotAnalysis?.minVehicleCount || 0}, props=${shotAnalysis?.props.join(', ') || 'none'}, structures=${shotAnalysis?.structures.join(', ') || 'none'}, vehicles=${shotAnalysis?.vehicles.join(', ') || 'none'}, framing=${shotAnalysis?.cameraFraming || 'medium'}
-- Previous Scene Summary: ${prevShot ? `Shot ${shotIndex} ("${prevShot.title}"): ${prevShot.sceneDescription}` : 'None (this is the opening hook)'}
-- Next Scene Summary: ${nextShot ? `Shot ${shotIndex + 2} ("${nextShot.title}"): ${nextShot.sceneDescription}` : 'None (this is the final payoff)'}
+- Previous Scene Summary: ${prevShot ? `Shot ${shotIndex} ("${prevShot.title}", angle=${prevShot.cameraAngle}, move=${prevShot.cameraMovement}, lighting=${prevShot.lighting}): ${prevShot.sceneDescription}` : 'None (this is the opening hook)'}
+- Next Scene Summary: ${nextShot ? `Shot ${shotIndex + 2} ("${nextShot.title}", angle=${nextShot.cameraAngle}, move=${nextShot.cameraMovement}, lighting=${nextShot.lighting}): ${nextShot.sceneDescription}` : 'None (this is the final payoff)'}
 - Current Staging (for reference): "${existingShot.title}" — ${existingShot.sceneDescription}
-${params.instruction?.trim() ? `- Director's New Instruction for this Scene: "${params.instruction.trim()}"\n` : '- Make a fresh, more vivid and expressive staging/camera angle than the previous attempt while staying 100% faithful to the narration.\n'}
-Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates, populate crowds[] for armies/soldiers and sceneObjects[] for ships/tents/crops/desk, and frame clearly for vertical 9:16.`,
+${params.instruction?.trim() ? `- Director's New Instruction for this Scene: "${params.instruction.trim()}"\n` : '- Make a fresh, more vivid and expressive staging/camera angle contrasting cleanly in shot scale and camera movement from its neighbors while staying 100% faithful to the narration.\n'}
+Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates, contrast scale/angle against adjacent shots (mix wide/medium/close-up, use camVia curved arcs, lookAtTargetId eye-lines, and motivated transition/energy), populate crowds[] for armies/soldiers and sceneObjects[] for ships/tents/crops/desk, and frame clearly for vertical 9:16.`,
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
@@ -1316,6 +1366,7 @@ Return a single JSON object containing { shot } with index=${shotIndex}. Respect
     mode: a.mode || 'stand',
     action: a.action,
     targetCharacterId: a.targetCharacterId ? resolveActorCharacterId(a.targetCharacterId, shotPlan.characters, aIdx) : undefined,
+    lookAtTargetId: a.lookAtTargetId ? resolveActorCharacterId(a.lookAtTargetId, shotPlan.characters, aIdx) : undefined,
     scale: typeof a.scale === 'number' && Number.isFinite(a.scale) ? a.scale : undefined,
     expression: a.expression || 'neutral',
     armL: a.armL,
@@ -1330,6 +1381,13 @@ Return a single JSON object containing { shot } with index=${shotIndex}. Respect
       ...existingShot,
       title: regenerated.title || existingShot.title,
       sceneDescription: regenerated.sceneDescription || existingShot.sceneDescription,
+      dialogue:
+        typeof regenerated.dialogue === 'string' && regenerated.dialogue.trim()
+          ? regenerated.dialogue.trim()
+          : existingShot.dialogue,
+      speakerId: regenerated.speakerId
+        ? resolveActorCharacterId(regenerated.speakerId, shotPlan.characters, 0)
+        : existingShot.speakerId,
       environment: chosenBiome,
       lighting: regenerated.lighting || existingShot.lighting,
       cameraAngle: regenerated.cameraAngle || existingShot.cameraAngle,
@@ -1338,8 +1396,17 @@ Return a single JSON object containing { shot } with index=${shotIndex}. Respect
       camStartLook: sanitizeVec3(regenerated.camStartLook, existingShot.camStartLook),
       camEndPos: sanitizeVec3(regenerated.camEndPos, existingShot.camEndPos),
       camEndLook: sanitizeVec3(regenerated.camEndLook, existingShot.camEndLook),
+      camVia:
+        Array.isArray(regenerated.camVia) && regenerated.camVia.length >= 3
+          ? sanitizeVec3(regenerated.camVia, existingShot.camVia || existingShot.camStartPos)
+          : existingShot.camVia,
       fovStart: typeof regenerated.fovStart === 'number' ? regenerated.fovStart : existingShot.fovStart,
       fovEnd: typeof regenerated.fovEnd === 'number' ? regenerated.fovEnd : existingShot.fovEnd,
+      followActorId: regenerated.followActorId
+        ? resolveActorCharacterId(regenerated.followActorId, shotPlan.characters, 0)
+        : existingShot.followActorId,
+      transition: regenerated.transition || existingShot.transition,
+      energy: regenerated.energy || existingShot.energy,
       isTwist: regenerated.isTwist !== undefined ? Boolean(regenerated.isTwist) : existingShot.isTwist,
       flashAtStart: regenerated.flashAtStart !== undefined ? Boolean(regenerated.flashAtStart) : existingShot.flashAtStart,
       fxHints: regenerated.fxHints || [],

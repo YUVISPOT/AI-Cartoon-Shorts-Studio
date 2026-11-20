@@ -444,6 +444,14 @@ export const FACE: Record<string, FaceSpec> = {
   afraid: { eye: ['small', 'small'], brow: [-5, 3], mouth: 'wave' },
   surprised: { eye: ['shock', 'shock'], brow: [-6, -5], mouth: 'O' },
   amazed: { eye: ['shock', 'shock'], brow: [-6, -6], mouth: 'grin' },
+  calm: { eye: ['dot', 'dot'], brow: [-1, -1], mouth: 'dash' },
+  soft: { eye: ['dot', 'dot'], brow: [-2, 0], mouth: 'smile' },
+  sad: { eye: ['small', 'small'], brow: [-4, 3], mouth: 'frown' },
+  worried: { eye: ['small', 'small'], brow: [-4, 3], mouth: 'wave' },
+  strain: { eye: ['squeeze', 'squeeze'], brow: [5, -3], mouth: 'teeth' },
+  stubborn: { eye: ['lid', 'lid'], brow: [4, -2], mouth: 'frown' },
+  squint: { eye: ['slit', 'slit'], brow: [2, -1], mouth: 'dash' },
+  mock: { eye: ['lid', 'dot'], brow: [-3, 3], mouth: 'smirk' },
   lick: { eye: ['dot', 'dot'], brow: [0, -1], mouth: 'lick' },
 };
 
@@ -705,7 +713,9 @@ export const faceFront = (
       taper(p, [mx + s * 1.5 * u, cy + 12.5 * u], [mx + s * (stout ? 19 : 15) * u, cy + (stout ? 10.5 : 15) * u], stout ? 5.5 * u : 4.5 * u, 1.6 * u, moustache);
     }
   }
-  if (expr === 'nervous') p.ell(cx + 40 * u * (facing || 1), cy - 22 * u, 3 * u, 5 * u, '#9fd4ff', 2 * u);
+  if (expr === 'nervous' || expr === 'worried' || expr === 'strain' || expr === 'afraid' || expr === 'scared') {
+    p.ell(cx + 40 * u * (facing || 1), cy - 22 * u, 3.4 * u, 5.4 * u, '#9fd4ff', 2 * u);
+  }
 };
 
 export const faceSide = (
@@ -737,7 +747,7 @@ export const faceSide = (
     else taper(p, [ex + 8 * u, by + dI * u], [ex - 7 * u, by - u + dO * u], 5 * u, 2.5 * u);
   }
   if (!sp || sp === 'human') {
-    p.stroke([[hx + 44 * u, hy + 4 * u], [hx + 47.5 * u, hy + 9 * u], [hx + 43 * u, hy + 10 * u]], 3 * u);
+    p.stroke([[hx + 42.5 * u, hy + 1 * u], [hx + 47.5 * u, hy + 8 * u], [hx + 42.5 * u, hy + 10.5 * u]], 2.8 * u);
   }
   if (sp !== 'duck') {
     mouth(p, talkMouth || F.mouth, hx + 33 * u, sp === 'pig' ? hy + 25 * u : hy + 21 * u, u, 0.62);
@@ -746,7 +756,9 @@ export const faceSide = (
   if (moustache && (!sp || sp === 'human')) {
     taper(p, [hx + 41 * u, hy + 13.5 * u], [hx + 25 * u, hy + (stout ? 11.5 : 16) * u], stout ? 5.5 * u : 4.5 * u, 1.6 * u, moustache);
   }
-  if (expr === 'nervous') p.ell(hx - 30 * u, hy - 24 * u, 3 * u, 5 * u, '#9fd4ff', 2 * u);
+  if (expr === 'nervous' || expr === 'worried' || expr === 'strain' || expr === 'afraid' || expr === 'scared') {
+    p.ell(hx - 30 * u, hy - 24 * u, 3.4 * u, 5.4 * u, '#9fd4ff', 2 * u);
+  }
 };
 
 const animalTail = (
@@ -1077,6 +1089,8 @@ export interface BodyFrontOpts {
   look?: number;
   blink?: boolean | number;
   lift?: number;
+  stride?: number;
+  bob?: number;
   prop?: string | [string, number] | null;
   tilt?: number;
   headTilt?: number;
@@ -1176,10 +1190,11 @@ const drawPigFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) => {
   const thick = thickAngle(light);
   const ow = 4.6 * u;
   const sole = 975;
-  const isWalky = mode === 'march' || mode === 'walk' || mode === 'stroll';
-  const stepLift = isWalky ? (mode === 'march' ? lift * 1.05 : mode === 'stroll' ? lift * 0.55 : lift * 0.78) : 0;
-  const bob = isWalky ? -8 * Math.abs(Math.sin(two * 2 * phase)) : 0;
-  const sway = isWalky ? 2.2 * Math.sin(two * phase) : 0;
+  const isRun = mode === 'run';
+  const isWalky = mode === 'march' || mode === 'walk' || mode === 'stroll' || isRun;
+  const stepLift = isWalky ? (isRun ? lift * 1.35 : mode === 'march' ? lift * 1.05 : mode === 'stroll' ? lift * 0.55 : lift * 0.78) : 0;
+  const bob = isWalky ? -(isRun ? 14 : 8) * Math.abs(Math.sin(two * 2 * phase)) : 0;
+  const sway = isWalky ? (isRun ? 3.4 : 2.2) * Math.sin(two * phase) : 0;
   const A = tilt + sway;
 
   const legLift = (ph: number, k = 1) => (isWalky ? Math.max(0, Math.sin(two * (phase + ph))) * stepLift * k : 0);
@@ -1297,26 +1312,28 @@ const drawPigSide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) => {
     return;
   }
 
-  const isWalky = mode === 'march' || mode === 'walk' || mode === 'stroll';
-  const S = isWalky ? (mode === 'march' ? 128 : mode === 'stroll' ? 92 : 112) * stride : 0;
-  const liftH = isWalky ? (mode === 'march' ? 38 : mode === 'stroll' ? 22 : 30) : 0;
+  const isRun = mode === 'run';
+  const isWalky = mode === 'march' || mode === 'walk' || mode === 'stroll' || isRun;
+  const S = isWalky ? (isRun ? 148 : mode === 'march' ? 128 : mode === 'stroll' ? 92 : 112) * stride : 0;
+  const liftH = isWalky ? (isRun ? 44 : mode === 'march' ? 38 : mode === 'stroll' ? 22 : 30) : 0;
   const st = (ph: number, baseX: number) => {
     if (!isWalky) return { x: baseX, y: ankY, pitch: 0, lift: 0 };
     const c = (((phase + ph) % 1) + 1) % 1;
-    if (c < 0.56) {
-      const s = c / 0.56;
+    const stanceFrac = isRun ? 0.44 : 0.56;
+    if (c < stanceFrac) {
+      const s = c / stanceFrac;
       return { x: baseX + S / 2 - S * s, y: ankY, pitch: 0, lift: 0 };
     }
-    const s = (c - 0.56) / 0.44;
+    const s = (c - stanceFrac) / (1 - stanceFrac);
     const xOff = -S / 2 + S * s - (S / Math.PI) * Math.sin(2 * Math.PI * s) * 0.25;
     const h = liftH * Math.sin(Math.PI * s);
-    return { x: baseX + xOff, y: ankY - h, pitch: rad(20 * Math.sin(Math.PI * s)), lift: h };
+    return { x: baseX + xOff, y: ankY - h, pitch: rad((isRun ? 30 : 20) * Math.sin(Math.PI * s)), lift: h };
   };
 
-  const bob = mode === 'fall' ? -56 : isWalky ? -8 * Math.abs(Math.sin(two * 2 * phase)) : 0;
+  const bob = mode === 'fall' ? -56 : isRun ? -15 * Math.abs(Math.sin(two * phase)) : isWalky ? -8 * Math.abs(Math.sin(two * 2 * phase)) : 0;
   const bodyY = 716 + bob;
   const tcx = 264;
-  const bodyTilt = mode === 'fall' ? 18 : isWalky ? 2.5 * Math.cos(two * phase) : 0;
+  const bodyTilt = mode === 'fall' ? 18 : isRun ? 5.5 * Math.cos(two * phase) - 2 : isWalky ? 2.5 * Math.cos(two * phase) : 0;
 
   // 4-leg quadruped gait: diagonal pairs (near-front + far-hind, far-front + near-hind)
   const farHind = st(0.08, isWalky ? 192 : 178);
@@ -1434,6 +1451,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     prop = null,
     tilt = 0,
     headTilt = 0,
+    bob: extraBob = 0,
     wave,
     light = DEF_LIGHT,
     facing = 0,
@@ -1457,9 +1475,17 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
   const u = W / 100;
   const tall = (1 + Bd.torso + Bd.legs) * HH;
   const sole = 975;
-  const isWalky = mode === 'march' || mode === 'walk' || mode === 'stroll';
-  const bob = mode === 'march' ? 0.025 * tall * Math.cos(2 * two * phase) : isWalky ? 0.015 * tall * Math.cos(2 * two * phase) : 0;
-  const torsoBot = mode === 'sit' ? sole - 0.2 * HH : sole - Bd.legs * HH + bob;
+  const isRun = mode === 'run';
+  const isWalky = mode === 'march' || mode === 'walk' || mode === 'stroll' || isRun;
+  const bob =
+    (isRun
+      ? -0.03 * tall * Math.abs(Math.sin(two * phase))
+      : mode === 'march'
+      ? 0.024 * tall * Math.cos(2 * two * phase)
+      : isWalky
+      ? 0.02 * tall * Math.cos(2 * two * phase)
+      : 0) + extraBob;
+  const torsoBot = mode === 'sit' ? sole - 0.2 * HH + extraBob * 0.4 : sole - Bd.legs * HH + bob;
   const chin = torsoBot - Bd.torso * HH;
   const hc = chin - H.b;
   const crown = hc - H.b;
@@ -1501,14 +1527,14 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
       footStroke(p, [fx - side * 3 * u, fy], [fx + side * 12 * u, fy + u], footW, footCol);
     }
   } else {
-    const L = mode === 'march' ? lift * 1.25 : mode === 'walk' || mode === 'stroll' ? lift * 0.65 : 0;
+    const L = isRun ? lift * 1.48 : mode === 'march' ? lift * 1.25 : mode === 'walk' || mode === 'stroll' ? lift * 0.65 : 0;
     for (const [side, ph] of [
       [-1, 0],
       [1, 0.5],
     ]) {
       const up = Math.max(0, Math.sin(two * (phase + ph))) * L;
       const hx = 300 + side * 15 * u;
-      const fx = 300 + side * 22 * u;
+      const fx = 300 + side * (isRun ? 24 : 22) * u;
       const fy = sole - 4 * u - up;
       const k: Pt = [(hx + fx) / 2 + side * (1.5 * u + up * 0.16), (hipY + fy) / 2 - up * 0.08];
       p.stroke(curve([hx, hipY], k, [fx, fy]), legW, legCol);
@@ -1516,7 +1542,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     }
   }
 
-  const sway = mode === 'march' ? 1.6 * Math.sin(two * phase) : isWalky ? 1.0 * Math.sin(two * phase) : 0;
+  const sway = isRun ? 2.8 * Math.sin(two * phase) : mode === 'march' ? 1.6 * Math.sin(two * phase) : isWalky ? 1.0 * Math.sin(two * phase) : 0;
   const A = tilt + sway;
   p.rot = A ? [rad(A), 300, hipY] : null;
   const dress = !!o.dress && mode !== 'sit' && mode !== 'fall';
@@ -1537,13 +1563,13 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
   const sh = (side: number): Pt => [tcx + side * 0.85 * T.a, chin + 0.12 * HH];
   const hang = (side: number, fwd: number): [Pt, Pt, Pt] => {
     const S = sh(side);
-    const ex = tcx + side * (1.12 * T.a + 4 * u);
+    const ex = tcx + side * (1.12 * T.a + (isRun ? 8 : 4) * u);
     const hx = ex + side * 3 * u - side * 6 * u * Math.max(0, fwd) + side * 4 * u * Math.max(0, -fwd);
-    return [S, [ex, S[1] + 0.48 * HH], [hx, chin + 1.04 * HH - Math.abs(fwd) * 9 * u]];
+    return [S, [ex, S[1] + (isRun ? 0.36 : 0.48) * HH], [hx, chin + (isRun ? 0.78 : 1.04) * HH - Math.abs(fwd) * (isRun ? 14 : 9) * u]];
   };
-  const sw = mode === 'march' || mode === 'stroll' ? Math.sin(two * phase) : 0;
+  const sw = isRun ? Math.sin(two * phase) * 1.45 : isWalky ? Math.sin(two * phase) : 0;
   const weaponProp = prop === 'rifle' || prop === 'musket' || prop === 'shotgun' || prop === 'pistol';
-  const rifle = (!!o.rifle || weaponProp) && (mode === 'march' || mode === 'stand' || mode === 'stroll');
+  const rifle = (!!o.rifle || weaponProp) && (mode === 'march' || mode === 'stand' || mode === 'stroll' || isRun);
   const isAiming = rifle && (action === 'shoot' || action === 'aim' || !!opts.flash);
   const clampedSlope = clamp(Number(aimSlope || 0), -0.5, 0.65);
   const r0x = isAiming ? tcx + 8 * u : 300 + 47 * u;
@@ -1819,6 +1845,10 @@ export interface BodySideOpts {
   action?: string;
   aimSlope?: number;
   talkMouth?: string;
+  headTilt?: number;
+  tilt?: number;
+  wave?: number;
+  bob?: number;
 }
 
 const drawMuzzleFlash = (p: Pen, B0: Pt, B1: Pt, u: number) => {
@@ -1862,12 +1892,33 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     drawPigSide(p, o, opts);
     return;
   }
-  const { phase = 0, expr = 'neutral', mode = 'march', blink = false, stomp = 1, pose = 0, stride = 1, light = DEF_LIGHT, seed = 1, k = 0, armR, pot = false, prop = null, action, aimSlope = 0, talkMouth } = opts;
+  const {
+    phase = 0,
+    expr = 'neutral',
+    mode = 'march',
+    blink = false,
+    stomp = 1,
+    pose = 0,
+    stride = 1,
+    light = DEF_LIGHT,
+    seed = 1,
+    k = 0,
+    armR,
+    pot = false,
+    prop = null,
+    action,
+    aimSlope = 0,
+    talkMouth,
+    headTilt = 0,
+    tilt = 0,
+    wave,
+    bob: extraBob = 0,
+  } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
   const two = Math.PI * 2;
   const lid = lidOf(blink);
-  const H: BlobSpec = { ...headBlob(seed, Bd.a, 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5)) };
+  const H: BlobSpec = { ...headBlob(seed, Bd.a, 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5) + headTilt) };
   const W = 2 * H.a;
   const HH = 2 * H.b;
   const u = W / 100;
@@ -1886,39 +1937,46 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   const footCol = boots;
 
   const legs: { ank: Pt; pitch: number; near: boolean }[] = [];
-  let hipY = ankY - legLen * 0.995;
-  let lean = 0;
+  let hipY = ankY - legLen * 0.995 + extraBob * 0.5;
+  let lean = tilt * 0.45;
   let nearFwd = 0;
-  if (mode === 'march' || mode === 'walk' || mode === 'stroll') {
+  const isRun = mode === 'run';
+  if (mode === 'march' || mode === 'walk' || mode === 'stroll' || isRun) {
     const isMarch = mode === 'march';
-    const S = 370 * stride * (isMarch ? 1 : 0.85);
-    const liftH = isMarch ? Math.max(22, 40 + 70 * (stomp - 1)) : mode === 'stroll' ? 18 : 26;
+    const S = (isRun ? 415 : 370 * (isMarch ? 1 : 0.85)) * stride;
+    const liftH = isRun ? 42 : isMarch ? Math.max(22, 40 + 70 * (stomp - 1)) : mode === 'stroll' ? 18 : 26;
     const st = (ph: number) => {
       const c = (((phase + ph) % 1) + 1) % 1;
-      if (c < 0.5) {
-        const s = c / 0.5;
+      const stanceFrac = isRun ? 0.42 : 0.5;
+      if (c < stanceFrac) {
+        const s = c / stanceFrac;
         return { x: S / 2 - S * s, h: 0, stance: true, s };
       }
-      const s = (c - 0.5) / 0.5;
+      const s = (c - stanceFrac) / (1 - stanceFrac);
       return { x: -S / 2 + S * s - (S / Math.PI) * Math.sin(2 * Math.PI * s), h: liftH * Math.sin(Math.PI * s), stance: false, s };
     };
     const nL = st(0);
     const fL = st(0.5);
     const stance = nL.stance ? nL : fL;
-    const Leff = legLen * (1 - 0.035 * Math.sin(Math.PI * stance.s));
-    hipY = ankY - Math.sqrt(Math.max(1, Leff * Leff - stance.x * stance.x));
+    const Leff = legLen * (1 - (isRun ? 0.06 : 0.035) * Math.sin(Math.PI * stance.s));
+    const bounceY = isRun ? -16 * Math.abs(Math.sin(two * phase)) : mode === 'walk' || mode === 'stroll' ? -6 * Math.abs(Math.sin(two * phase)) : 0;
+    hipY = ankY - Math.sqrt(Math.max(1, Leff * Leff - stance.x * stance.x)) + bounceY;
     for (const [L, near] of [
       [fL, false],
       [nL, true],
     ] as const) {
-      legs.push({ ank: [300 + L.x, ankY - L.h], pitch: L.stance ? 0 : rad((isMarch ? 35 : 26) * Math.sin(Math.PI * L.s) * (1 - 1.6 * L.s)), near });
+      legs.push({ ank: [300 + L.x, ankY - L.h], pitch: L.stance ? 0 : rad((isRun ? 42 : isMarch ? 35 : 26) * Math.sin(Math.PI * L.s) * (1 - 1.6 * L.s)), near });
     }
-    lean = (isMarch ? 4 : 2.5) + (isMarch ? 3 : 2) * Math.cos(2 * two * phase);
+    lean += (isRun ? 11 : isMarch ? 4.5 : 3.2) + (isRun ? 3.5 : isMarch ? 3 : 2.2) * Math.cos(2 * two * phase);
     nearFwd = nL.x / (S / 2);
+  } else if (mode === 'sit') {
+    hipY = ankY - 0.56 * legLen + extraBob * 0.4;
+    legs.push({ ank: [300 + 38 * u, ankY], pitch: 0, near: false }, { ank: [300 + 46 * u, ankY], pitch: 0, near: true });
+    lean += -2;
   } else if (mode === 'push') {
     hipY = ankY - 0.87 * legLen;
     legs.push({ ank: [300 - 0.5 * legLen, ankY], pitch: rad(-8), near: false }, { ank: [300 + 0.32 * legLen, ankY], pitch: 0, near: true });
-    lean = 14 * pose;
+    lean += 14 * pose;
   } else if (mode === 'swing') {
     hipY = SWING_HIP;
     const a = rad(60 * pose);
@@ -1941,7 +1999,12 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   p.rot = null;
 
   for (const L of legs) {
-    const knee: Pt = mode === 'swing' ? [300 + l1 * 0.98 + (L.near ? 0 : -6 * u), hipY + 6 * u] : ik(hip, L.ank, l1, l2);
+    const knee: Pt =
+      mode === 'swing'
+        ? [300 + l1 * 0.98 + (L.near ? 0 : -6 * u), hipY + 6 * u]
+        : mode === 'sit'
+        ? [300 + l1 * 0.9 + (L.near ? 4 : -4) * u, hipY + 8 * u]
+        : ik(hip, L.ank, l1, l2);
     const hp0: Pt = [300 + (L.near ? 0 : -5 * u), hipY];
     p.stroke([hp0, knee, L.ank], 5.8 * u, L.near ? nearCol : farCol);
     const c = Math.cos(L.pitch);
@@ -1976,11 +2039,11 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   const aLen = 0.95 * HH;
   const swingArm = (ang: number): [Pt, Pt, Pt] => {
     const e: Pt = [S[0] + Math.sin(ang) * aLen * 0.5, S[1] + Math.cos(ang) * aLen * 0.5];
-    const a2 = ang + rad(16) * Math.sign(ang || 1);
+    const a2 = ang + rad(isRun ? 42 : 16) * Math.sign(ang || 1);
     return [S, e, [e[0] + Math.sin(a2) * aLen * 0.5, e[1] + Math.cos(a2) * aLen * 0.5]];
   };
   const weaponProp = prop === 'rifle' || prop === 'musket' || prop === 'shotgun' || prop === 'pistol';
-  const rifle = (!!o.rifle || weaponProp) && (mode === 'march' || mode === 'stand' || mode === 'stroll');
+  const rifle = (!!o.rifle || weaponProp) && (mode === 'march' || mode === 'stand' || mode === 'stroll' || isRun);
   const isAiming = rifle && (action === 'shoot' || action === 'aim' || !!opts.flash);
   const isSigning = prop === 'document' || prop === 'quill' || action === 'sign';
   const clampedSlope = clamp(Number(aimSlope || 0), -0.5, 0.65);
@@ -2021,22 +2084,41 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   } else if (isSigning) {
     near = [S, [S[0] + 18 * u, S[1] + 0.34 * HH], [tcx + 1.3 * T.a + 26 * u, chin + 0.44 * HH]];
     far = [S, [S[0] + 14 * u, S[1] + 0.28 * HH], [tcx + 1.15 * T.a + 18 * u, chin + 0.48 * HH]];
+  } else if (wave !== undefined) {
+    near = [S, [S[0] + 0.22 * HH + 3 * u * wave, S[1] - 0.24 * HH], [S[0] + 0.34 * HH + 10 * u * wave, S[1] - 0.62 * HH]];
+    far = null;
   } else if (armR === 'point') {
     near = [S, [S[0] + 0.42 * HH, S[1] - 0.04 * HH], [S[0] + 0.88 * HH, S[1] - 0.12 * HH]];
     far = null;
   } else if (armR === 'up') {
     near = [S, [S[0] + 0.25 * HH, S[1] - 0.35 * HH], [S[0] + 0.35 * HH, S[1] - 0.78 * HH]];
     far = null;
+  } else if (armR === 'belly') {
+    near = [S, [S[0] - 8 * u, S[1] + 0.42 * HH], [tcx + 0.85 * T.a, torsoBot - 0.36 * HH]];
+    far = null;
+  } else if (armR === 'hip') {
+    near = [S, [S[0] - 12 * u, S[1] + 0.34 * HH], [tcx + 0.35 * T.a, torsoBot - 0.28 * HH]];
+    far = null;
+  } else if (armR === 'chin') {
+    near = [S, [S[0] + 14 * u, S[1] + 0.36 * HH], [tcx + 1.15 * T.a, chin + 0.06 * HH]];
+    far = null;
+  } else if (armR === 'temple') {
+    near = [S, [S[0] + 16 * u, S[1] + 0.02 * HH], [tcx + 0.9 * T.a, hc - 0.06 * HH]];
+    far = null;
+  } else if (mode === 'sit') {
+    near = [S, [S[0] + 14 * u, S[1] + 0.38 * HH], [S[0] + 34 * u, torsoBot + 0.02 * HH]];
+    far = [S, [S[0] + 10 * u, S[1] + 0.34 * HH], [S[0] + 28 * u, torsoBot + 0.04 * HH]];
   } else if (rifle) {
     near = [S, [S[0] - 4 * u, S[1] + 0.42 * HH], B0];
-    far = mode === 'march' ? swingArm(rad(30) * nearFwd) : swingArm(0);
+    far = mode === 'march' || isRun ? swingArm(rad(30) * nearFwd) : swingArm(0);
   } else if (pot) {
     far = [S, [S[0] - 22 * u, S[1] - 0.32 * HH], [300 - 30 * u, crown - 0.08 * HH]];
     near = swingArm(rad(-25) * nearFwd);
   } else {
-    const isMoving = mode === 'march' || mode === 'walk' || mode === 'stroll';
-    near = swingArm(rad(-30) * nearFwd);
-    far = isMoving ? swingArm(rad(30) * nearFwd) : null;
+    const isMoving = mode === 'march' || mode === 'walk' || mode === 'stroll' || isRun;
+    const armAng = isRun ? -44 : -30;
+    near = swingArm(rad(armAng) * nearFwd);
+    far = isMoving ? swingArm(rad(-armAng) * nearFwd) : null;
   }
   if (far) {
     p.stroke(curve(far[0], far[1], far[2]), 5.2 * u, farArm);
@@ -2182,5 +2264,60 @@ export const fxSplash = (p: Pen, t: number) => {
     const y = size - 160 + d * Math.sin(a) + 520 * t * t;
     const r = 26 * (1 - t) + 6;
     if (t > 0.08 && y < size - 40) p.ell(c + d * Math.cos(a), y, r, r * 1.25, blue, 7);
+  }
+};
+
+export const fxNote = (p: Pen, kind = 0, col = '#1f2a44') => {
+  p.ell(70, 200, 46, 34, col, 8, 0, 360, -20);
+  p.stroke([[110, 190], [110, 40]], 14);
+  if (kind % 2 === 0) {
+    p.poly([[110, 40], [170, 70], [170, 110], [110, 82]], col, 8);
+  } else {
+    p.ell(150, 170, 40, 30, col, 8, 0, 360, -20);
+    p.stroke([[186, 160], [186, 20]], 14);
+    p.poly([[110, 40], [186, 20], [186, 50], [110, 70]], col, 8);
+  }
+};
+
+export const fxStars = (p: Pen, t: number) => {
+  for (let i = 0; i < 4; i++) {
+    const a = t * Math.PI * 2 + (i * Math.PI) / 2;
+    const x = 210 + 150 * Math.cos(a);
+    const y = 110 + 40 * Math.sin(a);
+    const pts: Pt[] = [];
+    for (let k = 0; k < 10; k++) {
+      const r = k % 2 ? 14 : 34;
+      const b = rad(k * 36 - 90);
+      pts.push([x + r * Math.cos(b), y + r * Math.sin(b)]);
+    }
+    p.poly(pts, '#ffd84a', 6);
+  }
+};
+
+export const fxCreak = (p: Pen, t: number) => {
+  const j = 6 * Math.sin(t * 40);
+  for (const a of [-30, 0, 30]) {
+    const b = rad(a - 90);
+    p.stroke(
+      [
+        [150 + 70 * Math.cos(b) + j, 230 + 70 * Math.sin(b)],
+        [150 + 100 * Math.cos(b) + 10 + j, 230 + 100 * Math.sin(b)],
+        [150 + 130 * Math.cos(b) + j, 230 + 130 * Math.sin(b)],
+      ],
+      10
+    );
+  }
+};
+
+export const fxRing = (p: Pen, t: number) => {
+  const g = p.g;
+  for (let k = 0; k < 3; k++) {
+    const u = t - k * 0.22;
+    if (u <= 0 || u >= 1) continue;
+    g.beginPath();
+    g.ellipse(300, 300, 60 + 230 * u, 60 + 230 * u, 0, 0, Math.PI * 2);
+    g.strokeStyle = k === 0 ? '#f6fcff' : '#cfe8fa';
+    g.lineWidth = 9 * (1 - u) + 3;
+    g.stroke();
   }
 };

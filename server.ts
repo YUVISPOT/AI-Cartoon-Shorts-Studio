@@ -34,6 +34,7 @@ import {
   cancelRenderJob,
   generateContactSheet,
   isJobRunning,
+  runProjectFrameReview,
   startAutoProduceJob,
   startRenderJob,
 } from './server/renderer';
@@ -181,7 +182,11 @@ async function startServer() {
       res.json(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      const status = msg.includes('GEMINI_API_KEY is not configured') ? 400 : 500;
+      const status = msg.includes('GEMINI_API_KEY is not configured')
+        ? 400
+        : isRateLimitError(err)
+          ? 429
+          : 500;
       res.status(status).json({ error: msg });
     }
   });
@@ -193,7 +198,13 @@ async function startServer() {
       res.json(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      const status = msg.includes('not found') ? 404 : msg.includes('GEMINI_API_KEY is not configured') ? 400 : 500;
+      const status = msg.includes('not found')
+        ? 404
+        : msg.includes('GEMINI_API_KEY is not configured')
+          ? 400
+          : isRateLimitError(err)
+            ? 429
+            : 500;
       res.status(status).json({ error: msg });
     }
   });
@@ -561,6 +572,16 @@ async function startServer() {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${id}.srt"`);
     res.send(srt);
+  });
+
+  // Stage 5: Render-and-Review Frame QA Audit
+  app.post('/api/projects/:id/review-frames', async (req, res) => {
+    try {
+      const result = await runProjectFrameReview(paramId(req));
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   // Stage 5: Look-Check Contact Sheet

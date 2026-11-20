@@ -188,6 +188,17 @@ export interface CharacterDef {
 
 export type ActorActionId =
   | 'idle'
+  | 'walk'
+  | 'run'
+  | 'sit'
+  | 'look'
+  | 'wave'
+  | 'point'
+  | 'react'
+  | 'laugh'
+  | 'shock'
+  | 'celebrate'
+  | 'work'
   | 'aim'
   | 'shoot'
   | 'sign'
@@ -203,9 +214,10 @@ export interface ShotActorPlacement {
   z: number;
   dirX?: number;
   dirZ?: number;
-  mode: 'stand' | 'walk' | 'march' | 'stroll' | 'hammer' | 'sit' | 'fall' | 'push';
+  mode: 'stand' | 'walk' | 'run' | 'march' | 'stroll' | 'hammer' | 'sit' | 'fall' | 'push';
   action?: ActorActionId;
   targetCharacterId?: string;
+  lookAtTargetId?: string;
   scale?: number;
   expression: ExpressionId;
   armL?: ArmPoseId;
@@ -268,6 +280,11 @@ export type SceneObjectKind =
   | 'document'
   | 'flag'
   | 'cannon'
+  | 'tree'
+  | 'crate'
+  | 'lantern'
+  | 'boulder'
+  | 'table'
   | 'custom_sprite';
 
 export interface SceneObjectPlacement {
@@ -313,6 +330,15 @@ export interface VisualAssetRef {
   imageUrl?: string;
 }
 
+export interface DialogueSegment {
+  id: string;
+  speakerId: string;
+  text: string;
+  startSec: number;
+  endSec: number;
+  words?: { word: string; start: number; end: number }[];
+}
+
 export interface ShotSpec {
   id: string;
   index: number;
@@ -332,6 +358,9 @@ export interface ShotSpec {
   camEndPos: [number, number, number];
   camEndLook: [number, number, number];
   camVia?: [number, number, number];
+  followActorId?: string;
+  transition?: 'cut' | 'dissolve' | 'glide' | 'whip';
+  energy?: 'calm' | 'balanced' | 'dynamic';
   fovStart: number;
   fovEnd: number;
   rollDeg?: number;
@@ -356,6 +385,7 @@ export interface ShotPlan {
   musicMood: 'folk_march' | 'brass_parade' | 'mystery_box' | 'desert_drum' | 'workshop_tick';
   characters: CharacterDef[];
   shots: ShotSpec[];
+  dialogue?: DialogueSegment[];
   visualAssets?: VisualAssetRef[];
   usesMountainManDemo?: boolean;
 }

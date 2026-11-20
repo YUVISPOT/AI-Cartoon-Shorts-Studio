@@ -9,7 +9,6 @@ import type {
   ShotSpec,
   TimingSummary,
 } from '../shared/types';
-import { getLipSyncAtFrame } from '../shared/timing';
 import {
   FALGUNI,
   KID_BIHAR,
@@ -22,6 +21,14 @@ import {
   VIL_4,
   VIL_5,
 } from './cast';
+import {
+  classifyShotEnergy,
+  computeActionReactionMods,
+  computeActorTravel,
+  computeShotCameraPose,
+  gaitFor,
+  resolveActorDialogueState,
+} from './actionChoreography';
 import { getBiomeStageAnchor, resolveActorCharacterId, sanitizeActorPosition } from './sceneSanitizer';
 import {
   add3,
@@ -43,7 +50,10 @@ import {
 } from './motion';
 import { chanEnd, groundAt } from './terrain';
 
+export { gaitFor };
+
 export interface LightPreset {
+  id?: LightPresetId;
   az: number;
   el: number;
   sun: [number, number, number];
@@ -64,6 +74,7 @@ export interface LightPreset {
 
 export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
   day: {
+    id: 'day',
     az: 112,
     el: 50,
     sun: [1.2, 1.12, 0.97],
@@ -81,6 +92,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     disc: 0,
   },
   morning: {
+    id: 'morning',
     az: 28,
     el: 20,
     sun: [1.38, 1.04, 0.74],
@@ -98,6 +110,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     disc: 0.003,
   },
   golden: {
+    id: 'golden',
     az: 168,
     el: 10,
     sun: [1.62, 0.98, 0.52],
@@ -115,6 +128,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     disc: 0.004,
   },
   night: {
+    id: 'night',
     az: 135,
     el: 42,
     sun: [0.34, 0.44, 0.72],
@@ -132,6 +146,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     disc: 0,
   },
   memory: {
+    id: 'memory',
     az: 160,
     el: 13,
     sun: [1.0, 0.66, 0.58],
@@ -375,7 +390,21 @@ export interface FrameActor {
 
 export interface FrameFx {
   id: string;
-  kind: 'burst' | 'puff' | 'chips' | 'shards' | 'pot' | 'bird' | 'smoke' | 'glow' | 'hammer';
+  kind:
+    | 'burst'
+    | 'puff'
+    | 'chips'
+    | 'shards'
+    | 'pot'
+    | 'bird'
+    | 'smoke'
+    | 'glow'
+    | 'hammer'
+    | 'stars'
+    | 'creak'
+    | 'note'
+    | 'splash'
+    | 'ring';
   pos: [number, number, number];
   size: number;
   t?: number;
@@ -970,18 +999,6 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     cam.look = add3(cam.look, [R[0] * kx * d + U[0] * ky * d, R[1] * kx * d + U[1] * ky * d, R[2] * kx * d + U[2] * ky * d]);
   }
 
-  if (timing) {
-    const lip = getLipSyncAtFrame(timing, [], f, 30);
-    if (lip.speaking) {
-      const speaker = actors.find(
-        (a) => a.opts.mode !== 'hammer' && a.opts.mode !== 'fall' && a.opts.expr !== 'strain'
-      );
-      if (speaker) {
-        speaker.opts.talkMouth = lip.mouth;
-      }
-    }
-  }
-
   return {
     shot: shotId,
     biome: 'mountain_village',
@@ -1002,6 +1019,8 @@ export interface ShotTransitionInfo {
   prevIndex: number;
   nextIndex: number;
   alpha: number;
+  mode?: 'dissolve' | 'whip' | 'glide';
+  whipDir?: number;
 }
 
 /**
@@ -1028,7 +1047,7 @@ export function findActiveShotForFrame(
 }
 
 /**
- * Computes a stateless, non-overlapping smooth cross-dissolve blend across shot boundaries.
+ * Computes a stateless, non-overlapping smooth cross-dissolve or directional whip transition across shot boundaries.
  */
 export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransitionInfo | null {
   if (plan.usesMountainManDemo || !plan.shots || plan.shots.length < 2) {
@@ -1038,12 +1057,14 @@ export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransit
   for (let i = 0; i < shots.length - 1; i++) {
     const prevShot = shots[i];
     const nextShot = shots[i + 1];
+    if (nextShot.transition === 'cut') continue;
     const boundary = nextShot.startFrame;
     const prevStart = i === 0 ? Math.min(0, prevShot.startFrame) : prevShot.startFrame;
     const nextEnd = i + 2 < shots.length ? shots[i + 2].startFrame : Math.max(nextShot.endFrame, nextShot.startFrame + 1);
     const durA = Math.max(1, boundary - prevStart);
     const durB = Math.max(1, nextEnd - boundary);
-    const targetHalf = nextShot.flashAtStart || nextShot.isTwist ? 2 : 5;
+    const isWhip = nextShot.transition === 'whip' || nextShot.cameraMovement === 'whip_dramatic';
+    const targetHalf = isWhip ? 3 : nextShot.flashAtStart || nextShot.isTwist ? 2 : 5;
     const pre = Math.min(targetHalf, Math.floor(durA * 0.3));
     const post = Math.min(targetHalf, Math.floor(durB * 0.3));
     if (pre < 1 && post < 1) continue;
@@ -1052,7 +1073,18 @@ export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransit
     if (f >= tStart && f < tEnd && tEnd > tStart) {
       const raw = clamp((f - tStart + 0.5) / (tEnd - tStart), 0, 1);
       const alpha = raw * raw * (3 - 2 * raw);
-      return { prevIndex: i, nextIndex: i + 1, alpha };
+      const mode: ShotTransitionInfo['mode'] = isWhip
+        ? 'whip'
+        : nextShot.transition === 'glide'
+        ? 'glide'
+        : 'dissolve';
+      return {
+        prevIndex: i,
+        nextIndex: i + 1,
+        alpha,
+        mode,
+        whipDir: mode === 'whip' ? (i % 2 === 0 ? 1 : -1) : 0,
+      };
     }
   }
   return null;
@@ -1117,73 +1149,47 @@ export function compileShotPlanFrameForShotIndex(
   const b = Math.max(a + 1, shot.endFrame);
   const progressInShot = lin(a, b, f);
   const biome = shot.environment || plan.biome || 'town_square';
-
-  const keys = shot.camVia
-    ? [
-        { f: a, pos: shot.camStartPos, look: shot.camStartLook, fov: shot.fovStart, roll: 0 },
-        {
-          f: b,
-          pos: shot.camEndPos,
-          look: shot.camEndLook,
-          fov: shot.fovEnd,
-          roll: shot.rollDeg || 0,
-          path: [shot.camVia],
-          ease: shot.cameraMovement === 'whip_dramatic' ? easeOut : smoother,
-        },
-      ]
-    : [
-        { f: a, pos: shot.camStartPos, look: shot.camStartLook, fov: shot.fovStart, roll: 0 },
-        {
-          f: b,
-          pos: shot.camEndPos,
-          look: shot.camEndLook,
-          fov: shot.fovEnd,
-          roll: shot.rollDeg || 0,
-          ease: shot.cameraMovement === 'whip_dramatic' ? easeOut : smooth,
-        },
-      ];
-  const cam = camKeys(keys, f);
   const terrP = shot.terrainProgress ?? 0;
-  // Subtle vertical breathing for moving shots (avoid lateral X oscillation which can flip Z-aligned side billboards)
-  const breathY = shot.cameraMovement === 'static' ? 0 : 0.025 * Math.sin((f - a) * 0.04);
-  let camGround = groundAt(cam.pos[0], cam.pos[2], terrP, biome);
-  for (const [dx, dz] of [[0.65, 0], [-0.65, 0], [0, 0.65], [0, -0.65]] as const) {
-    const h = groundAt(cam.pos[0] + dx, cam.pos[2] + dz, terrP, biome);
-    if (h > camGround) camGround = h;
-  }
-  cam.pos = [cam.pos[0], Math.max(cam.pos[1] + breathY, camGround + 0.72), cam.pos[2]];
+  const fps = plan.fps || 30;
 
   const L = LIGHT_PRESETS[shot.lighting] || LIGHT_PRESETS.day;
-
   const charMap = new Map<string, CharacterDef>();
   for (const c of plan.characters) charMap.set(c.id, c);
 
   const kicks: { f: number; a?: number }[] = [];
   const fx: FrameFx[] = [];
   const actors: FrameActor[] = [];
-  const lip = getLipSyncAtFrame(timing ?? null, plan.shots, f, plan.fps || 30);
-
-  const fps = plan.fps || 30;
   const LOW_SPECIES = new Set(['pig', 'frog', 'duck', 'cat', 'rabbit']);
-  const shotHasDialogue =
-    Boolean(shot.dialogue && shot.dialogue.trim()) ||
-    Boolean(shot.speakerId) ||
-    shot.actors.some((act) => act.lipSync === true) ||
-    /["“][^"”]{2,}["”]/.test(shot.narration || '');
 
-  // Pre-compute resolved frame positions for all placed actors so targetCharacterId aiming works cleanly
+  // Pass 1: resolve ground travel trajectories and planted foot phases for every placed actor
   const resolvedPlacements = shot.actors.map((act, idx) => {
     const resolvedId = resolveActorCharacterId(act.characterId, plan.characters, idx);
     const ch = charMap.get(resolvedId) || plan.characters[idx % Math.max(1, plan.characters.length)];
-    const rawX = act.moveToX !== undefined ? lerp(act.x, act.moveToX, progressInShot) : act.x;
-    const rawZ = act.moveToZ !== undefined ? lerp(act.z, act.moveToZ, progressInShot) : act.z;
-    const [x, z] = sanitizeActorPosition(rawX, rawZ, biome);
-    return { act, resolvedId, ch, x, z, idx };
+    const travel = computeActorTravel(act, a, b, f, fps, biome, idx);
+    return {
+      act,
+      resolvedId,
+      ch,
+      x: travel.x,
+      z: travel.z,
+      travel,
+      idx,
+    };
   });
 
-  const firstHumanSpeakerIdx = resolvedPlacements.findIndex(
-    (p) => !p.ch?.outfit?.species || p.ch.outfit.species === 'human'
-  );
+  // Optional gentle camera follow-tracking offset when followActorId or explicit travel is active
+  let followOffset: [number, number, number] | undefined;
+  const followTarget = shot.followActorId
+    ? resolvedPlacements.find((p) => p.resolvedId === shot.followActorId || p.act.characterId === shot.followActorId)
+    : resolvedPlacements.find((p) => p.travel.isMoving && p.travel.totalDist >= 0.4);
+  if (followTarget && followTarget.travel.totalDist >= 0.4) {
+    const dx = (followTarget.x - followTarget.travel.startX) * (shot.followActorId ? 0.55 : 0.25);
+    const dz = (followTarget.z - followTarget.travel.startZ) * (shot.followActorId ? 0.55 : 0.25);
+    followOffset = [dx, 0, dz];
+  }
+
+  const energy = shot.energy || classifyShotEnergy(shot);
+  const cam = computeShotCameraPose({ shot, frame: f, fps, biome, followOffset, energy });
 
   // Track shooting timing & target hit states so impact & muzzle FX match the action cleanly
   const crackCue = (shot.sfxCues || []).find(
@@ -1218,48 +1224,63 @@ export function compileShotPlanFrameForShotIndex(
     }
   }
 
-  for (const item of resolvedPlacements) {
-    const { act, ch, resolvedId, x: baseX, z: baseZ, idx } = item;
+  // Resolve explicit character-only dialogue timelines before building acting beats so listeners can react
+  const seenSpeakerIds = new Set<string>();
+  const dialogueStates = resolvedPlacements.map((item) =>
+    resolveActorDialogueState({
+      planDialogue: plan.dialogue,
+      shot,
+      resolvedCharId: item.resolvedId,
+      rawCharId: item.act.characterId,
+      frame: f,
+      fps,
+      seenSpeakerIds,
+    })
+  );
+  const activeSpeakerIdx = dialogueStates.findIndex((ds) => ds.isActiveSpeaker);
+  const activeSpeakerPlacement = activeSpeakerIdx >= 0 ? resolvedPlacements[activeSpeakerIdx] : undefined;
+
+  // Pass 2: assemble FrameActor states with locomotion, gaze, reactions, props, and dialogue lip-sync
+  for (let idx = 0; idx < resolvedPlacements.length; idx++) {
+    const item = resolvedPlacements[idx];
+    const { act, ch, travel } = item;
     const outfit: CharacterOutfit = ch?.outfit || { jacket: '#3d6ea8', pants: '#2d3546', hat: 'hair', hair: '#2f241f' };
     const seed = ch?.seed ?? idx * 7 + 3;
     const scale = act.scale ?? 1;
-    const species = ch?.outfit?.species || 'human';
-    const isHuman = species === 'human';
+    const dlgState = dialogueStates[idx];
 
     const hitInfo = hitByShooter.get(idx);
-    let x = baseX;
-    let z = baseZ;
-    let effectiveMode = act.mode;
+    let x = item.x;
+    let z = item.z;
+    let effectiveMode = travel.effectiveMode;
     let effectiveExpr = act.expression || 'neutral';
+    let reactionEventFrame: number | undefined;
+    let preHitPhase: number | undefined;
+
     if (hitInfo && act.mode === 'fall') {
       if (f < hitInfo.hitFrame) {
         effectiveMode = 'stroll';
         effectiveExpr = 'soft';
+        preHitPhase = q((f - a) * 0.045 + idx * 0.25, 1 / 24);
       } else {
+        reactionEventFrame = hitInfo.hitFrame;
         const recoil = clamp((f - hitInfo.hitFrame) / 4, 0, 1) * 0.14;
-        [x, z] = sanitizeActorPosition(baseX + hitInfo.knockDirX * recoil, baseZ + hitInfo.knockDirZ * recoil, biome);
+        [x, z] = sanitizeActorPosition(item.x + hitInfo.knockDirX * recoil, item.z + hitInfo.knockDirZ * recoil, biome);
       }
+    } else if (hitInfo) {
+      reactionEventFrame = hitInfo.hitFrame;
     }
 
-    const dWalk = Math.hypot(x - act.x, z - act.z);
-
-    let dirX = act.dirX ?? 0;
-    let dirZ = act.dirZ ?? -1;
+    let dirX = travel.dirX;
+    let dirZ = travel.dirZ;
     let viewKind: 'front' | 'side' = act.view || 'front';
     let aimSlope = 0;
     let targetItemForAim: (typeof resolvedPlacements)[number] | undefined;
 
-    if (act.moveToX !== undefined || act.moveToZ !== undefined) {
-      const dx = (act.moveToX ?? act.x) - act.x;
-      const dz = (act.moveToZ ?? act.z) - act.z;
-      const dl = Math.hypot(dx, dz);
-      if (dl > 0.01) {
-        dirX = dx / dl;
-        dirZ = dz / dl;
-      }
-    } else if (act.targetCharacterId || act.action === 'shoot' || act.action === 'aim') {
-      targetItemForAim = act.targetCharacterId
-        ? resolvedPlacements.find((p) => p.resolvedId === act.targetCharacterId || p.act.characterId === act.targetCharacterId)
+    const explicitTargetId = act.targetCharacterId || act.lookAtTargetId;
+    if (act.moveToX === undefined && act.moveToZ === undefined && (explicitTargetId || act.action === 'shoot' || act.action === 'aim')) {
+      targetItemForAim = explicitTargetId
+        ? resolvedPlacements.find((p) => p.resolvedId === explicitTargetId || p.act.characterId === explicitTargetId)
         : resolvedPlacements.find((p) => p.idx !== idx);
       if (targetItemForAim) {
         const dx = targetItemForAim.x - x;
@@ -1271,40 +1292,70 @@ export function compileShotPlanFrameForShotIndex(
           if (act.action === 'shoot' || act.action === 'aim') {
             viewKind = 'side';
           }
-          const shooterGround = groundAt(x, z, terrP, biome);
-          const targetGround = groundAt(targetItemForAim.x, targetItemForAim.z, terrP, biome);
-          const ts = targetItemForAim.act.scale ?? 1;
-          const targetSpecies = targetItemForAim.ch?.outfit?.species || 'human';
-          const targetHitH = LOW_SPECIES.has(targetSpecies) ? 0.56 * ts : 1.0 * ts;
-          const shoulderY = shooterGround + 0.80 * scale;
-          aimSlope = clamp((shoulderY - (targetGround + targetHitH)) / Math.max(0.8, dl), -0.45, 0.55);
+          if (act.action === 'shoot' || act.action === 'aim') {
+            const shooterGround = groundAt(x, z, terrP, biome);
+            const targetGround = groundAt(targetItemForAim.x, targetItemForAim.z, terrP, biome);
+            const ts = targetItemForAim.act.scale ?? 1;
+            const targetSpecies = targetItemForAim.ch?.outfit?.species || 'human';
+            const targetHitH = LOW_SPECIES.has(targetSpecies) ? 0.56 * ts : 1.0 * ts;
+            const shoulderY = shooterGround + 0.80 * scale;
+            aimSlope = clamp((shoulderY - (targetGround + targetHitH)) / Math.max(0.8, dl), -0.45, 0.55);
+          }
         }
       }
+    } else if (act.action === 'shoot' || act.action === 'aim') {
+      viewKind = 'side';
     }
 
     const mir = viewKind === 'side' ? mirrorOf(cam, [dirX, dirZ]) : 1;
     const light = viewKind === 'front' ? -2.2 : lightAng(cam, L, mir);
-    const id = idle(f, seed);
+
+    const lookTargetPlacement = act.lookAtTargetId
+      ? resolvedPlacements.find((p) => p.resolvedId === act.lookAtTargetId || p.act.characterId === act.lookAtTargetId)
+      : act.targetCharacterId
+      ? resolvedPlacements.find((p) => p.resolvedId === act.targetCharacterId || p.act.characterId === act.targetCharacterId)
+      : undefined;
+    const targetRelativeX =
+      lookTargetPlacement && lookTargetPlacement.idx !== idx ? lookTargetPlacement.x - x : null;
+    const speakerRelativeX =
+      activeSpeakerPlacement && activeSpeakerPlacement.idx !== idx ? activeSpeakerPlacement.x - x : null;
+
+    const mods = computeActionReactionMods({
+      act,
+      effectiveMode,
+      effectiveExpr,
+      frame: f,
+      startFrame: a,
+      endFrame: b,
+      seed,
+      viewKind,
+      speechPulse: dlgState.pulse,
+      speakerRelativeX,
+      targetRelativeX,
+      reactionEventFrame,
+      energy,
+    });
 
     const opts: Record<string, unknown> = {
-      expr: effectiveExpr,
-      blink: blinkAt(f, seed),
+      expr: mods.expr,
+      blink: mods.blink,
       seed,
       light,
-      tilt: q(id.tilt * 0.7, 0.5),
-      headTilt: q(id.head * 0.7, 1),
+      tilt: mods.tilt,
+      headTilt: mods.headTilt,
     };
 
-    if (act.action) {
-      opts.action = act.action;
-    }
-    if (aimSlope !== 0) {
-      opts.aimSlope = Number(aimSlope.toFixed(3));
-    }
+    if (mods.bob !== 0) opts.bob = mods.bob;
+    if (mods.look !== 0) opts.look = mods.look;
+    if (mods.wave !== undefined) opts.wave = mods.wave;
+    if (mods.facing !== undefined) opts.facing = mods.facing;
+    if (act.action) opts.action = act.action;
+    if (aimSlope !== 0) opts.aimSlope = Number(aimSlope.toFixed(3));
 
-    if (effectiveMode === 'walk' || effectiveMode === 'march' || effectiveMode === 'stroll') {
-      opts.mode = viewKind === 'side' ? 'walk' : effectiveMode;
-      opts.phase = walkPhase(dWalk + (f - a) * 0.045 + idx * 0.25);
+    if (effectiveMode === 'run' || effectiveMode === 'walk' || effectiveMode === 'march' || effectiveMode === 'stroll') {
+      opts.mode = effectiveMode === 'run' ? 'run' : viewKind === 'side' ? 'walk' : effectiveMode;
+      opts.phase = preHitPhase !== undefined ? preHitPhase : travel.phase;
+      if (travel.gait) opts.stride = travel.gait.stride;
     } else if (effectiveMode === 'hammer') {
       const period = act.repeatStrikePeriod || 18;
       const k = act.strikeFrame !== undefined ? strike(f, act.strikeFrame, 5, 16, 0.4) : hammerCycle(f, period, idx * 3);
@@ -1324,8 +1375,8 @@ export function compileShotPlanFrameForShotIndex(
       opts.mode = 'stand';
     }
 
-    if (act.armL) opts.armL = act.armL;
-    if (act.armR) opts.armR = act.armR;
+    if (mods.armL) opts.armL = mods.armL;
+    if (mods.armR) opts.armR = mods.armR;
     if (act.prop === 'pot') opts.pot = true;
     else if (act.prop === 'hammer') opts.hammer = 'shoulder';
     else if (act.prop === 'rifle' || act.prop === 'musket' || act.prop === 'shotgun' || act.prop === 'pistol') {
@@ -1407,23 +1458,51 @@ export function compileShotPlanFrameForShotIndex(
     }
 
     if (act.swirl) opts.swirl = q(((f - a) / 14) % 1, 0.08);
-    // Only animate mouths for human actors who actually have spoken dialogue in this shot
-    const isDesignatedSpeaker =
-      act.lipSync === true ||
-      (shotHasDialogue &&
-        (shot.speakerId
-          ? shot.speakerId === resolvedId || shot.speakerId === act.characterId
-          : idx === firstHumanSpeakerIdx));
+
+    const ayActor = groundAt(x, z, terrP, biome);
     if (
-      lip.speaking &&
-      isHuman &&
-      isDesignatedSpeaker &&
+      mods.expr === 'dazed' ||
+      opts.swirl !== undefined ||
+      (effectiveMode === 'fall' && reactionEventFrame !== undefined && f >= reactionEventFrame + 6)
+    ) {
+      fx.push({
+        id: `stars_${idx}`,
+        kind: 'stars',
+        pos: pullTo(cam.pos, [x, ayActor + 1.85 * scale, z], 0.4),
+        size: 0.72 * scale,
+        t: q(((f - a) % 24) / 24, 0.08),
+      });
+    }
+    if ((act.expression === 'whistle' || (act.action === 'celebrate' && !hasShootingActor)) && f >= a + 4) {
+      const nt = ((f - a) % 28) / 28;
+      fx.push({
+        id: `note_${idx}`,
+        kind: 'note',
+        pos: pullTo(cam.pos, [x + 0.32 * scale, ayActor + (1.68 + nt * 0.45) * scale, z], 0.45),
+        size: 0.42 * scale,
+        seed: idx + Math.floor((f - a) / 28),
+        alpha: 1 - Math.max(0, (nt - 0.65) / 0.35),
+      });
+    }
+    if (effectiveMode === 'push') {
+      fx.push({
+        id: `creak_act_${idx}`,
+        kind: 'creak',
+        pos: pullTo(cam.pos, [x + dirX * 0.45 * scale, ayActor + 1.15 * scale, z + dirZ * 0.45 * scale], 0.45),
+        size: 0.58 * scale,
+        t: q(((f - a) % 16) / 16, 0.1),
+      });
+    }
+
+    // Strict dialogue-only lip-sync: narrator voiceover NEVER animates character mouths.
+    if (
+      dlgState.lip.speaking &&
       act.lipSync !== false &&
       effectiveMode !== 'hammer' &&
       effectiveMode !== 'fall' &&
-      effectiveExpr !== 'strain'
+      mods.expr !== 'strain'
     ) {
-      opts.talkMouth = lip.mouth;
+      opts.talkMouth = dlgState.lip.mouth;
     }
 
     actors.push({
@@ -1526,11 +1605,38 @@ export function compileShotPlanFrameForShotIndex(
           ? 0.018
           : 0.02;
       kicks.push({ f: cf, a: amp });
-      if (f >= cf && f < cf + 12 && cue.kind !== 'crack_sharp' && cue.kind !== 'splash_big') {
-        const anchor = actors[0]?.pos ?? [shot.camEndLook[0], shot.camEndLook[2]];
+      const anchor = actors[0]?.pos ?? [shot.camEndLook[0], shot.camEndLook[2]];
+      if (cue.kind === 'splash_big' && f >= cf && f < cf + 26) {
+        const st = clamp((f - cf) / 26, 0, 1);
+        fx.push({
+          id: `splash_${cf}`,
+          kind: 'splash',
+          pos: [anchor[0], 0.08, anchor[1]],
+          size: 3.4,
+          t: q(st, 0.05),
+        });
+        fx.push({
+          id: `ring_${cf}`,
+          kind: 'ring',
+          pos: [anchor[0], 0.06, anchor[1]],
+          size: 5.2,
+          t: q(st, 0.05),
+          flat: true,
+        });
+      } else if (f >= cf && f < cf + 12 && cue.kind !== 'crack_sharp' && cue.kind !== 'splash_big') {
         const ay = groundAt(anchor[0], anchor[1], terrP, biome);
         fxHit(fx, cam.pos, `cue_${cf}`, f, cf, [anchor[0], ay + 1.0, anchor[1]], 1.1, cf);
       }
+    } else if ((cue.kind === 'tap' || cue.kind === 'clink') && f >= cf && f < cf + 10) {
+      const anchor = actors[0]?.pos ?? [shot.camEndLook[0], shot.camEndLook[2]];
+      const ay = groundAt(anchor[0], anchor[1], terrP, biome);
+      fx.push({
+        id: `creak_cue_${cf}`,
+        kind: 'creak',
+        pos: pullTo(cam.pos, [anchor[0], ay + 1.2, anchor[1]], 0.45),
+        size: 0.65,
+        t: q((f - cf) / 10, 0.1),
+      });
     }
   }
 
@@ -1587,13 +1693,39 @@ export function compileShotPlanFrameForShotIndex(
     const glowY = actors.length > 0 ? shot.camEndLook[1] + 1.8 : shot.camEndLook[1] + 1.0;
     fx.push({ id: 'glow_scene', kind: 'glow', pos: [shot.camEndLook[0], glowY, glowZ], size: actors.length > 0 ? 6.5 : 9, alpha: actors.length > 0 ? 0.3 : 0.8 });
   }
+  if (shot.lighting === 'night' || shot.lighting === 'golden' || shot.lighting === 'memory') {
+    for (let li = 0; li < (shot.sceneObjects || []).length; li++) {
+      const lo = shot.sceneObjects![li];
+      if (lo.kind === 'lantern') {
+        const ly = (lo.y ?? groundAt(lo.x, lo.z, terrP, biome)) + 2.08 * (lo.scale ?? 1);
+        fx.push({
+          id: `lantern_glow_${li}`,
+          kind: 'glow',
+          pos: [lo.x, ly, lo.z],
+          size: 2.8 * (lo.scale ?? 1),
+          alpha: shot.lighting === 'night' ? 0.55 : 0.36,
+        });
+      }
+    }
+  }
   if (hints.includes('shards')) {
     fx.push({ id: 'shards_scene', kind: 'shards', pos: [center[0] - 0.5, cy + 0.05, center[1] + 0.8], size: 1.3, flat: true, rot: 0.5 });
   }
 
   const flash = shot.flashAtStart && !hasShootingActor && f < a + 4 ? [0.55, 0.32, 0.15, 0.05][f - a] : 0;
   const focus = shot.dofFocus ?? dist(cam.pos, cam.look);
-  const cInf = shot.dofStrength ?? 4.8;
+  const camDist = dist(cam.pos, cam.look);
+  const autoCInf =
+    camDist < 6.0
+      ? 7.6
+      : energy === 'calm' && camDist < 8.5
+      ? 7.8
+      : energy === 'dynamic' && camDist > 20
+      ? 2.2
+      : camDist < 7.0
+      ? 6.4
+      : 4.5;
+  const cInf = shot.dofStrength ?? autoCInf;
 
   const minLookY = groundAt(cam.look[0], cam.look[2], terrP, biome) + 0.35;
   if (cam.look[1] < minLookY) {
@@ -1622,11 +1754,14 @@ export function compileShotPlanFrameForShotIndex(
     };
   });
 
+  const adaptedLight: LightPreset =
+    cam.pos[1] > 28 ? { ...L, fog: [L.fog[0], Math.max(L.fog[1], cam.pos[1] * 22)] } : L;
+
   return {
     shot: shot.id,
     biome,
     cam,
-    light: L,
+    light: adaptedLight,
     actors,
     sceneObjects,
     fx,

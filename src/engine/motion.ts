@@ -87,7 +87,7 @@ export const kick = (f: number, list: { f: number; a?: number }[], n = 7): [numb
   for (const k of list) {
     const d = f - k.f;
     if (d >= 0 && d < n) {
-      const a = (k.a ?? 0.06) * (1 - d / n) * (d % 2 ? -1 : 1);
+      const a = (k.a ?? 0.06) * (1 - d / n) ** 1.5 * (d % 2 ? -1 : 1);
       x += a;
       y += a * 0.6;
     }
@@ -109,6 +109,72 @@ export const blinkAt = (f: number, seed: number): number => {
     t += 15 + Math.floor(hash(seed * 7 + i) * 55);
   }
   return 0;
+};
+
+/** Mostly-centred idle glance offsets (-0.5 | 0 | 0.5) at seeded intervals */
+export const glanceAt = (f: number, seed: number): -0.5 | 0 | 0.5 => {
+  let t = 18 + Math.floor(hash(seed * 3.1) * 40);
+  for (let i = 0; i < 160 && t <= f + 24; i++) {
+    const dur = 12 + Math.floor(hash(seed * 11 + i * 3) * 14);
+    if (f >= t && f < t + dur) {
+      return hash(seed * 19 + i * 7) < 0.5 ? -0.5 : 0.5;
+    }
+    t += dur + 44 + Math.floor(hash(seed * 13 + i * 5) * 68);
+  }
+  return 0;
+};
+
+/** Combines natural seeded blinks with 4-frame half/shut/shut/half swap blinks at expression transitions */
+export const swapBlinkAt = (f: number, seed: number, transitionFrames: number[] = []): number => {
+  let b = blinkAt(f, seed);
+  for (const tf of transitionFrames) {
+    const d = f - (tf - 1);
+    if (d >= 0 && d < 4) {
+      const swap = d === 0 || d === 3 ? 0.5 : 1;
+      if (swap > b) b = swap;
+    }
+  }
+  return b;
+};
+
+/** 2-frame anticipation lead: shifts beat reaction ~2 frames before impact/event */
+export const leadAt = (eventFrame: number, leadFrames = 2): number => eventFrame - leadFrames;
+
+/** Slow seated acting beat (9f ease -> 20f hold -> 9f return, bounded, 0 when resting) */
+export const lollAt = (f: number, seed: number, period = 110): number => {
+  const off = Math.floor(hash(seed * 5.7) * period);
+  const cyc = (((f - off) % period) + period) % period;
+  const dir = Math.floor(((f - off) / period)) % 2 === 0 ? 1 : -1;
+  if (cyc < 9) return smoother(cyc / 9) * dir;
+  if (cyc < 29) return dir;
+  if (cyc < 38) return (1 - smoother((cyc - 29) / 9)) * dir;
+  return 0;
+};
+
+/** Strike anticipation-hold-snap curve (slow raise, fast easeIn snap, light recoil) */
+export const anticipateStrike = (f: number, fi: number, down = 5, raise = 14, from = 1): number => {
+  if (f >= fi) return 1 - 0.12 * Math.sin(Math.min(1, (f - fi) / 6) * Math.PI);
+  if (f >= fi - down) return easeIn((f - (fi - down)) / down);
+  if (f >= fi - down - raise) return lerp(from, 0, smooth((f - (fi - down - raise)) / raise));
+  return from;
+};
+
+/** Subtle creeping forward push-in along look->pos axis so held shots keep breathing */
+export const pushCam = (
+  pos: [number, number, number],
+  look: [number, number, number],
+  f: number,
+  f0: number,
+  rate = 0.035,
+  fps = 30
+): [number, number, number] => {
+  const dt = Math.max(0, (f - f0) / (fps || 30));
+  const scale = clamp(Math.exp(-rate * dt), 0.78, 1);
+  return [
+    look[0] + (pos[0] - look[0]) * scale,
+    look[1] + (pos[1] - look[1]) * scale,
+    look[2] + (pos[2] - look[2]) * scale,
+  ];
 };
 
 /** breathing / sway for a standing card */

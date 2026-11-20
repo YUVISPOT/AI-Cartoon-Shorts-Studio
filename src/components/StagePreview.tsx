@@ -37,12 +37,18 @@ export function StagePreview({
   const [sheetBusy, setSheetBusy] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
   const [sheetVersion, setSheetVersion] = useState(0);
+  const [sheetLoadError, setSheetLoadError] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
 
   useEffect(() => {
     setPlaying(false);
     setFrame(0);
+    setSheetLoadError(false);
   }, [project.id]);
+
+  useEffect(() => {
+    setSheetLoadError(false);
+  }, [sheetVersion, project.render.hasContactSheet, project.render.updatedAt]);
 
   useEffect(() => {
     setFrame((f) => Math.min(f, Math.max(0, totalFrames - 1)));
@@ -269,12 +275,18 @@ export function StagePreview({
               <>
                 <canvas ref={canvasRef} className="w-full h-full block" />
                 {activeSubtitle ? (
-                  <div className="pointer-events-none absolute inset-x-4 bottom-[14%] flex justify-center">
-                    <div className="rounded-lg border border-white/15 bg-[#0B0D12]/80 px-3 py-1.5 text-center text-[13px] font-extrabold leading-snug tracking-tight shadow-lg">
+                  <div className="pointer-events-none absolute inset-x-4 bottom-[20%] flex justify-center">
+                    <div
+                      className="px-2 py-1 text-center text-[15px] font-black leading-tight tracking-tight"
+                      style={{
+                        textShadow:
+                          '-1.5px -1.5px 0 #0b0d12, 1.5px -1.5px 0 #0b0d12, -1.5px 1.5px 0 #0b0d12, 1.5px 1.5px 0 #0b0d12, 0 2px 6px rgba(0,0,0,0.65)',
+                      }}
+                    >
                       {activeSubtitle.words.map((w, i) => (
                         <span
                           key={i}
-                          className={`${w.active ? 'text-amber-400' : 'text-white'} ${
+                          className={`inline-block ${w.active ? 'text-amber-400 -translate-y-[1px]' : 'text-white'} ${
                             i < activeSubtitle.words.length - 1 ? 'mr-1.5' : ''
                           }`}
                         >
@@ -416,7 +428,7 @@ export function StagePreview({
             </div>
           </div>
 
-          {project.render.hasContactSheet ? (
+          {project.render.hasContactSheet && !sheetLoadError ? (
             <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-sm font-semibold text-white">Look-Check Contact Sheet</h3>
@@ -425,6 +437,7 @@ export function StagePreview({
               <img
                 src={`/api/projects/${encodeURIComponent(project.id)}/contact-sheet?v=${sheetVersion}`}
                 alt="Shot contact sheet"
+                onError={() => setSheetLoadError(true)}
                 className="w-full rounded border border-white/[0.08]"
               />
             </div>

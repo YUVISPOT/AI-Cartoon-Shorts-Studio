@@ -528,8 +528,12 @@ export function sanitizeShotSpec(
       extraPts.push([obj.x - 2.3 * s, obj.z], [obj.x + 2.3 * s, obj.z]);
     } else if (obj.kind === 'flag') {
       extraPts.push([obj.x - 1.0, obj.z], [obj.x + 1.0, obj.z]);
-    } else if (obj.kind === 'desk' || obj.kind === 'cannon') {
+    } else if (obj.kind === 'desk' || obj.kind === 'cannon' || obj.kind === 'table' || obj.kind === 'crate') {
       extraPts.push([obj.x - 1.1 * s, obj.z], [obj.x + 1.1 * s, obj.z]);
+    } else if (obj.kind === 'tree' || obj.kind === 'boulder') {
+      extraPts.push([obj.x - 1.4 * s, obj.z], [obj.x + 1.4 * s, obj.z]);
+    } else if (obj.kind === 'lantern') {
+      extraPts.push([obj.x - 0.5 * s, obj.z], [obj.x + 0.5 * s, obj.z]);
     } else if (obj.kind === 'warship' || obj.kind === 'boat') {
       const hullHalf = (obj.kind === 'warship' ? 5.0 : 1.5) * s;
       extraPts.push([obj.x - hullHalf, obj.z], [obj.x + hullHalf, obj.z]);

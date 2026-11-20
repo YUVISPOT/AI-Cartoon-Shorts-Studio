@@ -8,6 +8,7 @@ declare global {
     ready?: boolean;
     TOTAL?: number;
     renderFrame?: (f: number) => string;
+    sampleFrameStats?: () => import('./engine/frameReview').PixelLumaStats;
     renderError?: string;
   }
 }
@@ -59,6 +60,7 @@ async function boot() {
       drawSubtitleOverlay(compCtx, sub, w, h);
       return compCanvas.toDataURL('image/jpeg', 0.86);
     };
+    window.sampleFrameStats = () => engine.sampleCanvasLumaStats();
     window.ready = true;
   } catch (err) {
     window.renderError = err instanceof Error ? err.message : String(err);

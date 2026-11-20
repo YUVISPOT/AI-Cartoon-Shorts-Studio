@@ -4,6 +4,7 @@ import type { GenerateContentResponse } from '@google/genai';
 import {
   getAiClient,
   isRateLimitError,
+  isZeroQuotaError,
   normalizeBatchShots,
   parseJsonFromGeminiResponse,
   parseRetryDelayMs,
@@ -34,10 +35,16 @@ test('getAiClient throws clear message when GEMINI_API_KEY is missing', () => {
   }
 });
 
-test('isRateLimitError and parseRetryDelayMs detect 429/RESOURCE_EXHAUSTED and extract delay', () => {
+test('isRateLimitError, isZeroQuotaError, and parseRetryDelayMs detect 429/limit:0 and extract delay', () => {
   assert.equal(isRateLimitError(new Error('429 Too Many Requests: RESOURCE_EXHAUSTED')), true);
   assert.equal(isRateLimitError(Object.assign(new Error('rate'), { status: 429 })), true);
   assert.equal(isRateLimitError(new Error('Invalid JSON response')), false);
+
+  assert.equal(
+    isZeroQuotaError(new Error('429 RESOURCE_EXHAUSTED generate_content_free_tier_requests, limit: 0')),
+    true
+  );
+  assert.equal(isZeroQuotaError(new Error('429 RESOURCE_EXHAUSTED retry in 2s')), false);
 
   assert.equal(parseRetryDelayMs(new Error('Please retry in 4.5s')), 4500);
   assert.equal(parseRetryDelayMs(new Error('{"retryDelay":"8s"}')), 8000);
@@ -45,7 +52,7 @@ test('isRateLimitError and parseRetryDelayMs detect 429/RESOURCE_EXHAUSTED and e
   assert.equal(parseRetryDelayMs(new Error('no delay hint')), null);
 });
 
-test('withGeminiRetry switches to fallback model on 429 and tags exhausted rate-limit errors with status 429', async () => {
+test('withGeminiRetry switches to fallback model on 429 and stops immediately on limit:0 zero-quota without fallback', async () => {
   const modelsTried: string[] = [];
   const okRes = await withGeminiRetry(
     'testFallback',
@@ -76,6 +83,22 @@ test('withGeminiRetry switches to fallback model on 429 and tags exhausted rate-
       ),
     (err: Error & { status?: number }) => err.status === 429 && /rate limit/i.test(err.message)
   );
+
+  let zeroQuotaCalls = 0;
+  await assert.rejects(
+    () =>
+      withGeminiRetry(
+        'testZeroQuota',
+        async () => {
+          zeroQuotaCalls++;
+          throw new Error('429 RESOURCE_EXHAUSTED generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0');
+        },
+        { maxAttempts: 3, models: ['gemini-3.1-flash-lite-image'], pacing: false }
+      ),
+    (err: Error & { status?: number; isQuotaZero?: boolean }) =>
+      err.status === 429 && err.isQuotaZero === true && /paid-tier/i.test(err.message)
+  );
+  assert.equal(zeroQuotaCalls, 1);
 });
 
 test('parseJsonFromGeminiResponse strips markdown fences, skips thought parts, and captures finishReason', () => {

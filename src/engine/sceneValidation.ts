@@ -299,15 +299,81 @@ export function analyzeSentenceVisuals(
   }
 
   if (/\bglar(e|ed|ing)\b/i.test(narration)) {
-    actions.push({ actor: 'armies', action: 'glare' });
+    actions.push({ actor: subjects[0] || 'armies', action: 'glare' });
     requiredVisuals.push('action:glare');
   }
 
-  if (/\b(arriv(e|ed|ing)|march(ed|ing)?|wander(ed|ing)?)\b/i.test(narration)) {
+  // Script-aware locomotion & physical acting beats
+  if (/\b(ran|run|runs|running|sprinted|sprinting|rushed|rushing|dashed|fled|fleeing|chased)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'run' });
+    requiredVisuals.push('action:run');
+  } else if (/\b(walked|walk|walks|walking|strolled|strolling|stepped|approached|entered|crossed|climbed)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'walk' });
+    requiredVisuals.push('action:walk');
+  } else if (/\b(arriv(e|ed|ing)|march(ed|ing)?|wander(ed|ing)?)\b/i.test(narration)) {
     actions.push({
       actor: subjects[0] || 'group',
       action: /\bwander/i.test(narration) ? 'wander' : 'march',
     });
+  }
+
+  if (/\b(sat|sit|sits|sitting|seated|knelt|kneeling|rested)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'sit' });
+    requiredVisuals.push('action:sit');
+  }
+  if (/\b(waved|wave|waving|greeted|beckoned)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'wave' });
+    requiredVisuals.push('action:wave');
+  }
+  if (/\b(pointed|point|pointing|gestured)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'point' });
+    requiredVisuals.push('action:point');
+  }
+  if (/\b(laughed|laugh|laughs|laughing|mocked|chuckled|giggled)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'laugh' });
+    requiredVisuals.push('action:laugh');
+  }
+  if (/\b(cheered|celebrated|rejoiced|triumphed)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'celebrate' });
+    requiredVisuals.push('action:celebrate');
+  }
+  if (/\b(gasped|shocked|startled|stunned|flinched|surprised)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'shock' });
+    requiredVisuals.push('action:shock');
+  } else if (/\b(react(ed|ing)?|recoiled|winced)\b/i.test(narration)) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'react' });
+    requiredVisuals.push('action:react');
+  }
+  if (/\b(looked|look|looking|gazed|stared|peered|glanced|watched)\b/i.test(narration) && !actions.some((a) => a.action === 'glare')) {
+    actions.push({ actor: subjects[0] || 'lead', action: 'look' });
+    requiredVisuals.push('action:look');
+  }
+
+  // Additional general scenery & story props mentioned in narration
+  if (/\b(crate|crates|barrel|cargo|chest|box)\b/i.test(narration)) {
+    structures.push('crate');
+    minStructureCount += 1;
+    requiredVisuals.push('structure:crate');
+  }
+  if (/\b(lantern|lamp|torch)\b/i.test(narration)) {
+    structures.push('lantern');
+    minStructureCount += 1;
+    requiredVisuals.push('structure:lantern');
+  }
+  if (/\b(boulder|boulders|giant rock|huge rock)\b/i.test(narration)) {
+    structures.push('boulder');
+    minStructureCount += 1;
+    requiredVisuals.push('structure:boulder');
+  }
+  if (/\b(table|tables|dining|tavern table)\b/i.test(narration) && !structures.includes('desk')) {
+    structures.push('table');
+    minStructureCount += 1;
+    requiredVisuals.push('structure:table');
+  }
+  if (/\b(tree|trees|oak|pine|woods|forest)\b/i.test(narration)) {
+    structures.push('tree');
+    minStructureCount += 1;
+    requiredVisuals.push('structure:tree');
   }
 
   // Environment hint
@@ -322,9 +388,9 @@ export function analyzeSentenceVisuals(
 
   // Camera framing
   let cameraFraming: SentenceVisualAnalysis['cameraFraming'] = 'medium';
-  if (minActorCount >= 4 || minVehicleCount >= 1 || minStructureCount >= 2 || /\b(island|armies|warships|nearly went to war)\b/i.test(narration)) {
+  if (minActorCount >= 4 || minVehicleCount >= 1 || minStructureCount >= 2 || /\b(island|armies|warships|nearly went to war|giant|massive|huge)\b/i.test(narration)) {
     cameraFraming = 'wide';
-  } else if (/\b(signature|only casualty)\b/i.test(narration) && minActorCount <= 1) {
+  } else if (/\b(signature|only casualty|whispered|gasped|shocked|tears)\b/i.test(narration) && minActorCount <= 1) {
     cameraFraming = 'closeup';
   }
 
@@ -829,6 +895,48 @@ export function repairShotWithVisualAnalysis(
           { id: `tent_a_${shot.index}`, kind: 'tent', x: anchorX - 3.2, z: anchorZ - 2.5, scale: 0.95, faction: 'american' },
           { id: `tent_b_${shot.index}`, kind: 'tent', x: anchorX + 3.2, z: anchorZ - 2.5, scale: 0.95, faction: 'british' }
         );
+      } else if (st === 'tree') {
+        sceneObjects.push({ id: `tree_${shot.index}`, kind: 'tree', x: anchorX - 2.8, z: anchorZ - 2.6, scale: 1.05 });
+      } else if (st === 'crate') {
+        sceneObjects.push({ id: `crate_${shot.index}`, kind: 'crate', x: anchorX + 2.1, z: anchorZ - 0.8, scale: 0.95 });
+      } else if (st === 'lantern') {
+        sceneObjects.push({ id: `lantern_${shot.index}`, kind: 'lantern', x: anchorX - 1.9, z: anchorZ + 0.4, scale: 1.0 });
+      } else if (st === 'boulder') {
+        sceneObjects.push({ id: `boulder_${shot.index}`, kind: 'boulder', x: anchorX + 2.6, z: anchorZ - 2.2, scale: 1.15 });
+      } else if (st === 'table') {
+        sceneObjects.push({ id: `table_${shot.index}`, kind: 'table', x: anchorX, z: anchorZ + 0.8, scale: 1.0 });
+      }
+    }
+  }
+
+  // 7b. Upgrade idle actors to match script-aware actions & locomotion when AI left them standing still
+  if (actors.length > 0 && !shootAction && !signAction) {
+    const primaryAction = analysis.actions[0]?.action;
+    const mover = actors[0];
+    if ((primaryAction === 'run' || primaryAction === 'walk' || primaryAction === 'wander') && mover.moveToX === undefined && mover.moveToZ === undefined && mover.mode !== 'fall' && mover.mode !== 'hammer' && mover.mode !== 'sit') {
+      const span = primaryAction === 'run' ? 4.2 : 2.6;
+      const dir = (mover.dirX ?? 1) >= 0 ? 1 : -1;
+      const [sx, sz] = sanitizeActorPosition(anchorX - dir * span * 0.45, mover.z, biome);
+      const [ex, ez] = sanitizeActorPosition(anchorX + dir * span * 0.55, mover.z, biome);
+      mover.x = sx;
+      mover.z = sz;
+      mover.moveToX = ex;
+      mover.moveToZ = ez;
+      mover.dirX = dir;
+      mover.dirZ = 0;
+      mover.view = 'side';
+      mover.mode = primaryAction === 'run' ? 'run' : 'walk';
+      mover.action = primaryAction;
+    } else if (primaryAction === 'sit' && mover.mode === 'stand') {
+      mover.mode = 'sit';
+      mover.action = 'sit';
+    } else if ((primaryAction === 'laugh' || primaryAction === 'celebrate' || primaryAction === 'wave' || primaryAction === 'point' || primaryAction === 'shock' || primaryAction === 'react' || primaryAction === 'look' || primaryAction === 'glare') && !mover.action) {
+      mover.action = primaryAction;
+      if (primaryAction === 'laugh' && mover.expression === 'neutral') mover.expression = 'laugh';
+      if (primaryAction === 'shock' && mover.expression === 'neutral') mover.expression = 'shock';
+      if (primaryAction === 'glare' && mover.expression === 'neutral') mover.expression = 'stern';
+      if (primaryAction === 'look' && actors.length >= 2 && !mover.lookAtTargetId) {
+        mover.lookAtTargetId = actors[1].characterId;
       }
     }
   }
@@ -993,9 +1101,208 @@ export function ensurePlanCompleteness(plan: ShotPlan): ShotPlan {
     return repairShotWithVisualAnalysis(shot, merged, characters, plan.biome);
   });
 
+  const diversifiedShots = diversifyPlanCameras(repairedShots, characters, plan.biome);
+
   return {
     ...plan,
     characters,
-    shots: repairedShots,
+    shots: diversifiedShots,
   };
 }
+
+/**
+ * Ensures consecutive non-static shots vary shot scale, lateral camera azimuth, movement type,
+ * curved camVia arcs, listener eye-line contacts (lookAtTargetId), and motivated transitions.
+ * Preserves static shots, elevated warship angles, shooting two-shots, and close-ups.
+ */
+export function diversifyPlanCameras(
+  shots: ShotSpec[],
+  characters: CharacterDef[],
+  defaultBiome: EnvironmentBiome
+): ShotSpec[] {
+  if (shots.length === 0) return shots;
+  const presets: ShotSpec['cameraMovement'][] = [
+    'push_in',
+    'pan_orbit',
+    'track_side',
+    'pull_back',
+    'crane_down',
+    'dolly_smooth',
+  ];
+  const CURVED_MOVES = new Set<ShotSpec['cameraMovement']>([
+    'pan_smooth',
+    'pan_orbit',
+    'track_side',
+    'aerial_reveal',
+    'dolly_smooth',
+  ]);
+  const out: ShotSpec[] = [];
+
+  for (let idx = 0; idx < shots.length; idx++) {
+    let cur = { ...shots[idx] };
+    const prev = idx > 0 ? out[idx - 1] : undefined;
+    const biome = cur.environment || defaultBiome || 'town_square';
+
+    // 1. Listener eye-line continuity: in 2+ actor shots, point idle listeners toward speaker or partner
+    if ((cur.actors?.length || 0) >= 2) {
+      const focalActor =
+        (cur.speakerId && cur.actors.find((a) => a.characterId === cur.speakerId)) ||
+        cur.actors.find((a) => a.action === 'shoot' || a.action === 'sign' || a.action === 'point') ||
+        cur.actors[0];
+      cur.actors = cur.actors.map((a, aIdx) => {
+        if (
+          a.lookAtTargetId ||
+          a.targetCharacterId ||
+          a.moveToX !== undefined ||
+          a.moveToZ !== undefined ||
+          a.action === 'shoot' ||
+          a.action === 'aim' ||
+          a.mode === 'fall'
+        ) {
+          return a;
+        }
+        const partner =
+          focalActor && focalActor.characterId !== a.characterId
+            ? focalActor
+            : cur.actors[(aIdx + 1) % cur.actors.length];
+        if (!partner || partner.characterId === a.characterId) return a;
+        return { ...a, lookAtTargetId: partner.characterId };
+      });
+    }
+
+    // 2. Motivated shot transition inference when not explicitly set
+    if (!cur.transition && prev) {
+      const text = `${cur.narration || ''} ${cur.sceneDescription || ''}`;
+      if (
+        cur.lighting !== prev.lighting ||
+        cur.lighting === 'memory' ||
+        /\b(years?|months?|weeks?|later|meanwhile|finally|remember|once upon|flashback)\b/i.test(text)
+      ) {
+        cur.transition = 'dissolve';
+      } else if (cur.isTwist || cur.cameraMovement === 'whip_dramatic') {
+        cur.transition = 'whip';
+      } else if (
+        cur.cameraMovement !== 'static' &&
+        prev.cameraMovement !== 'static' &&
+        cur.environment === prev.environment
+      ) {
+        cur.transition = idx % 2 === 1 ? 'glide' : 'cut';
+      }
+    }
+
+    const hasPinnedAction = (cur.actors || []).some(
+      (a) => a.action === 'shoot' || a.action === 'sign' || a.prop === 'document'
+    );
+    const hasLargeFleetOrArmy =
+      (cur.visualAnalysis?.minVehicleCount || 0) > 0 ||
+      (cur.visualAnalysis?.minActorCount || 0) >= 5 ||
+      (cur.crowds?.length || 0) > 0;
+
+    if (idx > 0 && prev && cur.cameraMovement !== 'static' && !hasPinnedAction && !hasLargeFleetOrArmy) {
+      const dPrev = Math.hypot(
+        prev.camStartPos[0] - prev.camStartLook[0],
+        prev.camStartPos[1] - prev.camStartLook[1],
+        prev.camStartPos[2] - prev.camStartLook[2]
+      );
+      const dCur = Math.hypot(
+        cur.camStartPos[0] - cur.camStartLook[0],
+        cur.camStartPos[1] - cur.camStartLook[1],
+        cur.camStartPos[2] - cur.camStartLook[2]
+      );
+      const azPrev = Math.atan2(
+        prev.camStartPos[0] - prev.camStartLook[0],
+        prev.camStartPos[2] - prev.camStartLook[2]
+      );
+      const azCur = Math.atan2(
+        cur.camStartPos[0] - cur.camStartLook[0],
+        cur.camStartPos[2] - cur.camStartLook[2]
+      );
+      const samePos =
+        Math.hypot(
+          cur.camStartPos[0] - prev.camStartPos[0],
+          cur.camStartPos[1] - prev.camStartPos[1],
+          cur.camStartPos[2] - prev.camStartPos[2]
+        ) < 0.45;
+      const sameScaleAndAngle =
+        Math.abs(dCur - dPrev) < 1.1 && Math.abs(azCur - azPrev) < 0.14;
+      const sameMove = cur.cameraMovement === prev.cameraMovement;
+
+      if (samePos || sameMove || sameScaleAndAngle) {
+        let nextMv: ShotSpec['cameraMovement'] = cur.cameraMovement;
+        if (sameMove) {
+          nextMv = presets[idx % presets.length];
+          if (nextMv === prev.cameraMovement) {
+            nextMv = presets[(idx + 1) % presets.length];
+          }
+        }
+        const needScaleContrast = samePos || sameScaleAndAngle;
+        const canPushClose =
+          needScaleContrast &&
+          cur.actors.length === 1 &&
+          cur.actors[0].moveToX === undefined &&
+          dPrev > 5.5 &&
+          idx % 2 === 1;
+        const sideSign = idx % 2 === 0 ? -1 : 1;
+        const sideShift = needScaleContrast ? sideSign * (canPushClose ? 0.75 : 1.35) : 0;
+        const vx = cur.camStartPos[0] - cur.camStartLook[0];
+        const vz = cur.camStartPos[2] - cur.camStartLook[2];
+        const scaleMult = canPushClose ? 0.68 : needScaleContrast ? (dPrev < 7.5 ? 1.24 : 0.86) : 1.0;
+
+        cur = sanitizeShotSpec(
+          {
+            ...cur,
+            cameraMovement: nextMv,
+            cameraAngle: canPushClose
+              ? 'Intimate Close-Up'
+              : needScaleContrast && scaleMult > 1.1
+              ? '3/4 Medium Wide'
+              : cur.cameraAngle,
+            camStartPos: [
+              cur.camStartLook[0] + vx * scaleMult + sideShift,
+              canPushClose ? Math.max(1.35, cur.camStartPos[1] - 0.2) : cur.camStartPos[1],
+              cur.camStartLook[2] + vz * scaleMult,
+            ],
+            camEndPos: [
+              cur.camEndPos[0] - sideShift * 0.45,
+              cur.camEndPos[1],
+              cur.camEndPos[2] - (canPushClose ? 0.4 : 0.6),
+            ],
+            fovStart: canPushClose ? Math.min(cur.fovStart || 38, 35) : cur.fovStart,
+            fovEnd: canPushClose ? Math.min(cur.fovEnd || 36, 33) : cur.fovEnd,
+          },
+          characters,
+          biome
+        );
+      }
+    }
+
+    // 3. Ensure smooth curved camVia arcs on orbital / dolly / pan shots
+    if (!cur.camVia && cur.cameraMovement !== 'static' && CURVED_MOVES.has(cur.cameraMovement)) {
+      const arcSign = idx % 2 === 0 ? 1 : -1;
+      const midX = (cur.camStartPos[0] + cur.camEndPos[0]) * 0.5 + arcSign * 0.85;
+      const midY = (cur.camStartPos[1] + cur.camEndPos[1]) * 0.5 + (cur.cameraMovement === 'aerial_reveal' ? 1.2 : 0.28);
+      const midZ = (cur.camStartPos[2] + cur.camEndPos[2]) * 0.5 + 0.45;
+      cur = sanitizeShotSpec(
+        {
+          ...cur,
+          camVia: [midX, midY, midZ],
+        },
+        characters,
+        biome
+      );
+    }
+
+    out.push(cur);
+  }
+
+  return out;
+}
+
+export function applyDirectorVarietyPass(plan: ShotPlan): ShotPlan {
+  if (plan.usesMountainManDemo || !plan.shots?.length) return plan;
+  return {
+    ...plan,
+    shots: diversifyPlanCameras(plan.shots, plan.characters || [], plan.biome),
+  };
+}
+

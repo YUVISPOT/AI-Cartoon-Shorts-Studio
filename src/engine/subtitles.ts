@@ -21,8 +21,30 @@ function wrapCaptionWords(
   return lines;
 }
 
+export interface SubtitleLayoutResult {
+  fontSize: number;
+  lineHeight: number;
+  centerY: number;
+  lines: { word: string; active: boolean }[][];
+}
+
+export function computeSubtitleLayout(
+  ctx: CanvasRenderingContext2D,
+  sub: ActiveSubtitle,
+  width: number,
+  height: number
+): SubtitleLayoutResult {
+  const fontSize = Math.max(20, Math.round(width * 0.048));
+  const lineHeight = Math.round(fontSize * 1.24);
+  ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
+  const maxWidth = width * 0.84;
+  const lines = wrapCaptionWords(ctx, sub.words, maxWidth);
+  const centerY = Math.round(height * 0.77);
+  return { fontSize, lineHeight, centerY, lines };
+}
+
 /**
- * Draws crisp, word-highlighted vertical-short captions in the lower-third safe zone.
+ * Draws crisp, box-free bold ink-outlined vertical-short captions in the lower-third safe zone.
  * Used in both WebGL JPEG frame export (renderEntry.ts) and video QA consistency.
  */
 export function drawSubtitleOverlay(
@@ -34,45 +56,41 @@ export function drawSubtitleOverlay(
   if (!sub || !sub.words.length) return;
 
   ctx.save();
-  const fontSize = Math.max(18, Math.round(width * 0.044));
-  const lineHeight = Math.round(fontSize * 1.32);
-  ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
+  const { fontSize, lineHeight, centerY, lines } = computeSubtitleLayout(ctx, sub, width, height);
+  ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-
-  const maxWidth = width * 0.84;
-  const lines = wrapCaptionWords(ctx, sub.words, maxWidth);
-  const padX = Math.round(fontSize * 0.65);
-  const padY = Math.round(fontSize * 0.42);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 
   const lineWidths = lines.map((line) => ctx.measureText(line.map((w) => w.word).join(' ')).width);
-  const boxW = Math.min(width * 0.92, Math.max(...lineWidths) + padX * 2);
-  const boxH = lines.length * lineHeight + padY * 2;
-  const boxX = (width - boxW) / 2;
-  const boxY = height * 0.82 - boxH / 2;
-  const radius = Math.round(fontSize * 0.36);
-
-  // Subtle dark frosted backing plate for contrast against any sky/ground tone
-  ctx.fillStyle = 'rgba(11, 13, 18, 0.78)';
-  ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, radius);
-  ctx.fill();
-  ctx.lineWidth = Math.max(1.5, Math.round(width * 0.0025));
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.stroke();
-
+  const blockH = lines.length * lineHeight;
+  const startY = centerY - blockH * 0.5;
   const spaceW = ctx.measureText(' ').width;
+  const strokeW = Math.max(4, Math.round(fontSize * 0.22));
+  const shadowOffsetY = Math.max(2, Math.round(fontSize * 0.08));
+
   lines.forEach((line, li) => {
     const totalW = lineWidths[li];
     let x = (width - totalW) / 2;
-    const y = boxY + padY + li * lineHeight + lineHeight * 0.5;
+    const baseY = startY + li * lineHeight + lineHeight * 0.5;
     for (let wi = 0; wi < line.length; wi++) {
       const token = line[wi];
       const wWidth = ctx.measureText(token.word).width;
-      ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.16));
-      ctx.lineJoin = 'round';
+      const y = token.active ? baseY - Math.max(1, Math.round(fontSize * 0.04)) : baseY;
+
+      // Soft drop shadow for legibility on bright clouds/grass
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = Math.max(3, Math.round(fontSize * 0.14));
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = shadowOffsetY;
+      ctx.lineWidth = strokeW;
       ctx.strokeStyle = '#0b0d12';
       ctx.strokeText(token.word, x, y);
+      ctx.restore();
+
+      // Crisp clean fill
       ctx.fillStyle = token.active ? '#fbbf24' : '#ffffff';
       ctx.fillText(token.word, x, y);
       x += wWidth + spaceW;

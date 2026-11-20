@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
-import { computeRenderSignature, computeStaleFrames } from './renderer';
+import {
+  atomicWriteFile,
+  computeRenderSignature,
+  computeStaleFrames,
+  dedupeMidpointFrames,
+} from './renderer';
 import type { ShotPlan } from '../src/shared/types';
 
 function makePlan(): ShotPlan {
@@ -111,4 +119,33 @@ test('per-shot cache invalidates all frames when output resolution changes', () 
   const meta540 = computeRenderSignature(plan, null, '540x960');
   const stale = computeStaleFrames(meta1080, meta540);
   assert.equal(stale.length, 90);
+});
+
+test('dedupeMidpointFrames groups colliding shot midpoints to prevent concurrent file write races', () => {
+  const groups = dedupeMidpointFrames(
+    [
+      { startFrame: 0, endFrame: 46 }, // mid = 23
+      { startFrame: 22, endFrame: 24 }, // mid = 23 (collides!)
+      { startFrame: 46, endFrame: 95 }, // mid = 71 -> clamped to 69
+    ],
+    70
+  );
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0], { frame: 23, stillIndices: [0, 1] });
+  assert.deepEqual(groups[1], { frame: 69, stillIndices: [2] });
+});
+
+test('atomicWriteFile writes target content cleanly with no lingering temp files', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-cartoon-atomic-'));
+  try {
+    const outPath = path.join(tmpDir, 'f0023.jpg');
+    await atomicWriteFile(outPath, Buffer.from('jpeg-payload-test-1'));
+    await atomicWriteFile(outPath, Buffer.from('jpeg-payload-test-2'));
+    const contents = await fs.readFile(outPath, 'utf-8');
+    assert.equal(contents, 'jpeg-payload-test-2');
+    const files = await fs.readdir(tmpDir);
+    assert.deepEqual(files, ['f0023.jpg']);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 });
