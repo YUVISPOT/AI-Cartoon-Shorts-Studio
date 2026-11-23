@@ -1,4 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
+import { RICKY_CLIPS_STYLE_RULES } from '../src/shared/cinematicDirector';
 import { CHARACTER_CATALOG, hydrateCharacterFromAi, type AiCharacterAppearance } from '../src/engine/cast';
 import { globalAssetLibrary } from '../src/engine/assetLibrary';
 import {
@@ -337,11 +338,15 @@ export async function generateScript(params: {
   idea: StoryIdea;
   targetDurationSec: number;
   voicePaceWps?: number;
+  focusNote?: string;
 }): Promise<{ script: string; visualPlanSummary: string; recommendedBiome: EnvironmentBiome }> {
   const ai = getAiClient();
   const dur = Math.max(15, Math.min(90, params.targetDurationSec || params.idea.targetDurationSec || 42));
   const wps = params.voicePaceWps || 3.1;
   const targetWords = Math.round(dur * wps);
+  const scriptDirective = params.focusNote?.trim()
+    ? `\n- Story & Script Specialist Focus Directive: ${params.focusNote.trim()}`
+    : '';
 
   const parsed = await withGeminiRetry('generateScript', async (_attempt, model) => {
     const response = await ai.models.generateContent({
@@ -361,7 +366,7 @@ Requirements:
   2. Setting & Character Introduction
   3. Escalation & Conflict / Mockery or Setback
   4. Pivot / Twist ("You see..." or surprising truth)
-  5. Payoff & Satisfying Closing Line
+  5. Payoff & Satisfying Closing Line${scriptDirective}
 - Also return a concise visualPlanSummary (2-3 sentences describing visual progression) and pick the best matching 3D environment biome from:
   mountain_village, town_square, bridge_river, castle_cliff, desert_dunes, lab_workshop, island_coast`,
       config: {
@@ -926,6 +931,7 @@ export async function generateShotPlan(params: {
   biome: EnvironmentBiome | 'auto';
   targetDurationSec: number;
   musicMood: ShotPlan['musicMood'];
+  agentDirectives?: string;
 }): Promise<ShotPlan> {
   const ai = getAiClient();
   const fps = 30;
@@ -1046,7 +1052,7 @@ ${params.script}
 ${activeBiomePrompt}
 Total Frames: ${totalFrames} at ${fps} FPS.
 Cast Guidance: ${lockedCastPrompt}
-${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${repairBlock}
+${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${repairBlock}
 Phrase Windows & Sentence-Level Visual Requirements (produce EXACTLY 1 shot for EACH index listed below; keep each index number exact):
 ${formatSentenceRequirements(batchWindows, deterministicAnalyses)}
 
@@ -1071,7 +1077,8 @@ Strict Visual Completeness & Framing Rules:
    - VIRAL SHORTS VISUAL PUNCH: Use Dutch-angle rollDeg (±5..12) on dramatic/shock/climax beats, 'whip' transitions for rapid location jumps, actor faceTint ('purple'|'red') + steamEars:true for extreme anger/rage, sweatDrop:true for tension/worry, readable 'newspaper'/'sign' sceneObjects with bold label text when headlines or signs appear, and fxHints 'explosion' or 'heat' for fiery/thermal climaxes.
    - Wide fleet/army/camp scenes: elevated 3/4 crane/overlook (distance 26m..45m, camera height 9m..13.5m, fov 44..48) looking slightly down across shore troops toward separated broadside warships in open sea.
    - Medium action/shooting/confrontation scenes: 3/4 diagonal angle (cam X offset ±0.8m..±1.5m, distance 10m..14m, fov 40..42, look Y ~1.05m for humans, ~0.62m for low animals) keeping shooter + target + props framed above the bottom 15% caption band.
-   - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk or face (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.`,
+   - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk or face (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.
+9. ${RICKY_CLIPS_STYLE_RULES}`,
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             responseMimeType: 'application/json',
@@ -1319,7 +1326,8 @@ Target Scene to Regenerate:
 - Next Scene Summary: ${nextShot ? `Shot ${shotIndex + 2} ("${nextShot.title}", angle=${nextShot.cameraAngle}, move=${nextShot.cameraMovement}, lighting=${nextShot.lighting}): ${nextShot.sceneDescription}` : 'None (this is the final payoff)'}
 - Current Staging (for reference): "${existingShot.title}" — ${existingShot.sceneDescription}
 ${params.instruction?.trim() ? `- Director's New Instruction for this Scene: "${params.instruction.trim()}"\n` : '- Make a fresh, more vivid and expressive staging/camera angle contrasting cleanly in shot scale and camera movement from its neighbors while staying 100% faithful to the narration.\n'}
-Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates, contrast scale/angle against adjacent shots (mix wide/medium/close-up, use camVia curved arcs, lookAtTargetId eye-lines, and motivated transition/energy), populate crowds[] for armies/soldiers and sceneObjects[] for ships/tents/crops/desk, and frame clearly for vertical 9:16.`,
+Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates, contrast scale/angle against adjacent shots (mix wide/medium/close-up, use camVia curved arcs, lookAtTargetId eye-lines, and motivated transition/energy), populate crowds[] for armies/soldiers and sceneObjects[] for ships/tents/crops/desk, and frame clearly for vertical 9:16.
+${RICKY_CLIPS_STYLE_RULES}`,
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',

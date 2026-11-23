@@ -6,10 +6,10 @@ import {
   globalAssetLibrary,
   type VisualAssetDef,
 } from '../src/engine/assetLibrary';
+import { getAssetsRoot } from './desktopConfig';
 import { getAiClient, isRateLimitError, isZeroQuotaError, withGeminiRetry } from './gemini';
 
-const ASSETS_DIR = path.resolve(process.cwd(), 'data', 'assets');
-const MANIFEST_PATH = path.join(ASSETS_DIR, 'manifest.json');
+const getManifestPath = () => path.join(getAssetsRoot(), 'manifest.json');
 const ZERO_QUOTA_COOLDOWN_MS = 10 * 60 * 1000;
 
 let quotaCooldownUntil = 0;
@@ -50,13 +50,14 @@ export interface SpriteGenResult {
 }
 
 async function ensureAssetStorage(): Promise<void> {
-  await fs.mkdir(ASSETS_DIR, { recursive: true });
+  await fs.mkdir(getAssetsRoot(), { recursive: true });
 }
 
 async function readManifest(): Promise<Record<string, VisualAssetDef>> {
   try {
-    if (!fsSync.existsSync(MANIFEST_PATH)) return {};
-    const raw = await fs.readFile(MANIFEST_PATH, 'utf8');
+    const manifestPath = getManifestPath();
+    if (!fsSync.existsSync(manifestPath)) return {};
+    const raw = await fs.readFile(manifestPath, 'utf8');
     const parsed = JSON.parse(raw) as Record<string, VisualAssetDef>;
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
@@ -66,7 +67,7 @@ async function readManifest(): Promise<Record<string, VisualAssetDef>> {
 
 async function writeManifest(manifest: Record<string, VisualAssetDef>): Promise<void> {
   await ensureAssetStorage();
-  await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+  await fs.writeFile(getManifestPath(), JSON.stringify(manifest, null, 2), 'utf8');
 }
 
 export async function initAssetLibraryCache(): Promise<VisualAssetDef[]> {
@@ -80,7 +81,7 @@ export async function initAssetLibraryCache(): Promise<VisualAssetDef[]> {
 
 export function getAssetFilePath(id: string): string {
   const safe = id.replace(/[^a-zA-Z0-9_-]/g, '_');
-  return path.join(ASSETS_DIR, `${safe}.png`);
+  return path.join(getAssetsRoot(), `${safe}.png`);
 }
 
 export async function listCachedAssets(): Promise<VisualAssetDef[]> {

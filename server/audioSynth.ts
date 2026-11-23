@@ -16,6 +16,7 @@ import {
   placeAt,
   type StereoBuffer,
 } from './audioMath';
+import { getFfmpegExecutable } from './desktopConfig';
 import { ensureProjectDirs, findRawVoiceFile, projectPaths } from './storage';
 
 const execFileAsync = promisify(execFile);
@@ -521,9 +522,10 @@ export function synthSfxStem(plan: ShotPlan, totalSamples: number): StereoBuffer
 }
 
 export async function decodeAudioWithFfmpeg(filePath: string): Promise<{ stereo48k: StereoBuffer; mono16k: Float32Array; durationSec: number }> {
+  const ffmpegBin = await getFfmpegExecutable();
   // Decode 48kHz stereo f32le
   const { stdout: raw48 } = await execFileAsync(
-    'ffmpeg',
+    ffmpegBin,
     ['-v', 'error', '-i', filePath, '-ac', '2', '-ar', String(SR), '-f', 'f32le', 'pipe:1'],
     { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 }
   );
@@ -537,7 +539,7 @@ export async function decodeAudioWithFfmpeg(filePath: string): Promise<{ stereo4
 
   // Decode 16kHz mono f32le for timing.ts alignment
   const { stdout: raw16 } = await execFileAsync(
-    'ffmpeg',
+    ffmpegBin,
     ['-v', 'error', '-i', filePath, '-ac', '1', '-ar', '16000', '-f', 'f32le', 'pipe:1'],
     { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 }
   );

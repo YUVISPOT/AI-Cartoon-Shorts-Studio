@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   atomicWriteFile,
+  computeContactSheetGrid,
   computeRenderSignature,
   computeStaleFrames,
   dedupeMidpointFrames,
@@ -148,4 +149,47 @@ test('atomicWriteFile writes target content cleanly with no lingering temp files
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('atomicWriteFile creates missing parent directories (e.g. frames/) cleanly with no ENOENT or lingering temp files', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-cartoon-atomic-mkdir-'));
+  try {
+    const framesDir = path.join(tmpDir, 'nested', 'frames');
+    const outPath = path.join(framesDir, 'f0850.jpg');
+    await atomicWriteFile(outPath, Buffer.from('jpeg-frame-0850'));
+    const contents = await fs.readFile(outPath, 'utf-8');
+    assert.equal(contents, 'jpeg-frame-0850');
+    const files = await fs.readdir(framesDir);
+    assert.deepEqual(files, ['f0850.jpg']);
+
+    // Concurrent writes to the same directory must also succeed with zero leftover .tmp files
+    await Promise.all(
+      Array.from({ length: 12 }, (_, idx) =>
+        atomicWriteFile(path.join(framesDir, `f${String(851 + idx).padStart(4, '0')}.jpg`), Buffer.from(`f-${idx}`))
+      )
+    );
+    const allFiles = (await fs.readdir(framesDir)).sort();
+    assert.equal(allFiles.length, 13);
+    assert.equal(allFiles.some((f) => f.includes('.tmp.')), false);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('computeContactSheetGrid lays out all 900 frames at 30 fps (30x30) in high resolution', () => {
+  const grid900 = computeContactSheetGrid(900, 30);
+  assert.equal(grid900.totalFrames, 900);
+  assert.equal(grid900.fps, 30);
+  assert.equal(grid900.cols, 30);
+  assert.equal(grid900.rows, 30);
+  assert.equal(grid900.cols * grid900.rows, 900);
+  assert.ok(grid900.tileWidth >= 216 && grid900.tileHeight >= 384);
+  assert.ok(grid900.sheetWidth > 6000 && grid900.sheetHeight > 11000);
+  assert.ok(grid900.sheetWidth < 16000 && grid900.sheetHeight < 16000);
+
+  const grid1260 = computeContactSheetGrid(1260, 30);
+  assert.equal(grid1260.cols, 30);
+  assert.equal(grid1260.rows, 42);
+  assert.ok(grid1260.cols * grid1260.rows >= 1260);
+  assert.ok(grid1260.sheetHeight < 16000);
 });
