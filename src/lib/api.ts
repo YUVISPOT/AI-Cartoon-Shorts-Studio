@@ -1,4 +1,39 @@
-import type { EnvironmentBiome, Project, ShotPlan, StoryIdea } from '../shared/types';
+import type {
+  AgentAssignment,
+  AgentRoleId,
+  BlenderBridgeStatus,
+  BlenderRenderConfig,
+  BlenderResolution,
+  EnvironmentBiome,
+  LocalBlenderSettings,
+  LocalBridgeHardwareInfo,
+  LocalBridgeHealthResponse,
+  Project,
+  ShotPlan,
+  StoryIdea,
+} from '../shared/types';
+
+export interface LocalBridgeServerStateResponse {
+  settings: LocalBlenderSettings;
+  serverPaired: boolean;
+  tokenPrefix?: string | null;
+  probe: {
+    reachable: boolean;
+    health: LocalBridgeHealthResponse | null;
+    error?: string;
+  };
+}
+
+export interface LocalBridgeTestResponse {
+  ok: boolean;
+  reachable: boolean;
+  latencyMs: number | null;
+  paired: boolean;
+  tokenValid: boolean;
+  hardware: LocalBridgeHardwareInfo | null;
+  bridgeUrl: string;
+  error?: string;
+}
 
 async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -34,10 +69,83 @@ export interface AutoProducePayload {
   musicEnabled: boolean;
   sfxEnabled: boolean;
   resolution: '1080x1920' | '540x960';
+  agents?: Partial<Record<AgentRoleId, Partial<AgentAssignment>>>;
+  deferRenderToClientBridge?: boolean;
+}
+
+export interface DesktopSettingsView {
+  desktopMode: boolean;
+  dataDir: string;
+  resourcesDir: string;
+  hasGeminiKey: boolean;
+  geminiKeySource: 'settings' | 'env' | 'none';
+  geminiKeyMask: string | null;
+  hasElevenlabsKey: boolean;
+  elevenlabsKeySource: 'settings' | 'env' | 'none';
+  elevenlabsKeyMask: string | null;
+  blenderPath: string;
+  pythonPath: string;
+  ffmpegPath: string;
+  updatedAt: string | null;
+}
+
+export interface DependencyCheckItem {
+  id: 'blender' | 'python' | 'ffmpeg' | 'ffprobe' | 'bridgeScript';
+  label: string;
+  found: boolean;
+  required: boolean;
+  path: string | null;
+  version: string | null;
+  details?: string;
+  helpHint: string;
+}
+
+export interface DependencyCheckReport {
+  checkedAt: string;
+  platform: string;
+  allRequiredReady: boolean;
+  items: DependencyCheckItem[];
+}
+
+export interface DesktopStatusResponse {
+  ok: boolean;
+  desktopMode: boolean;
+  port: number;
+  settings: DesktopSettingsView;
+  dependencies: DependencyCheckReport;
+  bridge: LocalBridgeServerStateResponse | null;
 }
 
 export const api = {
-  health: () => reqJson<{ ok: boolean; geminiConfigured: boolean; elevenlabsConfigured: boolean }>('/api/health'),
+  health: () =>
+    reqJson<{
+      ok: boolean;
+      ready?: boolean;
+      desktopMode?: boolean;
+      port?: number;
+      geminiConfigured: boolean;
+      elevenlabsConfigured: boolean;
+    }>('/api/health'),
+  getDesktopSettings: () => reqJson<DesktopSettingsView>('/api/desktop/settings'),
+  updateDesktopSettings: (body: {
+    geminiApiKey?: string;
+    clearGeminiApiKey?: boolean;
+    elevenlabsApiKey?: string;
+    clearElevenlabsApiKey?: boolean;
+    blenderPath?: string;
+    pythonPath?: string;
+    ffmpegPath?: string;
+  }) =>
+    reqJson<{ ok: boolean; settings: DesktopSettingsView }>('/api/desktop/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  testGeminiKey: () => reqJson<{ ok: boolean; message?: string; error?: string }>('/api/desktop/settings/test-gemini', {
+    method: 'POST',
+  }),
+  getDesktopDependencies: () => reqJson<DependencyCheckReport>('/api/desktop/dependencies'),
+  getDesktopStatus: () => reqJson<DesktopStatusResponse>('/api/desktop/status'),
   elevenlabsVoices: () => reqJson<{ configured: boolean; voices: ElevenLabsVoiceOption[] }>('/api/elevenlabs/voices'),
   listProjects: () => reqJson<Project[]>('/api/projects'),
   getProject: (id: string) => reqJson<Project>(`/api/projects/${encodeURIComponent(id)}`),
@@ -111,6 +219,20 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  updateAgents: (id: string, agents: Partial<Record<AgentRoleId, Partial<AgentAssignment>>>) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/agents`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(agents),
+    }),
+
+  runAgent: (id: string, role: AgentRoleId, focusNote?: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/agents/${encodeURIComponent(role)}/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(focusNote ? { focusNote } : {}),
+    }),
+
   regenerateShot: (id: string, shotIndex: number, instruction?: string) =>
     reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/shots/${shotIndex}/regenerate`, {
       method: 'POST',
@@ -128,7 +250,10 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  startRender: (id: string, body: { resolution: '1080x1920' | '540x960'; allowInstrumental: boolean }) =>
+  startRender: (
+    id: string,
+    body: { resolution: '1080x1920' | '540x960'; allowInstrumental: boolean; renderMode?: 'auto' | 'cloud' | 'local_blender' }
+  ) =>
     reqJson<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/render`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -137,4 +262,111 @@ export const api = {
 
   cancelRender: (id: string) =>
     reqJson<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/render/cancel`, { method: 'POST' }),
+
+  blenderStatus: () => reqJson<BlenderBridgeStatus>('/api/blender/status'),
+
+  generateBlenderToken: () =>
+    reqJson<{ token: string; tokenPrefix: string; createdAt: string }>('/api/blender/token', {
+      method: 'POST',
+    }),
+
+  revokeBlenderToken: () =>
+    reqJson<{ ok: boolean }>('/api/blender/token', {
+      method: 'DELETE',
+    }),
+
+  queueBlenderRender: (id: string, body: BlenderRenderConfig) =>
+    reqJson<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/blender/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  importBlenderRender: async (id: string, file: File): Promise<Project> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/blender/import`, {
+      method: 'POST',
+      body: fd,
+    });
+  },
+
+  // Automatic Local Blender Bridge (127.0.0.1:17420)
+  localBridgeStatus: () => reqJson<LocalBridgeServerStateResponse>('/api/blender/local-bridge/status'),
+
+  testLocalBridge: (bridgeUrl?: string) =>
+    reqJson<LocalBridgeTestResponse>('/api/blender/local-bridge/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bridgeUrl ? { bridgeUrl } : {}),
+    }),
+
+  updateLocalBridgeSettings: (patch: Partial<LocalBlenderSettings>) =>
+    reqJson<{ ok: boolean; settings: LocalBlenderSettings }>('/api/blender/local-bridge/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+
+  pairLocalBridgeOnServer: (code: string, bridgeUrl?: string) =>
+    reqJson<{ ok: boolean; paired: boolean; hardware: LocalBridgeHardwareInfo }>(
+      '/api/blender/local-bridge/pair',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, bridgeUrl }),
+      }
+    ),
+
+  unpairLocalBridgeOnServer: () =>
+    reqJson<{ ok: boolean }>('/api/blender/local-bridge/pair', {
+      method: 'DELETE',
+    }),
+
+  getProjectBlenderManifest: (id: string, cfg: BlenderRenderConfig) => {
+    const qs = new URLSearchParams({
+      engine: cfg.engine,
+      qualityPreset: cfg.qualityPreset || 'draft',
+      samples: String(cfg.samples),
+      device: cfg.device,
+      resolution: cfg.resolution,
+    });
+    return reqJson<Record<string, unknown>>(`/api/projects/${encodeURIComponent(id)}/blender/manifest?${qs.toString()}`);
+  },
+
+  startServerLocalBlenderRender: (
+    id: string,
+    body: Partial<BlenderRenderConfig> & { allowInstrumental?: boolean }
+  ) =>
+    reqJson<{ ok: boolean; message: string }>(`/api/projects/${encodeURIComponent(id)}/blender/local-render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  updateProjectLocalBlenderStatus: (id: string, patch: Record<string, unknown>) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/blender/local-status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+
+  uploadProjectBlenderBatchFrames: async (
+    id: string,
+    zipBytes: Blob,
+    params: { batchIndex: number; finalize: boolean; engineLabel: string; resolution: BlenderResolution }
+  ): Promise<Project> => {
+    const qs = new URLSearchParams({
+      batchIndex: String(params.batchIndex),
+      finalize: params.finalize ? '1' : '0',
+      engineLabel: params.engineLabel,
+      resolution: params.resolution,
+    });
+    return reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/blender/batch-frames?${qs.toString()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/zip' },
+      body: zipBytes,
+    });
+  },
 };
+

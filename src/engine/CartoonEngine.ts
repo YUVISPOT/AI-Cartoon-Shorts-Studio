@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { resolvePlanArtDirection } from '../shared/agents';
 import type { EnvironmentBiome, SceneObjectPlacement, ShotPlan, TimingSummary } from '../shared/types';
 import { bodyFrontX, bodySideX, fxBird, fxChips, fxGlow, fxHammerProp, fxPot, fxShards, fxSmoke } from './cast';
 import * as P from './paint';
@@ -19,22 +20,30 @@ import {
 import { groundAt, ridgeH, sstep, terrainH } from './terrain';
 import { Pen, fxBurst, fxCreak, fxExplosion, fxHeat, fxNote, fxPuff, fxRing, fxSplash, fxStars } from './toonbase';
 import { analyzePixelLumaStats, type PixelLumaStats } from './frameReview';
+import { directShotLighting, type DirectedLightingRig } from './lightingDirector';
 import {
   GRADE_PRESETS,
   SKY_FRAGMENT_SHADER,
   SKY_PALETTES,
   SKY_VERTEX_SHADER,
   TWO_TONE_PRESETS,
+  buildAoBlurFragmentShader,
+  buildBloomExtractShader,
+  buildBlurSeparableShader,
   buildDofBleedFragmentShader,
   buildInkGradeFragmentShader,
+  buildSsaoFragmentShader,
   buildTransitionWhipFragmentShader,
+  buildVolumetricShaftShader,
   createWaterMaterial,
   patchCardShadeMaterial,
   patchTwoToneMaterial,
   resolvePresetLook,
   type CardShadeUniforms,
+  type MaterialClass,
   type TwoToneUniforms,
   type WaterUniforms,
+  type WorldProjectionSpec,
 } from './postShaders';
 
 const NOINK = 1;
@@ -107,10 +116,12 @@ export class CartoonEngine {
   private sunHalo: THREE.Sprite;
   private lanternHaloMat: THREE.SpriteMaterial;
   private lightPoolMat: THREE.MeshBasicMaterial;
+  private propContactMat: THREE.MeshBasicMaterial;
   private shotSunCache = new Map<string, THREE.Vector3>();
   private facadeMats = new Map<string, THREE.Material>();
   private hemi: THREE.HemisphereLight;
   private sun: THREE.DirectionalLight;
+  private fillLight: THREE.DirectionalLight;
 
   private cards = new Map<string, CardEntry>();
   private fxCards = new Map<string, FxEntry>();
@@ -118,6 +129,7 @@ export class CartoonEngine {
   private spriteTextures = new Map<string, THREE.Texture>();
   private characterImages = new Map<string, HTMLCanvasElement>();
   private objMatCache = new Map<string, THREE.Material>();
+  private worldProjSpecs = new Map<string, WorldProjectionSpec>();
   private sharedGeos = new Map<string, THREE.BufferGeometry>();
   private animatedEnv: {
     palms: { group: THREE.Group; phase: number; baseRotZ: number }[];
@@ -136,12 +148,25 @@ export class CartoonEngine {
   private rtColor: THREE.WebGLRenderTarget;
   private rtND: THREE.WebGLRenderTarget;
   private rtPost: THREE.WebGLRenderTarget;
+  private rtAO: THREE.WebGLRenderTarget | null = null;
+  private rtAOB: THREE.WebGLRenderTarget | null = null;
+  private rtBloomA: THREE.WebGLRenderTarget | null = null;
+  private rtBloomB: THREE.WebGLRenderTarget | null = null;
+  private rtVol: THREE.WebGLRenderTarget | null = null;
   private rtTransA: THREE.WebGLRenderTarget | null = null;
   private rtTransB: THREE.WebGLRenderTarget | null = null;
+  private dummyWhiteTex: THREE.DataTexture;
+  private dummyBlackTex: THREE.DataTexture;
+
   private ndWorld: THREE.ShaderMaterial;
   private fsScene: THREE.Scene;
   private fsCam: THREE.OrthographicCamera;
   private fsQuad: THREE.Mesh;
+  private ssaoMat: THREE.ShaderMaterial;
+  private aoBlurMat: THREE.ShaderMaterial;
+  private bloomExtractMat: THREE.ShaderMaterial;
+  private blurMat: THREE.ShaderMaterial;
+  private volMat: THREE.ShaderMaterial;
   private inkMat: THREE.ShaderMaterial;
   private dofMat: THREE.ShaderMaterial;
   private transitionMat: THREE.ShaderMaterial;
@@ -150,16 +175,22 @@ export class CartoonEngine {
   private readonly _camU = new THREE.Vector3();
   private readonly _camF = new THREE.Vector3();
   private readonly _lightDir = new THREE.Vector3();
+  private readonly _fillDir = new THREE.Vector3();
   private readonly _shadowC = new THREE.Vector3();
+  private readonly _volProj = new THREE.Vector3();
   private readonly _ndHidden: THREE.Object3D[] = [];
   private readonly _ndSwapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
   private readonly isSoftwareGl: boolean;
   private lastShadowSig = '';
+  private currentShadowMapSize = 0;
+  private activeRig: DirectedLightingRig | null = null;
+  private _volVisible = 0;
   private toneUniforms: TwoToneUniforms;
   private cardUniforms: CardShadeUniforms;
   private waterUniforms: WaterUniforms;
   private blobTint: THREE.Color = new THREE.Color(0.49, 0.51, 0.62);
   private actorCastShadow = false;
+  private latestFrameState: Pick<FrameState, 'fx' | 'sceneObjects' | 'actors'> | null = null;
 
   private shotPlan: ShotPlan;
   private timing: TimingSummary | null = null;
@@ -211,17 +242,27 @@ export class CartoonEngine {
       rendererStr.includes('software');
     this.isSoftwareGl = isSoftwareGl;
 
-    this.renderer.shadowMap.type = isSoftwareGl ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 3000);
+    this.camera = new THREE.PerspectiveCamera(40, width / height, 0.3, 2400);
     this.camera.layers.enableAll();
     this.scene.fog = new THREE.Fog(0xb8d0ec, 80, 900);
 
     // Stylized two-tone, cardShade, and animated water shared uniform blocks
     const dayTwoTone = TWO_TONE_PRESETS.day;
+    const sharedPointPos: [THREE.Vector4, THREE.Vector4, THREE.Vector4] = [
+      new THREE.Vector4(0, 0, 0, 0),
+      new THREE.Vector4(0, 0, 0, 0),
+      new THREE.Vector4(0, 0, 0, 0),
+    ];
+    const sharedPointCol: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, 0),
+    ];
     this.toneUniforms = {
       uLitCol: { value: new THREE.Color(...dayTwoTone.lit) },
       uShadeCol: { value: new THREE.Color(...dayTwoTone.shade) },
@@ -229,6 +270,19 @@ export class CartoonEngine {
       uLambert: { value: dayTwoTone.lambert },
       uSideK: { value: dayTwoTone.sideK },
       uTerm: { value: dayTwoTone.term },
+      uRelief: { value: 1.15 },
+      uSpecBoost: { value: 1.1 },
+      uKeyIntensity: { value: 1.08 },
+      uAmbientK: { value: 0.98 },
+      uRimDir: { value: new THREE.Vector3(-0.5, 0.5, 0.7).normalize() },
+      uRimCol: { value: new THREE.Color(1.12, 1.04, 0.9) },
+      uRimIntensity: { value: 0.9 },
+      uEnvIntensity: { value: 0.9 },
+      uSkyTopCol: { value: new THREE.Color('#3b79cc').convertSRGBToLinear() },
+      uSkyHorCol: { value: new THREE.Color('#cfe2f4').convertSRGBToLinear() },
+      uGndBounceCol: { value: new THREE.Color(0.32, 0.34, 0.24) },
+      uPointPos: { value: sharedPointPos },
+      uPointCol: { value: sharedPointCol },
     };
     this.cardUniforms = {
       uCharTint: { value: new THREE.Color(...dayTwoTone.charTint) },
@@ -236,9 +290,15 @@ export class CartoonEngine {
       uCharGrad: { value: dayTwoTone.charGrad },
       uBodyGrad: { value: dayTwoTone.bodyGrad },
       uSideTint: { value: new THREE.Color(...dayTwoTone.sideTint) },
+      uKeyK: { value: 1.08 },
+      uAmbientK: { value: 0.98 },
+      uRimCol: { value: new THREE.Color(1.12, 1.04, 0.9) },
+      uRimK: { value: 0.9 },
+      uPointPos: { value: sharedPointPos },
+      uPointCol: { value: sharedPointCol },
     };
 
-    const waveRes = isSoftwareGl ? 128 : 256;
+    const waveRes = isSoftwareGl && width <= 540 ? 256 : 512;
     const nearWaveTex = new THREE.CanvasTexture(P.waterNearTex(51, waveRes));
     nearWaveTex.colorSpace = THREE.NoColorSpace;
     nearWaveTex.wrapS = nearWaveTex.wrapT = THREE.RepeatWrapping;
@@ -287,54 +347,71 @@ export class CartoonEngine {
       }
     };
 
+    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
     const ctex = (c: HTMLCanvasElement, rep = true) => {
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = isSoftwareGl ? 1 : 4;
+      t.anisotropy = maxAniso;
       this.texAvgCache.set(t, sampleCanvasAvgLinear(c));
       this.disposables.push(t);
       return t;
     };
-    const toon = (opts: THREE.MeshLambertMaterialParameters) => {
-      const m = patchTwoToneMaterial(new THREE.MeshLambertMaterial({ ...opts }), this.toneUniforms);
+    const toon = (opts: THREE.MeshLambertMaterialParameters, matClass: MaterialClass = 'plaster') => {
+      const m = patchTwoToneMaterial(new THREE.MeshLambertMaterial({ ...opts }), this.toneUniforms, undefined, false, matClass);
       this.disposables.push(m);
       return m;
     };
-    const phongTwoTone = (opts: THREE.MeshPhongMaterialParameters) => {
+    const phongTwoTone = (opts: THREE.MeshPhongMaterialParameters, matClass: MaterialClass = 'iron') => {
       const m = patchTwoToneMaterial(
-        new THREE.MeshPhongMaterial({ shininess: 38, specular: 0x99a8ba, ...opts }),
+        new THREE.MeshPhongMaterial({ shininess: 46, specular: 0xbac6d6, ...opts }),
         this.toneUniforms,
         undefined,
-        true
+        true,
+        matClass
       );
       this.disposables.push(m);
       return m;
     };
-    const triToon = (tex: THREE.CanvasTexture, scale: number, color = 0xffffff, extra: THREE.MeshLambertMaterialParameters = {}) => {
+    const triToon = (
+      tex: THREE.CanvasTexture,
+      scale: number,
+      color = 0xffffff,
+      extra: THREE.MeshLambertMaterialParameters = {},
+      matClass: MaterialClass = 'stone'
+    ) => {
       const avg = this.texAvgCache.get(tex) || new THREE.Color(0.5, 0.5, 0.5);
       const m = patchTwoToneMaterial(
         new THREE.MeshLambertMaterial({ color, ...extra }),
         this.toneUniforms,
-        { mode: 'tri', tex, scale, avg }
+        { mode: 'tri', tex, scale, avg },
+        false,
+        matClass
       );
       this.disposables.push(m);
       return m;
     };
-    const planarToon = (tex: THREE.CanvasTexture, scale: number, color = 0xffffff, extra: THREE.MeshLambertMaterialParameters = {}) => {
+    const planarToon = (
+      tex: THREE.CanvasTexture,
+      scale: number,
+      color = 0xffffff,
+      extra: THREE.MeshLambertMaterialParameters = {},
+      matClass: MaterialClass = 'soil'
+    ) => {
       const avg = this.texAvgCache.get(tex) || new THREE.Color(0.5, 0.5, 0.5);
       const m = patchTwoToneMaterial(
         new THREE.MeshLambertMaterial({ color, ...extra }),
         this.toneUniforms,
-        { mode: 'planar', tex, scale, avg }
+        { mode: 'planar', tex, scale, avg },
+        false,
+        matClass
       );
       this.disposables.push(m);
       return m;
     };
 
-
-
-    const texSize = isSoftwareGl ? 256 : 512;
+    const texSize = isSoftwareGl && width <= 540 ? 512 : 1024;
+    const cobbleSize = isSoftwareGl && width <= 540 ? 1024 : 2048;
     const texCache = new Map<string, THREE.CanvasTexture>();
     const selfToneUniforms = this.toneUniforms;
     const selfWaterUniforms = this.waterUniforms;
@@ -347,51 +424,69 @@ export class CartoonEngine {
       return t;
     };
 
+    // Expose wood & stone WorldProjectionSpecs for rich textured prop materials (desks, ships, boulders)
+    const woodTex = lazyTex('wood', () => P.woodTex(7, texSize));
+    const rockTex = lazyTex('rock2', () => P.rockTex(23, texSize));
+    this.worldProjSpecs.set('wood', {
+      mode: 'tri',
+      tex: woodTex,
+      scale: 2.2,
+      avg: this.texAvgCache.get(woodTex) || new THREE.Color(0.45, 0.32, 0.2),
+    });
+    this.worldProjSpecs.set('stone', {
+      mode: 'tri',
+      tex: rockTex,
+      scale: 3.5,
+      avg: this.texAvgCache.get(rockTex) || new THREE.Color(0.45, 0.45, 0.48),
+    });
+
     const MAT: Record<string, THREE.Material> = {
-      get rock() { return triToon(lazyTex('rock', () => P.rockTex(11, texSize)), 9); },
-      get boulder() { return triToon(lazyTex('rock2', () => P.rockTex(23, texSize)), 4); },
-      get grass() { return triToon(lazyTex('grass', () => P.grassTex(3, texSize)), 14); },
-      get grassFlat() { return planarToon(lazyTex('grass', () => P.grassTex(3, texSize)), 14); },
-      get dirt() { return triToon(lazyTex('dirt', () => P.dirtTex(2, texSize)), 8); },
-      get lane() { return triToon(lazyTex('dirt', () => P.dirtTex(2, texSize)), 6, 0xf2e6d6, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); },
-      get mud() { return triToon(lazyTex('mud', () => P.mudTex(4, texSize)), 4); },
-      get mud2() { return triToon(lazyTex('mud2', () => P.mudTex(14, texSize, '#d8a874')), 4); },
-      get mudW() { return triToon(lazyTex('mudW', () => P.mudTex(24, texSize, '#e9dcc4')), 4); },
-      get stone() { return triToon(lazyTex('stone', () => P.stoneTex(15, texSize)), 4); },
-      get stoneFlat() { return planarToon(lazyTex('stone', () => P.stoneTex(15, texSize)), 4); },
-      get cobble() { return triToon(lazyTex('cobble', () => P.cobbleTex(21, isSoftwareGl ? 512 : 1024)), 5); },
-      get cobbleFlat() { return planarToon(lazyTex('cobble', () => P.cobbleTex(21, isSoftwareGl ? 512 : 1024)), 5); },
-      get brick() { return triToon(lazyTex('brick', () => P.brickTex(9, texSize)), 2.2); },
-      get sand() { return triToon(lazyTex('sand', () => P.dirtTex(31, texSize, '#dfb679')), 12); },
-      get sandFlat() { return planarToon(lazyTex('sand', () => P.dirtTex(31, texSize, '#dfb679')), 12); },
+      get rock() { return triToon(lazyTex('rock', () => P.rockTex(11, texSize)), 9, 0xffffff, {}, 'stone'); },
+      get boulder() { return triToon(rockTex, 4, 0xffffff, {}, 'stone'); },
+      get grass() { return triToon(lazyTex('grass', () => P.grassTex(3, texSize)), 14, 0xffffff, {}, 'foliage'); },
+      get grassFlat() { return planarToon(lazyTex('grass', () => P.grassTex(3, texSize)), 14, 0xffffff, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }, 'foliage'); },
+      get dirt() { return triToon(lazyTex('dirt', () => P.dirtTex(2, texSize)), 8, 0xffffff, {}, 'soil'); },
+      get lane() { return triToon(lazyTex('dirt', () => P.dirtTex(2, texSize)), 6, 0xf2e6d6, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 'soil'); },
+      get mud() { return triToon(lazyTex('mud', () => P.mudTex(4, texSize)), 4, 0xffffff, {}, 'soil'); },
+      get mud2() { return triToon(lazyTex('mud2', () => P.mudTex(14, texSize, '#d8a874')), 4, 0xffffff, {}, 'plaster'); },
+      get mudW() { return triToon(lazyTex('mudW', () => P.mudTex(24, texSize, '#dfd0b4')), 4, 0xffffff, {}, 'plaster'); },
+      get stone() { return triToon(lazyTex('stone', () => P.stoneTex(15, texSize)), 4, 0xffffff, {}, 'stone'); },
+      get stoneRibbon() { return triToon(lazyTex('stone', () => P.stoneTex(15, texSize)), 4, 0xffffff, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 'stone'); },
+      get stoneFlat() { return planarToon(lazyTex('stone', () => P.stoneTex(15, texSize)), 4, 0xffffff, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }, 'stone'); },
+      get cobble() { return triToon(lazyTex('cobble', () => P.cobbleTex(21, cobbleSize)), 5, 0xffffff, {}, 'stone'); },
+      get cobbleRibbon() { return triToon(lazyTex('cobble', () => P.cobbleTex(21, cobbleSize)), 5, 0xffffff, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 'stone'); },
+      get cobbleFlat() { return planarToon(lazyTex('cobble', () => P.cobbleTex(21, cobbleSize)), 5, 0xffffff, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }, 'stone'); },
+      get brick() { return triToon(lazyTex('brick', () => P.brickTex(9, texSize)), 2.2, 0xffffff, {}, 'stone'); },
+      get sand() { return triToon(lazyTex('sand', () => P.dirtTex(31, texSize, '#dfb679')), 12, 0xffffff, {}, 'soil'); },
+      get sandFlat() { return planarToon(lazyTex('sand', () => P.dirtTex(31, texSize, '#dfb679')), 12, 0xffffff, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }, 'soil'); },
       get water() {
         const m = createWaterMaterial(selfToneUniforms, selfWaterUniforms);
         selfDisposables.push(m);
         return m;
       },
-      get tile() { return toon({ map: lazyTex('tile', () => P.tileTex(5, texSize, false)) }); },
-      get slateTile() { return toon({ map: lazyTex('slateTile', () => P.tileTex(19, texSize, true)) }); },
-      get thatch() { return toon({ map: lazyTex('thatch', () => P.thatchTex(6, texSize)) }); },
-      get wood() { return triToon(lazyTex('wood', () => P.woodTex(7, texSize)), 2); },
-      get leaf() { return triToon(lazyTex('leaf', () => P.leafTex(8, texSize)), 3); },
-      get leaf2() { return triToon(lazyTex('leaf2', () => P.leafTex(18, texSize, '#4f7a34')), 3); },
-      get leafCanopy() { return toon({ map: lazyTex('leafCanopy1', () => P.leafCanopyTex(8, '#5aa83c')) }); },
-      get leafCanopy2() { return toon({ map: lazyTex('leafCanopy2', () => P.leafCanopyTex(18, '#4c9a37')) }); },
-      palm: toon({ color: 0x5f9a3e }),
-      get trunk() { return triToon(lazyTex('wood', () => P.woodTex(7, texSize)), 1.5, 0x9a8070); },
-      door: toon({ color: 0x3a2618 }),
-      dark: toon({ color: 0x2a1f1a }),
-      trimStone: toon({ color: 0xefe3c8 }),
-      chimCap: toon({ color: 0x9a8778 }),
-      chimPot: toon({ color: 0xb8684a }),
-      get hay() { return triToon(lazyTex('thatch', () => P.thatchTex(6, texSize)), 2.5); },
-      get white() { return triToon(lazyTex('mudW', () => P.mudTex(24, texSize, '#e9dcc4')), 3, 0xffffff); },
-      hill: toon({ color: 0x8c8fa8 }),
-      hill2: toon({ color: 0x9a9db4 }),
-      get mustard() { return planarToon(lazyTex('mustard', () => P.grassTex(41, texSize, '#d9b93c')), 10); },
-      get paddy() { return planarToon(lazyTex('paddy', () => P.grassTex(42, texSize, '#7fa84a')), 10); },
-      metal: phongTwoTone({ color: 0x7b8594 }),
-      copper: phongTwoTone({ color: 0xd08944 }),
+      get tile() { return toon({ map: lazyTex('tile', () => P.tileTex(5, texSize, false)) }, 'stone'); },
+      get slateTile() { return toon({ map: lazyTex('slateTile', () => P.tileTex(19, texSize, true)) }, 'stone'); },
+      get thatch() { return toon({ map: lazyTex('thatch', () => P.thatchTex(6, texSize)) }, 'fabric'); },
+      get wood() { return triToon(woodTex, 2, 0xffffff, {}, 'wood'); },
+      get leaf() { return triToon(lazyTex('leaf', () => P.leafTex(8, texSize)), 3, 0xffffff, {}, 'foliage'); },
+      get leaf2() { return triToon(lazyTex('leaf2', () => P.leafTex(18, texSize, '#4f7a34')), 3, 0xffffff, {}, 'foliage'); },
+      get leafCanopy() { return toon({ map: lazyTex('leafCanopy1', () => P.leafCanopyTex(8, '#5aa83c')) }, 'foliage'); },
+      get leafCanopy2() { return toon({ map: lazyTex('leafCanopy2', () => P.leafCanopyTex(18, '#4c9a37')) }, 'foliage'); },
+      palm: toon({ color: 0x5f9a3e }, 'foliage'),
+      get trunk() { return triToon(woodTex, 1.5, 0x9a8070, {}, 'wood'); },
+      door: toon({ color: 0x3a2618 }, 'wood'),
+      dark: toon({ color: 0x2a1f1a }, 'wood'),
+      trimStone: toon({ color: 0xefe3c8 }, 'stone'),
+      chimCap: toon({ color: 0x9a8778 }, 'stone'),
+      chimPot: toon({ color: 0xb8684a }, 'stone'),
+      get hay() { return triToon(lazyTex('thatch', () => P.thatchTex(6, texSize)), 2.5, 0xffffff, {}, 'fabric'); },
+      get white() { return triToon(lazyTex('mudW', () => P.mudTex(24, texSize, '#e9dcc4')), 3, 0xffffff, {}, 'plaster'); },
+      hill: toon({ color: 0x8c8fa8 }, 'stone'),
+      hill2: toon({ color: 0x9a9db4 }, 'stone'),
+      get mustard() { return planarToon(lazyTex('mustard', () => P.grassTex(41, texSize, '#d9b93c')), 10, 0xffffff, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }, 'foliage'); },
+      get paddy() { return planarToon(lazyTex('paddy', () => P.grassTex(42, texSize, '#7fa84a')), 10, 0xffffff, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }, 'foliage'); },
+      metal: phongTwoTone({ color: 0x7b8594 }, 'iron'),
+      copper: phongTwoTone({ color: 0xd08944 }, 'copper'),
     };
     // Cache material getters once accessed so each biome reuses one Material instance per key
     const matProxy: Record<string, THREE.Material> = {};
@@ -475,6 +570,9 @@ export class CartoonEngine {
       transparent: true,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     });
     this.disposables.push(sunDiscTex, sunHaloTex, discMat, haloMat, this.lanternHaloMat, this.lightPoolMat);
     this.sunDisc = new THREE.Sprite(discMat);
@@ -499,9 +597,11 @@ export class CartoonEngine {
       const m = new THREE.Mesh(cloudGeo, cm);
       const a = (i / 10) * Math.PI * 2 + 0.3;
       const r = 850 + (i % 3) * 120;
+      const baseScale = 260 + (i % 3) * 90;
       m.userData.base = [Math.cos(a) * r, 160 + (i % 4) * 45, Math.sin(a) * r - 100];
+      m.userData.baseScale = baseScale;
       m.userData.variant = i % 4;
-      m.scale.setScalar(260 + (i % 3) * 90);
+      m.scale.setScalar(baseScale);
       m.layers.set(NOINK);
       this.scene.add(m);
       this.clouds.push(m);
@@ -511,12 +611,18 @@ export class CartoonEngine {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     this.sun.castShadow = true;
-    const shadowRes = isSoftwareGl ? (width <= 540 ? 512 : 1024) : 2048;
-    this.sun.shadow.mapSize.set(shadowRes, shadowRes);
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.04;
+    const initShadowRes = width <= 540 ? 1024 : 2048;
+    this.currentShadowMapSize = initShadowRes;
+    this.sun.shadow.mapSize.set(initShadowRes, initShadowRes);
+    this.sun.shadow.radius = 2.0;
+    this.sun.shadow.bias = -0.00032;
+    this.sun.shadow.normalBias = 0.026;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
+    this.fillLight = new THREE.DirectionalLight(0xaad0ff, 0.9);
+    this.fillLight.castShadow = false;
+    this.scene.add(this.fillLight);
+    this.scene.add(this.fillLight.target);
 
     const blobCanvas = document.createElement('canvas');
     blobCanvas.width = blobCanvas.height = 128;
@@ -532,7 +638,27 @@ export class CartoonEngine {
     bgCtx.fillRect(0, 0, 128, 128);
     this.blobTex = ctex(blobCanvas, false);
 
-    // 4-Pass post pipeline (HalfFloat ND buffer + 0x MSAA + conditional Pass 4 DoF bypass)
+    this.propContactMat = new THREE.MeshBasicMaterial({
+      map: this.blobTex,
+      color: new THREE.Color(0.16, 0.17, 0.23),
+      transparent: true,
+      opacity: 0.54,
+      depthWrite: false,
+      fog: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    this.disposables.push(this.propContactMat);
+
+    // 1x1 dummy textures when optional post passes (AO/Bloom/Vol) are skipped in performance profile
+    this.dummyWhiteTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    this.dummyWhiteTex.needsUpdate = true;
+    this.dummyBlackTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    this.dummyBlackTex.needsUpdate = true;
+    this.disposables.push(this.dummyWhiteTex, this.dummyBlackTex);
+
+    // Cinematic post pipeline (HalfFloat HDR + ND buffer + optional half-res SSAO, quarter-res Bloom & Volumetrics)
     const msaa = !isSoftwareGl && this.renderer.capabilities.isWebGL2 ? 4 : 0;
     this.rtColor = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: msaa });
     this.rtND = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -571,8 +697,70 @@ export class CartoonEngine {
     const inkStride = isSoftwareGl ? (width <= 540 ? 1.2 : 1.35) : 1.0;
     const dofTaps = isSoftwareGl ? 8 : 24;
     const nearTaps = isSoftwareGl ? 6 : 14;
+    const ssaoTaps = isSoftwareGl ? 8 : 14;
+    const volTaps = isSoftwareGl ? 10 : 18;
     const isWebGL2 = this.renderer.capabilities.isWebGL2;
     const dayGrade = GRADE_PRESETS.day;
+
+    this.ssaoMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tND: { value: this.rtND.texture },
+        texel: { value: new THREE.Vector2(1 / Math.max(2, Math.floor(width / 2)), 1 / Math.max(2, Math.floor(height / 2))) },
+        uAoRadius: { value: 1.0 },
+      },
+      vertexShader: FSV,
+      fragmentShader: buildSsaoFragmentShader(ssaoTaps, isWebGL2),
+    });
+
+    this.aoBlurMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tAO: { value: this.dummyWhiteTex },
+        tND: { value: this.rtND.texture },
+        texel: { value: new THREE.Vector2(1 / Math.max(2, Math.floor(width / 2)), 1 / Math.max(2, Math.floor(height / 2))) },
+      },
+      vertexShader: FSV,
+      fragmentShader: buildAoBlurFragmentShader(isWebGL2),
+    });
+
+    this.bloomExtractMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tColor: { value: this.rtColor.texture },
+        uThreshold: { value: 1.02 },
+        expo: { value: 1.0 },
+      },
+      vertexShader: FSV,
+      fragmentShader: buildBloomExtractShader(isWebGL2),
+    });
+
+    this.blurMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tTex: { value: this.dummyBlackTex },
+        uDir: { value: new THREE.Vector2(1 / Math.max(2, Math.floor(width / 4)), 0) },
+      },
+      vertexShader: FSV,
+      fragmentShader: buildBlurSeparableShader(isWebGL2),
+    });
+
+    this.volMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tND: { value: this.rtND.texture },
+        uLightUv: { value: new THREE.Vector2(0.5, 0.75) },
+        uVolColor: { value: new THREE.Color(1.0, 0.92, 0.72) },
+        uLightVisible: { value: 0 },
+      },
+      vertexShader: FSV,
+      fragmentShader: buildVolumetricShaftShader(volTaps, isWebGL2),
+    });
 
     this.inkMat = new THREE.ShaderMaterial({
       depthTest: false,
@@ -580,6 +768,9 @@ export class CartoonEngine {
       uniforms: {
         tColor: { value: this.rtColor.texture },
         tND: { value: this.rtND.texture },
+        tAO: { value: this.dummyWhiteTex },
+        tBloom: { value: this.dummyBlackTex },
+        tVol: { value: this.dummyBlackTex },
         texel: { value: new THREE.Vector2(1 / width, 1 / height) },
         px: { value: this.px },
         inkCol: { value: new THREE.Color(0x0b0a0c) },
@@ -587,8 +778,12 @@ export class CartoonEngine {
         expo: { value: 1 },
         vign: { value: 0.18 },
         flash: { value: 0 },
-        inkK: { value: 1 },
+        inkK: { value: 0.58 },
         encodeSRGB: { value: 0 },
+        uAoStrength: { value: 0 },
+        uBloomStrength: { value: 0 },
+        uVolStrength: { value: 0 },
+        uContrast: { value: 1.0 },
         uGradeKy: { value: [...dayGrade.ky] },
         uGradeKm: { value: [...dayGrade.km] },
         uGradeSat: { value: new THREE.Vector3(...dayGrade.sat) },
@@ -629,7 +824,16 @@ export class CartoonEngine {
       vertexShader: FSV,
       fragmentShader: buildTransitionWhipFragmentShader(isWebGL2),
     });
-    this.disposables.push(this.inkMat, this.dofMat, this.transitionMat);
+    this.disposables.push(
+      this.ssaoMat,
+      this.aoBlurMat,
+      this.bloomExtractMat,
+      this.blurMat,
+      this.volMat,
+      this.inkMat,
+      this.dofMat,
+      this.transitionMat
+    );
   }
 
   updateShotPlan(shotPlan: ShotPlan) {
@@ -674,8 +878,19 @@ export class CartoonEngine {
     this.rtColor.setSize(width, height);
     this.rtND.setSize(width, height);
     this.rtPost.setSize(width, height);
+    const aw = Math.max(2, Math.floor(width / 2));
+    const ah = Math.max(2, Math.floor(height / 2));
+    const bw = Math.max(2, Math.floor(width / 4));
+    const bh = Math.max(2, Math.floor(height / 4));
+    this.rtAO?.setSize(aw, ah);
+    this.rtAOB?.setSize(aw, ah);
+    this.rtBloomA?.setSize(bw, bh);
+    this.rtBloomB?.setSize(bw, bh);
+    this.rtVol?.setSize(bw, bh);
     this.rtTransA?.setSize(width, height);
     this.rtTransB?.setSize(width, height);
+    this.ssaoMat.uniforms.texel.value.set(1 / aw, 1 / ah);
+    this.aoBlurMat.uniforms.texel.value.set(1 / aw, 1 / ah);
     this.inkMat.uniforms.texel.value.set(1 / width, 1 / height);
     this.inkMat.uniforms.px.value = this.px;
     this.dofMat.uniforms.texel.value.set(1 / width, 1 / height);
@@ -720,11 +935,11 @@ export class CartoonEngine {
   private getFacadeMat(key: string, wm: number, hm: number, opts: P.FacadeOptions): THREE.Material {
     const hit = this.facadeMats.get(key);
     if (hit) return hit;
-    const canvas = P.facadeTex(wm, hm, opts, this.isSoftwareGl ? 48 : 72);
+    const canvas = P.facadeTex(wm, hm, opts, this.isSoftwareGl && this.width <= 540 ? 80 : 128);
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = this.isSoftwareGl ? 1 : 4;
+    t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
     try {
       const ctx = canvas.getContext('2d');
       if (ctx) {
@@ -1016,16 +1231,16 @@ export class CartoonEngine {
             const yb = fl * 2.8 + 0.9;
             if (fl === 0 && i === Math.floor(nWin / 2)) {
               const step = new THREE.Mesh(unitBoxGeo, MAT.stone);
-              step.position.set(wx, 0.1, hd + 0.22);
+              step.position.set(wx, 0.1, hd + 0.18);
               step.scale.set(1.5, 0.2, 0.44);
               g.add(step);
               const hood = new THREE.Mesh(unitBoxGeo, MAT.trimStone);
-              hood.position.set(wx, 2.34, hd + 0.14);
+              hood.position.set(wx, 2.34, hd + 0.1);
               hood.scale.set(1.42, 0.14, 0.28);
               g.add(hood);
             } else if (yb + 1.3 < hgt) {
               const sill = new THREE.Mesh(unitBoxGeo, MAT.trimStone);
-              sill.position.set(wx, yb - 0.12, hd + 0.06);
+              sill.position.set(wx, yb - 0.12, hd + 0.04);
               sill.scale.set(1.16, 0.1, 0.14);
               g.add(sill);
             }
@@ -1085,7 +1300,7 @@ export class CartoonEngine {
       return g;
     };
 
-    const ribbon = (pts: [number, number][], w: number, mat: THREE.Material, lift = 0.025) => {
+    const ribbon = (pts: [number, number][], w: number, mat: THREE.Material, lift = 0.06) => {
       const curve = new THREE.CatmullRomCurve3(pts.map((pt) => new THREE.Vector3(pt[0], 0, pt[1])));
       const L = curve.getLength();
       const n = Math.max(8, Math.round(L / 1.5));
@@ -1098,7 +1313,7 @@ export class CartoonEngine {
         const d = curve.getTangentAt(t);
         const nx = -d.z;
         const nz = d.x;
-        const edgeLift = i === 0 || i === n ? -0.02 : lift;
+        const edgeLift = i === 0 || i === n ? -0.04 : lift;
         for (const s of [-1, 1]) {
           const x = pt.x + (nx * s * w) / 2;
           const z = pt.z + (nz * s * w) / 2;
@@ -1308,20 +1523,21 @@ export class CartoonEngine {
         });
         root.add(g);
       }
-      for (const fl of VILLAGE.fields) {
+      for (let fi = 0; fi < VILLAGE.fields.length; fi++) {
+        const fl = VILLAGE.fields[fi];
         const g = new THREE.PlaneGeometry(fl[2], fl[3]);
         g.rotateX(-Math.PI / 2);
         const m = new THREE.Mesh(g, fl[4] ? MAT.mustard : MAT.paddy);
-        m.position.set(fl[0], 0.04, fl[1]);
+        m.position.set(fl[0], 0.07 + (fi % 2) * 0.008, fl[1]);
         m.rotation.y = fl[5] || 0;
         this.addW(m, false, true);
       }
 
-      ribbon(ROAD, 8, MAT.lane, 0.08);
-      ribbon(LANE, 4.5, MAT.lane);
+      ribbon(ROAD, 8, MAT.lane, 0.095);
+      ribbon(LANE, 4.5, MAT.lane, 0.065);
       this.routeLong = routeLine(ROAD, '#e8382e', 5.5);
       this.routeShort = routeLine(SHORT, '#3fd15a', 5.5);
-      this.shortRoad = ribbon(SHORT, 3.6, MAT.lane);
+      this.shortRoad = ribbon(SHORT, 3.6, MAT.lane, 0.075);
 
       // Clinic
       const clinic = new THREE.Group();
@@ -1375,20 +1591,20 @@ export class CartoonEngine {
         }
       }
     } else if (biome === 'town_square') {
-      ribbon([[0, 60], [0, -40]], 7.5, MAT.stone, 0.016);
-      ribbon([[-50, 8], [50, 8]], 7.5, MAT.stone, 0.024);
-      const plazaTrim = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.8, 0.14, 24), MAT.stone);
-      plazaTrim.position.set(0, 0.05, 8);
+      ribbon([[0, 60], [0, -40]], 7.5, MAT.stoneRibbon, 0.055);
+      ribbon([[-50, 8], [50, 8]], 7.5, MAT.stoneRibbon, 0.085);
+      const plazaTrim = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.8, 0.16, 24), MAT.stone);
+      plazaTrim.position.set(0, 0.07, 8);
       this.addW(plazaTrim, false, true);
-      const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 0.72, 20), MAT.stone);
-      fountainBase.position.set(0, 0.36, 8);
+      const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 0.58, 20), MAT.stone);
+      fountainBase.position.set(0, 0.29, 8);
       this.addW(fountainBase);
       const fountainCoping = new THREE.Mesh(new THREE.TorusGeometry(3.22, 0.18, 8, 24), MAT.trimStone);
       fountainCoping.rotation.x = Math.PI / 2;
       fountainCoping.position.set(0, 0.72, 8);
       this.addW(fountainCoping);
-      const fountainPool = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.85, 0.7, 20), MAT.water);
-      fountainPool.position.set(0, 0.37, 8);
+      const fountainPool = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.85, 0.12, 20), MAT.water);
+      fountainPool.position.set(0, 0.62, 8);
       this.addW(fountainPool, false, true);
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 2.2, 12), MAT.stone);
       col.position.set(0, 1.3, 8);
@@ -1450,7 +1666,9 @@ export class CartoonEngine {
         for (let i = 0; i < bp.count; i++) {
           const vz = bp.getZ(i) + side * 83;
           bp.setZ(i, vz);
-          bp.setY(i, sstep(14, 22, Math.abs(vz)) * 2.4);
+          const rise = sstep(14, 22, Math.abs(vz)) * 2.4;
+          const bedDrop = (1 - sstep(13.2, 14.2, Math.abs(vz))) * -0.55;
+          bp.setY(i, rise + bedDrop);
         }
         bankGeo.computeVertexNormals();
         this.disposables.push(bankGeo);
@@ -1466,7 +1684,7 @@ export class CartoonEngine {
 
         // Cobblestone quay promenade strip
         const cobbleQuay = new THREE.Mesh(new THREE.BoxGeometry(80, 0.14, 6.5), MAT.cobble);
-        cobbleQuay.position.set(0, 2.38, side * 19.5);
+        cobbleQuay.position.set(0, 2.36, side * 19.5);
         this.addW(cobbleQuay, false, true);
       }
 
@@ -1517,7 +1735,7 @@ export class CartoonEngine {
       }
 
       // Stone portal pylons at bridge ends + iron suspension catenary cables + bridge lanterns
-      const pylonGlobeMat = new THREE.MeshBasicMaterial({ color: 0xffdf8a });
+      const pylonGlobeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.75, 1.35, 0.65) });
       this.disposables.push(pylonGlobeMat);
       for (const sz of [-17.2, 17.2]) {
         for (const px of [-2.85, 2.85]) {
@@ -1546,8 +1764,8 @@ export class CartoonEngine {
         this.addW(new THREE.Mesh(cableGeo, MAT.metal), true, false);
       }
 
-      ribbon([[0, 60], [0, 17]], 5.2, MAT.cobble, 0.06);
-      ribbon([[0, -17], [0, -60]], 5.2, MAT.cobble, 0.06);
+      ribbon([[0, 60], [0, 17]], 5.2, MAT.cobbleRibbon, 0.1);
+      ribbon([[0, -17], [0, -60]], 5.2, MAT.cobbleRibbon, 0.1);
       for (const [tx, tz] of [[-10, 22], [10, 24], [-12, -22], [11, -24], [-24, 20], [22, -20]]) {
         blobTree(tx, tz, 2.4, MAT.leafCanopy, 2.6);
       }
@@ -1559,7 +1777,7 @@ export class CartoonEngine {
       house(12, -32, 5.8, 4.6, 3.6, -Math.PI / 2, 1);
       house(-12, -30, 5.6, 4.4, 5.0, Math.PI / 2, 2);
     } else if (biome === 'castle_cliff') {
-      ribbon([[0, 50], [0, -10]], 6, MAT.stone, 0.04);
+      ribbon([[0, 50], [0, -10]], 6, MAT.stoneRibbon, 0.075);
       const keep = new THREE.Mesh(new THREE.BoxGeometry(14, 14, 10), MAT.stone);
       keep.position.set(0, 7, -24);
       this.addW(keep);
@@ -1629,16 +1847,27 @@ export class CartoonEngine {
         sideWall.position.set(sx, 6, 4);
         this.addW(sideWall);
       }
+      // Timber wall pilasters & ceiling beam for genuine interior architecture depth
+      for (const bx of [-9, 9]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.65, 12, 0.7), MAT.wood);
+        post.position.set(bx, 6, -11.45);
+        this.addW(post);
+      }
+      const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(36, 0.8, 1.1), MAT.wood);
+      headerBeam.position.set(0, 9.2, -11.35);
+      this.addW(headerBeam);
       const bench = new THREE.Mesh(new THREE.BoxGeometry(7, 1.1, 2.4), MAT.wood);
       bench.position.set(0, 0.55, -2.5);
       this.addW(bench);
       const shelf = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.35, 1.2), MAT.wood);
-      shelf.position.set(-6, 3.6, -11.0);
+      shelf.position.set(-6, 3.6, -11.04);
       this.addW(shelf);
       const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.8, 12), MAT.copper);
       coil.position.set(-2.0, 2.0, -2.5);
       this.addW(coil);
-      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
+      const globeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.85, 1.38, 0.65) });
+      this.disposables.push(globeMat);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), globeMat);
       globe.position.set(2.0, 1.65, -2.5);
       root.add(globe);
       this.animatedEnv.globes.push(globe);
@@ -1648,22 +1877,23 @@ export class CartoonEngine {
       this.animatedEnv.gears.push(gear);
     } else if (biome === 'island_coast') {
       // Sandy beach perimeter ring
-      const beachGeo = new THREE.CylinderGeometry(28.5, 31.5, 0.36, 40);
+      const beachGeo = new THREE.CylinderGeometry(28.0, 31.8, 0.44, 48);
       this.disposables.push(beachGeo);
       const beach = new THREE.Mesh(beachGeo, MAT.sand);
-      beach.position.set(0, 0.14, 6);
+      beach.position.set(0, 0.1, 6);
       this.addW(beach, false, true);
 
-      // Sculpted green island landmass matching groundAt(x, z, 0, 'island_coast')
-      const islGeo = new THREE.PlaneGeometry(58, 56, 44, 44);
+      // Sculpted green island landmass clearly above beach top (0.32) on the plateau and dropping below sea outside
+      const islGeo = new THREE.PlaneGeometry(58, 56, 48, 48);
       islGeo.rotateX(-Math.PI / 2);
       const posAttr = islGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < posAttr.count; i++) {
         const vx = posAttr.getX(i);
         const vz = posAttr.getZ(i) + 6;
         posAttr.setZ(i, vz);
-        const r = Math.hypot(vx / 26, (vz - 6) / 24);
-        const h = r < 1.0 ? groundAt(vx, vz, 0, 'island_coast') : -0.35;
+        const rGrass = Math.hypot(vx / 24.5, (vz - 6) / 22.5);
+        const hIsland = Math.max(0.36, groundAt(vx, vz, 0, 'island_coast'));
+        const h = rGrass < 0.85 ? hIsland : THREE.MathUtils.lerp(hIsland, -0.35, sstep(0.85, 1.02, rGrass));
         posAttr.setY(i, h);
       }
       islGeo.computeVertexNormals();
@@ -1728,9 +1958,7 @@ export class CartoonEngine {
       existing.blob.geometry.dispose();
       (existing.blob.material as THREE.Material).dispose();
     }
-    const sc = this.isSoftwareGl
-      ? (this.width <= 540 ? 0.85 : 1.0)
-      : (this.width <= 420 ? 0.95 : DW > 600 ? 1.25 : 1.3);
+    const sc = this.width <= 420 ? 1.05 : this.width <= 540 ? 1.15 : DW > 600 ? 1.4 : 1.45;
     const cv = document.createElement('canvas');
     cv.width = Math.round(DW * sc);
     cv.height = Math.round(DH * sc);
@@ -1767,10 +1995,12 @@ export class CartoonEngine {
       blending: THREE.NormalBlending,
       fog: false,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     });
     const blob = new THREE.Mesh(bg, blobMat);
     blob.layers.set(NOINK);
+    blob.renderOrder = 1;
     this.scene.add(mesh);
     this.scene.add(blob);
     this.disposables.push(tex, geo, mat, mesh.customDepthMaterial, bg, blobMat);
@@ -1871,17 +2101,64 @@ export class CartoonEngine {
   }
 
   private applyLight(L: LightPreset, S: FrameState) {
+    const { environment: envArt, texture: texArt } = resolvePlanArtDirection(this.shotPlan);
     const d = this.resolveShotSunDir(L, S);
-    this.sun.color.setRGB(L.sun[0], L.sun[1], L.sun[2]);
-    this.sun.intensity = Math.PI;
-    this.hemi.color.setRGB(L.amb[0], L.amb[1], L.amb[2]);
-    this.hemi.groundColor.setRGB(L.gnd[0], L.gnd[1], L.gnd[2]);
-    this.hemi.intensity = Math.PI;
-    const c = this._shadowC.set(S.shadow.c[0], S.shadow.c[1], S.shadow.c[2]);
-    const r = L.id === 'golden' ? Math.max(S.shadow.r, 30) : S.shadow.r;
+    const look = resolvePresetLook(L);
+    const activeShot = this.shotPlan.shots.find((sh) => sh.id === S.shot);
+
+    const rig = directShotLighting({
+      biome: S.biome,
+      presetId: look.presetId,
+      light: L,
+      sunDir: [d.x, d.y, d.z],
+      camPos: S.cam.pos,
+      camLook: S.cam.look,
+      actors: S.actors,
+      sceneObjects: S.sceneObjects,
+      fx: S.fx,
+      shot: activeShot,
+      shadow: S.shadow,
+      texArt,
+      envArt,
+      viewportWidth: this.width,
+      isSoftwareGl: this.isSoftwareGl,
+      maxTextureSize: this.renderer.capabilities.maxTextureSize || 4096,
+      baseVignette: S.vign ?? 0.18,
+    });
+    this.activeRig = rig;
+
+    // Adaptive shadow map resize only when quality profile changes
+    if (rig.shadowMapSize !== this.currentShadowMapSize) {
+      this.currentShadowMapSize = rig.shadowMapSize;
+      this.sun.shadow.mapSize.set(rig.shadowMapSize, rig.shadowMapSize);
+      if (this.sun.shadow.map) {
+        this.sun.shadow.map.dispose();
+        this.sun.shadow.map = null;
+      }
+      this.lastShadowSig = '';
+    }
+
+    // Layered Lighting Rig: Key + Hemisphere Sky/Biome-Ground Bounce + Cool Fill + Camera-Aware Rim + 3 Practical Point Lights
+    this.sun.color.setRGB(...rig.keyColor);
+    this.sun.intensity = Math.PI * rig.keyIntensity;
+    this.hemi.color.setRGB(...rig.skyColor);
+    this.hemi.groundColor.setRGB(...rig.groundBounceColor);
+    this.hemi.intensity = Math.PI * rig.hemiIntensity;
+
+    const c = this._shadowC.set(...rig.shadowCenter);
+    const r = rig.shadowRadiusWorld;
     this.sun.position.copy(c).addScaledVector(d, 200);
     this.sun.target.position.copy(c);
-    this.sun.shadow.normalBias = 0.04 * (r / 18);
+    this.sun.shadow.radius = rig.shadowBlurRadius;
+    this.sun.shadow.bias = rig.shadowBias;
+    this.sun.shadow.normalBias = rig.shadowNormalBias;
+
+    const fillDir = this._fillDir.set(...rig.fillDir).normalize();
+    this.fillLight.position.copy(c).addScaledVector(fillDir, 120);
+    this.fillLight.target.position.copy(c);
+    this.fillLight.color.setRGB(...rig.fillColor);
+    this.fillLight.intensity = rig.fillIntensity;
+
     const sc = this.sun.shadow.camera;
     sc.left = -r;
     sc.right = r;
@@ -1891,19 +2168,52 @@ export class CartoonEngine {
     sc.far = 420;
     sc.updateProjectionMatrix();
 
-    const look = resolvePresetLook(L);
-    this.toneUniforms.uLitCol.value.setRGB(...look.twoTone.lit);
+    const warmth = texArt.warmthShift;
+    this.toneUniforms.uLitCol.value.setRGB(
+      Math.max(0.2, look.twoTone.lit[0] * (1 + warmth * 0.4)),
+      Math.max(0.2, look.twoTone.lit[1] * (1 + warmth * 0.1)),
+      Math.max(0.2, look.twoTone.lit[2] * (1 - warmth * 0.5))
+    );
     this.toneUniforms.uShadeCol.value.setRGB(...look.twoTone.shade);
     this.toneUniforms.uShadeLift.value.setRGB(...look.twoTone.lift);
-    this.toneUniforms.uLambert.value = look.twoTone.lambert;
+    this.toneUniforms.uLambert.value = Math.min(1.15, Math.max(0.35, look.twoTone.lambert * texArt.materialContrast));
     this.toneUniforms.uSideK.value = look.twoTone.sideK;
     this.toneUniforms.uTerm.value = look.twoTone.term;
+    this.toneUniforms.uRelief.value = texArt.microRelief;
+    this.toneUniforms.uSpecBoost.value = texArt.specularBoost;
+    this.toneUniforms.uKeyIntensity.value = rig.keyIntensity;
+    this.toneUniforms.uAmbientK.value = rig.hemiIntensity;
+    this.toneUniforms.uRimDir.value.set(...rig.rimDir).normalize();
+    this.toneUniforms.uRimCol.value.setRGB(...rig.rimColor);
+    this.toneUniforms.uRimIntensity.value = rig.rimIntensity;
+    this.toneUniforms.uEnvIntensity.value = rig.envIntensity;
+    this.toneUniforms.uGndBounceCol.value.setRGB(...rig.groundBounceColor);
+
+    // Update up to 3 practical PointLights shared across world & character cards
+    for (let i = 0; i < 3; i++) {
+      const pl = rig.pointLights[i];
+      if (pl) {
+        this.toneUniforms.uPointPos.value[i].set(pl.pos[0], pl.pos[1], pl.pos[2], pl.radius);
+        this.toneUniforms.uPointCol.value[i].set(
+          pl.color[0] * pl.intensity,
+          pl.color[1] * pl.intensity,
+          pl.color[2] * pl.intensity
+        );
+      } else {
+        this.toneUniforms.uPointPos.value[i].set(0, 0, 0, 0);
+        this.toneUniforms.uPointCol.value[i].set(0, 0, 0);
+      }
+    }
 
     this.cardUniforms.uCharTint.value.setRGB(...look.twoTone.charTint);
     this.cardUniforms.uCharShade.value = look.twoTone.charShade;
     this.cardUniforms.uCharGrad.value = look.twoTone.charGrad;
     this.cardUniforms.uBodyGrad.value = look.twoTone.bodyGrad;
     this.cardUniforms.uSideTint.value.setRGB(...look.twoTone.sideTint);
+    this.cardUniforms.uKeyK.value = rig.keyIntensity;
+    this.cardUniforms.uAmbientK.value = rig.hemiIntensity;
+    this.cardUniforms.uRimCol.value.setRGB(...rig.rimColor);
+    this.cardUniforms.uRimK.value = rig.rimIntensity;
 
     this.waterUniforms.uWaterNear.value.set(look.twoTone.water.near).convertSRGBToLinear();
     this.waterUniforms.uWaterMid.value.set(look.twoTone.water.mid).convertSRGBToLinear();
@@ -1915,16 +2225,32 @@ export class CartoonEngine {
     this.waterUniforms.uScaleFar.value = look.twoTone.water.scaleFar;
 
     this.blobTint.setRGB(...look.twoTone.blob);
+    this.propContactMat.color.setRGB(
+      this.blobTint.r * 0.34,
+      this.blobTint.g * 0.34,
+      this.blobTint.b * 0.42
+    );
     this.actorCastShadow = look.twoTone.actorShadow;
 
-    this.skyMat.uniforms.skyC0.value.set(look.sky.colors[0]).convertSRGBToLinear();
-    this.skyMat.uniforms.skyC1.value.set(look.sky.colors[1]).convertSRGBToLinear();
-    this.skyMat.uniforms.skyC2.value.set(look.sky.colors[2]).convertSRGBToLinear();
-    this.skyMat.uniforms.skyC3.value.set(look.sky.colors[3]).convertSRGBToLinear();
+    const adjustSkySat = (hex: string, target: THREE.Color) => {
+      target.set(hex).convertSRGBToLinear();
+      const luma = target.r * 0.2126 + target.g * 0.7152 + target.b * 0.0722;
+      target.r = Math.max(0, luma + (target.r - luma) * envArt.skySaturation);
+      target.g = Math.max(0, luma + (target.g - luma) * envArt.skySaturation);
+      target.b = Math.max(0, luma + (target.b - luma) * envArt.skySaturation);
+    };
+    adjustSkySat(look.sky.colors[0], this.skyMat.uniforms.skyC0.value);
+    adjustSkySat(look.sky.colors[1], this.skyMat.uniforms.skyC1.value);
+    adjustSkySat(look.sky.colors[2], this.skyMat.uniforms.skyC2.value);
+    adjustSkySat(look.sky.colors[3], this.skyMat.uniforms.skyC3.value);
     this.skyMat.uniforms.skyStops.value.set(...look.sky.stops);
     this.skyMat.uniforms.sunDir.value.copy(d);
     this.skyMat.uniforms.sunCol.value.setRGB(L.sun[0] * 0.6, L.sun[1] * 0.5, L.sun[2] * 0.4);
     this.skyMat.uniforms.sunSize.value = L.disc || 0;
+
+    // Feed live procedural IBL sky horizon & zenith colors to all materials
+    this.toneUniforms.uSkyHorCol.value.copy(this.skyMat.uniforms.skyC0.value);
+    this.toneUniforms.uSkyTopCol.value.copy(this.skyMat.uniforms.skyC3.value);
 
     const showSunSprite = (L.disc || 0) > 0 && d.y > 0.02;
     this.sunDisc.visible = this.sunHalo.visible = showSunSprite;
@@ -1937,16 +2263,51 @@ export class CartoonEngine {
         .setRGB(L.sun[0] * 0.85, L.sun[1] * 0.65, L.sun[2] * 0.45);
     }
 
+    // Project volumetric light source to screen UV (only active when source is broadly in front of lens)
+    if (rig.volumetricStrength > 0.01) {
+      const sx = rig.volumetricSourcePos[0] - this.camera.position.x;
+      const sy = rig.volumetricSourcePos[1] - this.camera.position.y;
+      const sz = rig.volumetricSourcePos[2] - this.camera.position.z;
+      const sLen = Math.hypot(sx, sy, sz) || 1;
+      // Camera forward is -_camF in Three.js
+      const fwdDot = -(sx * this._camF.x + sy * this._camF.y + sz * this._camF.z) / sLen;
+      this._volProj.set(...rig.volumetricSourcePos).project(this.camera);
+      const u = THREE.MathUtils.clamp(this._volProj.x * 0.5 + 0.5, -0.35, 1.35);
+      const v = THREE.MathUtils.clamp(this._volProj.y * 0.5 + 0.5, -0.25, 1.35);
+      this.volMat.uniforms.uLightUv.value.set(u, v);
+      this.volMat.uniforms.uVolColor.value.setRGB(...rig.volumetricColor);
+      this._volVisible = fwdDot > -0.15 ? THREE.MathUtils.smoothstep(fwdDot, -0.15, 0.55) : 0;
+    } else {
+      this._volVisible = 0;
+    }
+
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(L.hor).convertSRGBToLinear();
-    fog.near = L.fog[0];
-    fog.far = L.fog[1];
+    const atmoFogBoost = envArt.atmosphere === 'misty' ? 1.2 : envArt.atmosphere === 'nocturne' ? 1.15 : 1.0;
+    const fogFactor = Math.max(0.35, envArt.fogDensity * atmoFogBoost);
+    fog.near = L.fog[0] / fogFactor;
+    fog.far = L.fog[1] / fogFactor;
 
+    this.ssaoMat.uniforms.uAoRadius.value = rig.aoRadius;
+    this.bloomExtractMat.uniforms.uThreshold.value = rig.bloomThreshold;
+    this.bloomExtractMat.uniforms.expo.value = rig.exposure;
+
+    this.inkMat.uniforms.px.value = this.px * texArt.inkWeight;
+    this.inkMat.uniforms.inkK.value = Math.min(0.88, Math.max(0.24, 0.58 * (0.72 + 0.28 * texArt.inkWeight)));
     this.inkMat.uniforms.fogCol.value.copy(fog.color);
-    this.inkMat.uniforms.expo.value = L.expo ?? 1;
+    this.inkMat.uniforms.expo.value = rig.exposure;
+    this.inkMat.uniforms.uContrast.value = rig.contrastBoost;
+    this.inkMat.uniforms.uAoStrength.value = rig.aoStrength;
+    this.inkMat.uniforms.uBloomStrength.value = rig.bloomStrength;
+    this.inkMat.uniforms.uVolStrength.value = rig.volumetricStrength * this._volVisible;
     this.inkMat.uniforms.uGradeKy.value = [...look.grade.ky];
     this.inkMat.uniforms.uGradeKm.value = [...look.grade.km];
-    this.inkMat.uniforms.uGradeSat.value.set(...look.grade.sat);
+    const satBoost = 0.82 + 0.18 * envArt.skySaturation;
+    this.inkMat.uniforms.uGradeSat.value.set(
+      look.grade.sat[0] * satBoost,
+      look.grade.sat[1] * satBoost,
+      look.grade.sat[2] * satBoost
+    );
     this.inkMat.uniforms.uTintS.value.set(...look.grade.tintS);
     this.inkMat.uniforms.uTintM.value.set(...look.grade.tintM);
     this.inkMat.uniforms.uTintH.value.set(...look.grade.tintH);
@@ -2089,14 +2450,55 @@ export class CartoonEngine {
     this.timing = timing;
   }
 
-  private objMat(key: string, colorHex: number): THREE.MeshLambertMaterial {
-    const cacheKey = `${key}_${colorHex.toString(16)}`;
+  private objMat(
+    key: string,
+    colorHex: number,
+    matClass: MaterialClass = 'plaster',
+    projKey?: 'wood' | 'stone',
+    emissiveHex?: number
+  ): THREE.MeshLambertMaterial | THREE.MeshPhongMaterial {
+    const cacheKey = `${key}_${colorHex.toString(16)}_${matClass}_${projKey || ''}`;
     const existing = this.objMatCache.get(cacheKey);
-    if (existing) return existing as THREE.MeshLambertMaterial;
-    const mat = patchTwoToneMaterial(new THREE.MeshLambertMaterial({ color: colorHex }), this.toneUniforms);
+    if (existing) return existing as THREE.MeshLambertMaterial | THREE.MeshPhongMaterial;
+    const isPhong = matClass === 'iron' || matClass === 'copper';
+    const worldProj = projKey ? this.worldProjSpecs.get(projKey) : undefined;
+    const mat = isPhong
+      ? patchTwoToneMaterial(
+          new THREE.MeshPhongMaterial({ color: colorHex, shininess: matClass === 'copper' ? 68 : 42, specular: 0xc2d0e0 }),
+          this.toneUniforms,
+          worldProj,
+          true,
+          matClass
+        )
+      : patchTwoToneMaterial(
+          new THREE.MeshLambertMaterial({
+            color: colorHex,
+            ...(emissiveHex !== undefined ? { emissive: emissiveHex, emissiveIntensity: 1.65 } : {}),
+          }),
+          this.toneUniforms,
+          worldProj,
+          false,
+          matClass
+        );
     this.objMatCache.set(cacheKey, mat);
     this.disposables.push(mat);
     return mat;
+  }
+
+  private addPropContactShadow(g: THREE.Group, w: number, d: number, y = 0.03) {
+    let geo = this.sharedGeos.get('propContactQuad');
+    if (!geo) {
+      geo = new THREE.PlaneGeometry(1, 1);
+      geo.rotateX(-Math.PI / 2);
+      this.sharedGeos.set('propContactQuad', geo);
+      this.disposables.push(geo);
+    }
+    const shadowQuad = new THREE.Mesh(geo, this.propContactMat);
+    shadowQuad.position.set(0, y, 0);
+    shadowQuad.scale.set(w, 1, d);
+    shadowQuad.layers.set(NOINK);
+    shadowQuad.renderOrder = 1;
+    g.add(shadowQuad);
   }
 
   private factionColor(faction?: SceneObjectPlacement['faction']): number {
@@ -2111,6 +2513,7 @@ export class CartoonEngine {
     const markWorld = (root: THREE.Object3D) => {
       root.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
+          if (o.layers.mask !== 1) return; // Keep NOINK helper quads out of shadow/ink passes
           o.castShadow = true;
           o.receiveShadow = true;
           o.userData.isWorld = true;
@@ -2136,22 +2539,28 @@ export class CartoonEngine {
       return g;
     }
 
-    const hullWood = this.objMat('hullWood', 0x6b4423);
-    const darkWood = this.objMat('darkWood', 0x452b16);
-    const sailCanvas = this.objMat('sailCanvas', 0xf6efe0);
-    const ironMat = this.objMat('iron', 0x334155);
-    const goldMat = this.objMat('gold', 0xeab308);
-    const factionMat = this.objMat('faction', this.factionColor(obj.faction));
+    const hullWood = this.objMat('hullWood', 0x8d5e34, 'wood', 'wood');
+    const darkWood = this.objMat('darkWood', 0x5c3c1e, 'wood', 'wood');
+    const sailCanvas = this.objMat('sailCanvas', 0xf6efe0, 'fabric');
+    const ironMat = this.objMat('iron', 0x475569, 'iron');
+    const goldMat = this.objMat('gold', 0xeab308, 'copper');
+    const factionMat = this.objMat('faction', this.factionColor(obj.faction), 'fabric');
 
     if (obj.kind === 'warship') {
       // Multi-part 19th-century naval frigate / steam warship with waterline wake
       const wakeDeep = this.objMat('wakeDeep', 0x265c87);
+      wakeDeep.polygonOffset = true;
+      wakeDeep.polygonOffsetFactor = -2;
+      wakeDeep.polygonOffsetUnits = -2;
       const wakeFoam = this.objMat('wakeFoam', 0xdbf0fc);
-      const wakeRing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.05, 14.8), wakeDeep);
-      wakeRing.position.set(0, 0.01, 0.8);
+      wakeFoam.polygonOffset = true;
+      wakeFoam.polygonOffsetFactor = -2;
+      wakeFoam.polygonOffsetUnits = -2;
+      const wakeRing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 14.8), wakeDeep);
+      wakeRing.position.set(0, 0.06, 0.8);
       g.add(wakeRing);
-      const foamStrip = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.07, 13.6), wakeFoam);
-      foamStrip.position.set(0, 0.03, 0.7);
+      const foamStrip = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.1, 13.6), wakeFoam);
+      foamStrip.position.set(0, 0.09, 0.7);
       g.add(foamStrip);
 
       const hull = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.6, 11.5), hullWood);
@@ -2232,13 +2641,14 @@ export class CartoonEngine {
       pennant.userData.waveMesh = true;
       pennant.userData.baseRotY = 0;
       g.add(pennant);
+      this.addPropContactShadow(g, 3.4, 3.6);
       markWorld(g);
       return g;
     }
 
     if (obj.kind === 'potato_patch' || obj.kind === 'crops') {
-      const soilMat = this.objMat('soil', 0x5c3c24);
-      const cropMat = this.objMat('cropLeaf', 0x4d8b31);
+      const soilMat = this.objMat('soil', 0x5c3c24, 'soil');
+      const cropMat = this.objMat('cropLeaf', 0x4d8b31, 'foliage');
       const soilBed = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.16, 3.6), soilMat);
       soilBed.position.set(0, 0.08, 0);
       g.add(soilBed);
@@ -2259,6 +2669,7 @@ export class CartoonEngine {
         post.position.set(fx, 0.42, fz);
         g.add(post);
       }
+      this.addPropContactShadow(g, 5.2, 4.0, 0.02);
       markWorld(g);
       return g;
     }
@@ -2279,7 +2690,7 @@ export class CartoonEngine {
       const paper = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.03, 0.56), sailCanvas);
       paper.position.set(-0.1, 1.01, 0.04);
       g.add(paper);
-      const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 10), this.objMat('sealRed', 0xdc2626));
+      const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 10), this.objMat('sealRed', 0xdc2626, 'plaster'));
       seal.position.set(0.12, 1.03, 0.18);
       g.add(seal);
       const inkwell = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.12, 8), ironMat);
@@ -2289,36 +2700,37 @@ export class CartoonEngine {
       quill.position.set(0.58, 1.24, -0.12);
       quill.rotation.z = -0.35;
       g.add(quill);
+      this.addPropContactShadow(g, 2.55, 1.45);
       markWorld(g);
       return g;
     }
 
     const makeLabelTex = (headline: string, sub?: string, bg = '#f8f4e8', fg = '#18181b', border = '#241726') => {
       const cv = document.createElement('canvas');
-      cv.width = 512;
-      cv.height = 384;
+      cv.width = 1024;
+      cv.height = 768;
       const ctx = cv.getContext('2d')!;
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.strokeStyle = border;
-      ctx.lineWidth = 14;
-      ctx.strokeRect(10, 10, cv.width - 20, cv.height - 20);
+      ctx.lineWidth = 28;
+      ctx.strokeRect(20, 20, cv.width - 40, cv.height - 40);
       if (sub) {
         ctx.fillStyle = '#991b1b';
-        ctx.font = 'bold 28px Georgia, serif';
+        ctx.font = 'bold 56px Georgia, serif';
         ctx.textAlign = 'center';
-        ctx.fillText(sub.slice(0, 32), cv.width / 2, 64);
-        ctx.fillRect(36, 82, cv.width - 72, 4);
+        ctx.fillText(sub.slice(0, 32), cv.width / 2, 128);
+        ctx.fillRect(72, 164, cv.width - 144, 8);
       }
       ctx.fillStyle = fg;
-      ctx.font = '900 44px "Plus Jakarta Sans", Arial, sans-serif';
+      ctx.font = '900 88px "Plus Jakarta Sans", Arial, sans-serif';
       ctx.textAlign = 'center';
       const words = (headline || 'EXTRA!').split(/\s+/);
       const lines: string[] = [];
       let cur = '';
       for (const w of words) {
         const test = cur ? `${cur} ${w}` : w;
-        if (ctx.measureText(test).width > cv.width - 72 && cur) {
+        if (ctx.measureText(test).width > cv.width - 144 && cur) {
           lines.push(cur);
           cur = w;
         } else {
@@ -2326,12 +2738,13 @@ export class CartoonEngine {
         }
       }
       if (cur) lines.push(cur);
-      const startY = sub ? 150 : 120;
+      const startY = sub ? 300 : 240;
       lines.slice(0, 4).forEach((ln, li) => {
-        ctx.fillText(ln, cv.width / 2, startY + li * 54);
+        ctx.fillText(ln, cv.width / 2, startY + li * 108);
       });
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
       this.disposables.push(tex);
       return tex;
     };
@@ -2427,6 +2840,7 @@ export class CartoonEngine {
         g.add(wheel);
       }
       markWorld(g);
+      this.addPropContactShadow(g, 1.85, 2.2);
       return g;
     }
 
@@ -2434,7 +2848,7 @@ export class CartoonEngine {
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 2.2, 10, 1, true), darkWood);
       trunk.position.set(0, 1.1, 0);
       g.add(trunk);
-      const leafMat = this.matProxy.leafCanopy || this.objMat('treeLeaf', 0x4b8738);
+      const leafMat = this.matProxy.leafCanopy || this.objMat('treeLeaf', 0x4b8738, 'foliage');
       for (const [cx, cy, cz, cr] of [
         [0, 2.55, 0, 1.12],
         [-0.58, 2.15, 0.32, 0.78],
@@ -2446,6 +2860,7 @@ export class CartoonEngine {
         crown.position.set(cx, cy, cz);
         g.add(crown);
       }
+      this.addPropContactShadow(g, 2.4, 2.4);
       markWorld(g);
       return g;
     }
@@ -2457,6 +2872,7 @@ export class CartoonEngine {
       const brace = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.14, 1.0), darkWood);
       brace.position.set(0, 0.48, 0);
       g.add(brace);
+      this.addPropContactShadow(g, 1.35, 1.35);
       markWorld(g);
       return g;
     }
@@ -2468,9 +2884,10 @@ export class CartoonEngine {
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.22, 6), ironMat);
       cap.position.set(0, 2.28, 0);
       g.add(cap);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), this.objMat('lanternGlow', 0xffdf7a));
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), this.objMat('lanternGlow', 0xffdf7a, 'plaster', undefined, 0xffd268));
       bulb.position.set(0, 2.08, 0);
       g.add(bulb);
+      this.addPropContactShadow(g, 0.95, 0.95);
       markWorld(g);
 
       // Practical additive halo & warm ground light spill (NOINK layer so toon ink doesn't outline glow)
@@ -2488,18 +2905,20 @@ export class CartoonEngine {
         this.disposables.push(poolGeo);
       }
       const pool = new THREE.Mesh(poolGeo, this.lightPoolMat);
-      pool.position.set(0, 0.04, 0);
+      pool.position.set(0, 0.055, 0);
+      pool.renderOrder = 1;
       pool.layers.set(NOINK);
       g.add(pool);
       return g;
     }
 
     if (obj.kind === 'boulder') {
-      const rockMat = this.objMat('boulderStone', 0x76747a);
+      const rockMat = this.objMat('boulderStone', 0x908e96, 'stone', 'stone');
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), rockMat);
       rock.scale.set(1.2, 0.82, 1.0);
       rock.position.set(0, 0.65, 0);
       g.add(rock);
+      this.addPropContactShadow(g, 2.75, 2.35);
       markWorld(g);
       return g;
     }
@@ -2513,6 +2932,7 @@ export class CartoonEngine {
         leg.position.set(lx, 0.425, lz);
         g.add(leg);
       }
+      this.addPropContactShadow(g, 2.35, 1.5);
       markWorld(g);
       return g;
     }
@@ -2529,6 +2949,7 @@ export class CartoonEngine {
     banner.userData.waveMesh = true;
     banner.userData.baseRotY = 0;
     g.add(banner);
+    this.addPropContactShadow(g, 0.9, 0.9);
     markWorld(g);
     return g;
   }
@@ -2597,6 +3018,44 @@ export class CartoonEngine {
     }
   }
 
+  private ensureAoTargets(): [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] {
+    const aw = Math.max(2, Math.floor(this.width / 2));
+    const ah = Math.max(2, Math.floor(this.height / 2));
+    if (!this.rtAO) {
+      this.rtAO = new THREE.WebGLRenderTarget(aw, ah, { type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.disposables.push(this.rtAO);
+    }
+    if (!this.rtAOB) {
+      this.rtAOB = new THREE.WebGLRenderTarget(aw, ah, { type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.disposables.push(this.rtAOB);
+    }
+    return [this.rtAO, this.rtAOB];
+  }
+
+  private ensureBloomTargets(): [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] {
+    const bw = Math.max(2, Math.floor(this.width / 4));
+    const bh = Math.max(2, Math.floor(this.height / 4));
+    if (!this.rtBloomA) {
+      this.rtBloomA = new THREE.WebGLRenderTarget(bw, bh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.disposables.push(this.rtBloomA);
+    }
+    if (!this.rtBloomB) {
+      this.rtBloomB = new THREE.WebGLRenderTarget(bw, bh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.disposables.push(this.rtBloomB);
+    }
+    return [this.rtBloomA, this.rtBloomB];
+  }
+
+  private ensureVolTarget(): THREE.WebGLRenderTarget {
+    const vw = Math.max(2, Math.floor(this.width / 4));
+    const vh = Math.max(2, Math.floor(this.height / 4));
+    if (!this.rtVol) {
+      this.rtVol = new THREE.WebGLRenderTarget(vw, vh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.disposables.push(this.rtVol);
+    }
+    return this.rtVol;
+  }
+
   private ensureTransitionTargets(): [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] {
     if (!this.rtTransA) {
       this.rtTransA = new THREE.WebGLRenderTarget(this.width, this.height, { type: THREE.HalfFloatType });
@@ -2642,7 +3101,7 @@ export class CartoonEngine {
       this.renderer.clear();
       this.renderer.render(this.fsScene, this.fsCam);
     }
-    return returnDataUrl ? this.canvas.toDataURL('image/jpeg', 0.86) : '';
+    return returnDataUrl ? this.canvas.toDataURL('image/jpeg', 0.93) : '';
   }
 
   private renderStateToTarget(
@@ -2777,7 +3236,7 @@ export class CartoonEngine {
       const blobOff = 0.16 * s * stretch;
       c.blob.position.set(
         a.pos[0] - (sunDx / sunHL) * blobOff,
-        gySlope + 0.03,
+        gySlope + 0.045,
         a.pos[1] - (sunDz / sunHL) * blobOff
       );
       c.blob.scale.set(0.95 * s, 1, stretch * s);
@@ -2828,12 +3287,18 @@ export class CartoonEngine {
       if (!seenFx.has(id)) c.mesh.visible = false;
     }
 
+    const { environment: envArt } = resolvePlanArtDirection(this.shotPlan);
+    const cloudScaleMult = 0.72 + envArt.cloudDensity * 0.28;
     const isGoldSky = S.light.id === 'golden' || S.light.id === 'memory';
     for (const [i, m] of this.clouds.entries()) {
       const b = m.userData.base as [number, number, number];
+      const baseScale = (m.userData.baseScale as number) || 300;
       m.position.set(b[0] + f * 0.25 * (1 + (i % 3) * 0.3), b[1], b[2]);
+      m.scale.setScalar(baseScale * cloudScaleMult);
+      m.visible = envArt.cloudDensity >= 0.25 && (i < Math.max(2, Math.round(envArt.cloudDensity * 7)));
       m.quaternion.copy(this.camera.quaternion);
       const cMat = m.material as THREE.MeshBasicMaterial;
+      cMat.opacity = Math.min(1, Math.max(0.2, envArt.cloudDensity * 0.9));
       const v = (m.userData.variant as number) || 0;
       const targetMap = isGoldSky ? this.cloudMapsGold[v] : this.cloudMapsDay[v];
       if (targetMap && cMat.map !== targetMap) {
@@ -2845,11 +3310,12 @@ export class CartoonEngine {
     }
     this.sky.position.copy(this.camera.position);
 
-    // Only re-render shadow map when light frustum, terrain notch, scene objects, or cast-shadow actors actually changed
+    // Only re-render shadow map when light frustum, terrain notch, scene objects, actors, or shadow resolution changed
+    const rig = this.activeRig;
     const objSig = (S.sceneObjects || []).map((o) => `${o.id}:${o.x.toFixed(1)},${o.z.toFixed(1)}`).join('|');
-    const shadowSig = `${pKey}|${S.shot}:${S.light.az.toFixed(1)},${S.light.el.toFixed(1)}|${S.shadow.c[0].toFixed(1)},${S.shadow.c[2].toFixed(1)},${S.shadow.r}|${objSig}|${actorPoseParts.join(';')}`;
+    const shadowSig = `${pKey}|${S.shot}:${S.light.az.toFixed(1)},${S.light.el.toFixed(1)}|${rig ? `${rig.shadowCenter[0].toFixed(1)},${rig.shadowCenter[2].toFixed(1)},${rig.shadowRadiusWorld.toFixed(1)},${rig.shadowMapSize}` : `${S.shadow.c[0].toFixed(1)},${S.shadow.c[2].toFixed(1)},${S.shadow.r}`}|${objSig}|${actorPoseParts.join(';')}`;
 
-    // Pass 1: colour
+    // Pass 1: HDR Linear Scene Colour
     this.renderer.shadowMap.enabled = true;
     if (shadowSig !== this.lastShadowSig) {
       this.lastShadowSig = shadowSig;
@@ -2860,7 +3326,7 @@ export class CartoonEngine {
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
 
-    // Pass 2: normal + depth (traverseVisible skips hidden biome groups + offscreen FX cleanly)
+    // Pass 2: Normal + Depth buffer (for Ink outlines, SSAO, Volumetric shaft occlusion, DoF)
     const hidden = this._ndHidden;
     const swapped = this._ndSwapped;
     hidden.length = 0;
@@ -2892,10 +3358,67 @@ export class CartoonEngine {
     swapped.length = 0;
     hidden.length = 0;
 
-    // Pass 3 (+ optional Pass 4): if DoF blur is negligible (< 0.4px), sRGB-encode directly to screen and skip rtPost + Pass 4
+    // Optional Cinematic Post Passes: Half-Res SSAO, Quarter-Res Bloom, Quarter-Res Volumetrics
+    let activeAoTex: THREE.Texture = this.dummyWhiteTex;
+    let activeBloomTex: THREE.Texture = this.dummyBlackTex;
+    let activeVolTex: THREE.Texture = this.dummyBlackTex;
+
+    if (rig && rig.aoStrength > 0.01) {
+      const [aoRaw, aoBlurred] = this.ensureAoTargets();
+      this.fsQuad.material = this.ssaoMat;
+      this.renderer.setRenderTarget(aoRaw);
+      this.renderer.clear();
+      this.renderer.render(this.fsScene, this.fsCam);
+
+      this.aoBlurMat.uniforms.tAO.value = aoRaw.texture;
+      this.fsQuad.material = this.aoBlurMat;
+      this.renderer.setRenderTarget(aoBlurred);
+      this.renderer.clear();
+      this.renderer.render(this.fsScene, this.fsCam);
+      activeAoTex = aoBlurred.texture;
+    }
+
+    if (rig && rig.bloomStrength > 0.01) {
+      const [bA, bB] = this.ensureBloomTargets();
+      const bw = bA.width;
+      const bh = bA.height;
+      this.fsQuad.material = this.bloomExtractMat;
+      this.renderer.setRenderTarget(bA);
+      this.renderer.clear();
+      this.renderer.render(this.fsScene, this.fsCam);
+
+      this.blurMat.uniforms.tTex.value = bA.texture;
+      this.blurMat.uniforms.uDir.value.set(1.5 / bw, 0);
+      this.fsQuad.material = this.blurMat;
+      this.renderer.setRenderTarget(bB);
+      this.renderer.clear();
+      this.renderer.render(this.fsScene, this.fsCam);
+
+      this.blurMat.uniforms.tTex.value = bB.texture;
+      this.blurMat.uniforms.uDir.value.set(0, 1.5 / bh);
+      this.renderer.setRenderTarget(bA);
+      this.renderer.clear();
+      this.renderer.render(this.fsScene, this.fsCam);
+      activeBloomTex = bA.texture;
+    }
+
+    if (rig && rig.volumetricStrength > 0.01 && this._volVisible > 0.01) {
+      const vRt = this.ensureVolTarget();
+      this.volMat.uniforms.uLightVisible.value = this._volVisible;
+      this.fsQuad.material = this.volMat;
+      this.renderer.setRenderTarget(vRt);
+      this.renderer.clear();
+      this.renderer.render(this.fsScene, this.fsCam);
+      activeVolTex = vRt.texture;
+    }
+
+    // Pass 3 (+ optional Pass 4): Composite AO + Ink + Bloom + Volumetrics + ACES Filmic + Hermite Grade
     const scaledCInf = S.dof.cInf * this.px;
+    this.inkMat.uniforms.tAO.value = activeAoTex;
+    this.inkMat.uniforms.tBloom.value = activeBloomTex;
+    this.inkMat.uniforms.tVol.value = activeVolTex;
     this.inkMat.uniforms.flash.value = S.flash || 0;
-    this.inkMat.uniforms.vign.value = S.vign ?? 0.18;
+    this.inkMat.uniforms.vign.value = rig ? rig.vignetteAmount : (S.vign ?? 0.18);
     this.fsQuad.material = this.inkMat;
 
     if (scaledCInf < 0.4) {

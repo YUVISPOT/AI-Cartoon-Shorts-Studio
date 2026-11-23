@@ -1,7 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, FileText, Grid, Loader2, Pause, Play, RotateCcw, Wand2 } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileText,
+  Grid,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  RotateCcw,
+  Wand2,
+} from 'lucide-react';
 import { CartoonEngine } from '../engine/CartoonEngine';
 import { findActiveShotForFrame } from '../engine/storyCompiler';
+import { computeContactSheetGrid } from '../shared/contactSheet';
 import { buildSubtitleChunks, getSubtitleAtFrame } from '../shared/timing';
 import type { Project, ShotSpec } from '../shared/types';
 
@@ -35,10 +50,21 @@ export function StagePreview({
   frameRef.current = frame;
   const [playing, setPlaying] = useState(false);
   const [sheetBusy, setSheetBusy] = useState(false);
+  const [sheetZoomed, setSheetZoomed] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
   const [sheetVersion, setSheetVersion] = useState(0);
   const [sheetLoadError, setSheetLoadError] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
+
+  const isRenderActive =
+    project.render.state === 'audio' ||
+    project.render.state === 'planning' ||
+    project.render.state === 'stills' ||
+    project.render.state === 'frames' ||
+    project.render.state === 'muxing' ||
+    project.render.state === 'qa';
+  const isSheetBusy = sheetBusy || isRenderActive;
+  const sheetGrid = useMemo(() => computeContactSheetGrid(totalFrames, fps), [totalFrames, fps]);
 
   useEffect(() => {
     setPlaying(false);
@@ -223,7 +249,7 @@ export function StagePreview({
         <div>
           <h2 className="font-display text-xl font-semibold text-white">Stage 5: Live 3D Animation Preview</h2>
           <p className="text-xs text-slate-400 mt-1">
-            Interactive Three.js 4-pass toon + ink + depth-of-field viewport with live lip-sync and timed subtitles.
+            Interactive Three.js cinematic toon + SSAO + bloom + volumetric + ACES + depth-of-field viewport with live lip-sync and timed subtitles.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -240,11 +266,11 @@ export function StagePreview({
           <button
             type="button"
             onClick={handleSheet}
-            disabled={sheetBusy || !plan?.shots.length}
+            disabled={isSheetBusy || !plan?.shots.length}
             className="px-3.5 py-2 rounded border border-white/[0.12] bg-[#13161E] hover:bg-[#1A1E28] disabled:opacity-40 text-xs font-medium text-slate-200 flex items-center gap-1.5 whitespace-nowrap"
           >
-            {sheetBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" /> : <Grid className="w-3.5 h-3.5 text-amber-400" />}
-            {sheetBusy ? 'Rendering Stills...' : 'Generate Contact Sheet'}
+            {isSheetBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" /> : <Grid className="w-3.5 h-3.5 text-amber-400" />}
+            {isSheetBusy ? `Rendering ${totalFrames}f (${project.render.progress}%)...` : `Generate ${totalFrames}f Contact Sheet`}
           </button>
           <button
             type="button"
@@ -428,18 +454,66 @@ export function StagePreview({
             </div>
           </div>
 
+          {isRenderActive ? (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-amber-300 flex items-center gap-1.5">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {project.render.stageLabel}
+                </span>
+                <span className="font-mono text-amber-300 tabular-nums">{project.render.progress}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-black/50 overflow-hidden">
+                <div
+                  className="h-full bg-amber-400 transition-all duration-300"
+                  style={{ width: `${Math.max(2, project.render.progress)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                <span>
+                  {project.render.renderedFrames} / {project.render.totalFrames || totalFrames} frames @ {fps} fps
+                </span>
+                {project.render.etaSeconds !== null ? <span>ETA ~{project.render.etaSeconds}s</span> : null}
+              </div>
+            </div>
+          ) : null}
+
           {project.render.hasContactSheet && !sheetLoadError ? (
             <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-sm font-semibold text-white">Look-Check Contact Sheet</h3>
-                <span className="text-[11px] font-mono text-slate-400">All shot midpoints</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-semibold text-white">30 FPS Full-Frame Contact Sheet</h3>
+                  <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                    {sheetGrid.totalFrames} frames @ {sheetGrid.fps} fps · {sheetGrid.cols}×{sheetGrid.rows} grid ({sheetGrid.cols === sheetGrid.fps ? '1s/row' : `${sheetGrid.cols}f/row`}) · {sheetGrid.sheetWidth}×{sheetGrid.sheetHeight}px
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSheetZoomed((z) => !z)}
+                    className="px-2.5 py-1.5 rounded border border-white/[0.12] bg-[#0B0D12] hover:bg-white/[0.06] text-[11px] font-medium text-slate-200 flex items-center gap-1"
+                  >
+                    {sheetZoomed ? <Minimize2 className="w-3 h-3 text-amber-400" /> : <Maximize2 className="w-3 h-3 text-amber-400" />}
+                    {sheetZoomed ? 'Fit Width' : 'Zoom 1:1'}
+                  </button>
+                  <a
+                    href={`/api/projects/${encodeURIComponent(project.id)}/contact-sheet?download=1&v=${encodeURIComponent(project.render.updatedAt)}-${sheetVersion}`}
+                    download={`${project.id}-contact-sheet-30fps.jpg`}
+                    className="px-2.5 py-1.5 rounded border border-white/[0.12] bg-[#0B0D12] hover:bg-white/[0.06] text-[11px] font-medium text-slate-200 flex items-center gap-1"
+                  >
+                    <Download className="w-3 h-3 text-amber-400" />
+                    High-Res JPG
+                  </a>
+                </div>
               </div>
-              <img
-                src={`/api/projects/${encodeURIComponent(project.id)}/contact-sheet?v=${sheetVersion}`}
-                alt="Shot contact sheet"
-                onError={() => setSheetLoadError(true)}
-                className="w-full rounded border border-white/[0.08]"
-              />
+              <div className={sheetZoomed ? 'max-h-[72vh] overflow-auto rounded border border-white/[0.08] bg-[#0B0D12]' : ''}>
+                <img
+                  src={`/api/projects/${encodeURIComponent(project.id)}/contact-sheet?v=${encodeURIComponent(project.render.updatedAt)}-${sheetVersion}`}
+                  alt={`30fps contact sheet with ${sheetGrid.totalFrames} frames`}
+                  onError={() => setSheetLoadError(true)}
+                  className={sheetZoomed ? 'max-w-none block' : 'w-full rounded border border-white/[0.08]'}
+                />
+              </div>
             </div>
           ) : null}
         </div>

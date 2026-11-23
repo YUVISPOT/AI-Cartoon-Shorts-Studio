@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { AlertTriangle, Clapperboard, FolderOpen, Loader2, Plus, RotateCcw, Trash2, Wand2 } from 'lucide-react';
 import type { AutoProducePayload, ElevenLabsVoiceOption } from '../lib/api';
-import type { EnvironmentBiome, Project, ShotPlan } from '../shared/types';
+import { AGENT_ROLES_META, createDefaultAgentAssignments } from '../shared/agents';
+import type { AgentAssignment, AgentRoleId, EnvironmentBiome, Project, ShotPlan } from '../shared/types';
 import { STAGES } from './TopBar';
 
 interface ProjectDashboardProps {
@@ -74,6 +75,9 @@ export function ProjectDashboard({
   const [autoMusic, setAutoMusic] = useState(true);
   const [autoSfx, setAutoSfx] = useState(true);
   const [autoRes, setAutoRes] = useState<'1080x1920' | '540x960'>('1080x1920');
+  const [autoAgents, setAutoAgents] = useState<Record<AgentRoleId, AgentAssignment>>(() =>
+    createDefaultAgentAssignments()
+  );
   const [autoStarting, setAutoStarting] = useState(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -117,6 +121,7 @@ export function ProjectDashboard({
         musicEnabled: autoMusic,
         sfxEnabled: autoSfx,
         resolution: autoRes,
+        agents: autoAgents,
       });
     } finally {
       setAutoStarting(false);
@@ -333,6 +338,56 @@ export function ProjectDashboard({
                     </option>
                   ))}
                 </select>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-slate-300">Specialist Agent Assignments (6 Focused Roles)</span>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {AGENT_ROLES_META.filter((m) => autoAgents[m.role].enabled).length} / 6 active
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {AGENT_ROLES_META.map((meta) => {
+                  const cfg = autoAgents[meta.role];
+                  return (
+                    <div
+                      key={meta.role}
+                      className="rounded border border-white/[0.08] bg-[#0B0D12] p-2.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-white truncate">{meta.title}</span>
+                        <label className="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={cfg.enabled}
+                            onChange={(e) =>
+                              setAutoAgents((prev) => ({
+                                ...prev,
+                                [meta.role]: { ...prev[meta.role], enabled: e.target.checked },
+                              }))
+                            }
+                            className="accent-amber-500"
+                          />
+                          Active
+                        </label>
+                      </div>
+                      <input
+                        type="text"
+                        value={cfg.focusNote}
+                        onChange={(e) =>
+                          setAutoAgents((prev) => ({
+                            ...prev,
+                            [meta.role]: { ...prev[meta.role], focusNote: e.target.value },
+                          }))
+                        }
+                        aria-label={`${meta.title} focus directive`}
+                        className="w-full rounded bg-[#13161E] border border-white/[0.08] px-2 py-1 text-[11px] text-slate-300 focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

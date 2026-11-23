@@ -1,4 +1,4 @@
-import { ArrowLeft, Film, Plus } from 'lucide-react';
+import { ArrowLeft, Film, Plus, Settings } from 'lucide-react';
 import type { Project } from '../shared/types';
 
 export const STAGES = [
@@ -16,6 +16,7 @@ interface TopBarProps {
   onSelectStage: (stage: number) => void;
   onBackHome: () => void;
   onNewProject: () => void;
+  onOpenSettings: () => void;
 }
 
 export function TopBar({
@@ -24,6 +25,7 @@ export function TopBar({
   onSelectStage,
   onBackHome,
   onNewProject,
+  onOpenSettings,
 }: TopBarProps) {
   return (
     <header className="h-14 border-b border-white/[0.08] bg-[#0B0D12]/95 backdrop-blur sticky top-0 z-40 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-3">
@@ -85,6 +87,14 @@ export function TopBar({
       )}
 
       <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          title="Studio Settings & Dependencies"
+          className="p-2 rounded border border-white/[0.08] bg-[#13161E] hover:border-amber-400/50 text-slate-300 hover:text-white transition-colors"
+        >
+          <Settings className="w-3.5 h-3.5 text-amber-400" />
+        </button>
         {project ? (
           <button
             type="button"

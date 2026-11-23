@@ -387,6 +387,70 @@ export interface ShotSpec {
   sfxCues: ShotSfxCue[];
 }
 
+export type AgentRoleId =
+  | 'script'
+  | 'character'
+  | 'environment'
+  | 'texture'
+  | 'cinematography'
+  | 'audio';
+
+export interface AgentAssignment {
+  role: AgentRoleId;
+  enabled: boolean;
+  focusNote: string;
+  status: 'idle' | 'working' | 'ready' | 'error';
+  lastSummary?: string;
+  updatedAt?: string;
+}
+
+export interface EnvironmentArtSpec {
+  biome: EnvironmentBiome;
+  atmosphere: 'crisp' | 'misty' | 'golden_haze' | 'dramatic' | 'nocturne';
+  fogDensity: number; // 0.4 .. 1.8 (1.0 = default)
+  skySaturation: number; // 0.6 .. 1.4
+  cloudDensity: number; // 0.2 .. 1.5
+  propRichness: 'minimal' | 'balanced' | 'dense';
+  stagingNotes?: string;
+}
+
+export type RenderQualityProfile = 'performance' | 'balanced' | 'cinematic';
+
+export interface TextureLightingSpec {
+  surfaceStyle: 'storybook_painted' | 'crisp_hd_toon' | 'weathered_natural' | 'cinematic_film';
+  microRelief: number; // 0.4 .. 2.2 (1.0 = default)
+  materialContrast: number; // 0.6 .. 1.4
+  inkWeight: number; // 0.5 .. 1.6
+  fillLightBoost: number; // 0.5 .. 1.6
+  specularBoost: number; // 0.5 .. 1.8
+  warmthShift: number; // -0.25 .. 0.25
+  shadowSoftness: number; // 0.8 .. 3.2
+  qualityProfile?: RenderQualityProfile;
+  keyLightIntensity?: number; // 0.6 .. 1.6
+  ambientIntensity?: number; // 0.5 .. 1.6
+  rimLightIntensity?: number; // 0.0 .. 1.8
+  aoIntensity?: number; // 0.0 .. 1.5
+  bloomIntensity?: number; // 0.0 .. 1.2
+  exposure?: number; // 0.7 .. 1.5
+  envIntensity?: number; // 0.0 .. 1.6
+  volumetricIntensity?: number; // 0.0 .. 1.4
+  lightingDiagnosis?: string;
+  paletteNotes?: string;
+}
+
+export interface CinematographySpec {
+  pacingStyle: 'snappy_shorts' | 'steady_narrative' | 'dramatic_epic';
+  cameraEnergy: 'calm' | 'balanced' | 'dynamic';
+  framingBias?: string;
+  transitionNotes?: string;
+}
+
+export interface ProductionArtDirection {
+  environment?: EnvironmentArtSpec;
+  texture?: TextureLightingSpec;
+  cinematography?: CinematographySpec;
+}
+
 export interface ShotPlan {
   biome: EnvironmentBiome;
   fps: number;
@@ -397,6 +461,7 @@ export interface ShotPlan {
   shots: ShotSpec[];
   dialogue?: DialogueSegment[];
   visualAssets?: VisualAssetRef[];
+  artDirection?: ProductionArtDirection;
   usesMountainManDemo?: boolean;
 }
 
@@ -427,6 +492,8 @@ export interface MixReport {
   masterTruePeakDbtp: number;
 }
 
+export type BlenderResolution = '1080x1920' | '720x1280' | '1280x720' | '540x960';
+
 export interface RenderJobStatus {
   state: 'idle' | 'audio' | 'planning' | 'stills' | 'frames' | 'muxing' | 'qa' | 'completed' | 'failed' | 'cancelled';
   stageLabel: string;
@@ -434,13 +501,17 @@ export interface RenderJobStatus {
   renderedFrames: number;
   totalFrames: number;
   etaSeconds: number | null;
-  resolution: '1080x1920' | '540x960';
+  resolution: BlenderResolution;
   hasContactSheet: boolean;
   hasVideo: boolean;
   videoSizeBytes?: number;
   qaSummary?: string;
   error?: string;
   updatedAt: string;
+  renderEngineLabel?: string;
+  blenderJobId?: string;
+  currentShotIndex?: number;
+  currentShotTitle?: string;
 }
 
 export interface Project {
@@ -459,6 +530,115 @@ export interface Project {
   audio: AudioConfig;
   timing: TimingSummary | null;
   shotPlan: ShotPlan | null;
+  agents?: Partial<Record<AgentRoleId, AgentAssignment>>;
   render: RenderJobStatus;
   isDemo?: boolean;
+}
+
+export type BlenderEngine = 'CYCLES' | 'EEVEE';
+export type BlenderQualityPreset = 'draft' | 'balanced' | 'high';
+
+export type LocalBridgeConnectionStatus =
+  | 'not_installed'
+  | 'not_running'
+  | 'waiting_for_pairing'
+  | 'connected'
+  | 'blender_detected'
+  | 'rendering'
+  | 'uploading_frames'
+  | 'completed'
+  | 'failed'
+  | 'browser_blocked';
+
+export interface LocalBlenderSettings {
+  autoRenderEnabled: boolean;
+  bridgeUrl: string;
+  engine: BlenderEngine;
+  qualityPreset: BlenderQualityPreset;
+  samples: number;
+  device: 'auto' | 'gpu' | 'cpu';
+  resolution: BlenderResolution;
+}
+
+export interface LocalBridgeHardwareInfo {
+  blenderDetected: boolean;
+  blenderVersion: string | null;
+  blenderExecutableLabel?: string | null;
+  gpuDetected: boolean;
+  gpus: string[];
+  optixAvailable: boolean;
+  cudaAvailable: boolean;
+  cpuModel?: string | null;
+  cpuCores?: number | null;
+  ramGb: number | null;
+  osPlatform?: string | null;
+  recommendedEngine: BlenderEngine;
+  recommendedPreset: BlenderQualityPreset;
+}
+
+export interface LocalBridgeJobState {
+  jobId: string;
+  projectId: string;
+  status: 'queued' | 'preparing' | 'rendering' | 'completed' | 'failed' | 'cancelled';
+  stageLabel: string;
+  engine: BlenderEngine;
+  qualityPreset: BlenderQualityPreset;
+  samples: number;
+  device: 'auto' | 'gpu' | 'cpu';
+  resolution: BlenderResolution;
+  renderedFrames: number;
+  totalFrames: number;
+  progress: number;
+  currentShotIndex?: number | null;
+  currentShotTitle?: string | null;
+  etaSeconds: number | null;
+  error?: string | null;
+  hardwareUsed?: string | null;
+}
+
+export interface LocalBridgeHealthResponse {
+  ok: boolean;
+  bridgeVersion: string;
+  host: string;
+  port: number;
+  paired: boolean;
+  requiresPairingCode: boolean;
+  hardware: LocalBridgeHardwareInfo;
+  activeJobId?: string | null;
+}
+
+export interface BlenderRenderConfig {
+  engine: BlenderEngine;
+  samples: number;
+  device: 'auto' | 'gpu' | 'cpu';
+  resolution: BlenderResolution;
+  qualityPreset?: BlenderQualityPreset;
+}
+
+export interface BlenderWorkerInfo {
+  workerId: string;
+  workerName: string;
+  blenderVersion: string;
+  platform: string;
+  gpuDevices: string[];
+  lastSeenAt: string;
+  online: boolean;
+}
+
+export interface BlenderBridgeStatus {
+  hasToken: boolean;
+  tokenPrefix: string | null;
+  tokenCreatedAt: string | null;
+  workers: BlenderWorkerInfo[];
+  activeJob: {
+    jobId: string;
+    projectId: string;
+    title: string;
+    engine: BlenderEngine;
+    samples: number;
+    status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+    renderedFrames: number;
+    totalFrames: number;
+    etaSeconds: number | null;
+  } | null;
 }

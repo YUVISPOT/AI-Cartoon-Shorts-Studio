@@ -226,11 +226,12 @@ export const rockTex = (seed = 1, S = 1024): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
+  const sc = S / 1024;
   const tones = ['#a58c72', '#97806a', '#b39a7c', '#8b7462', '#a9917a', '#9c8670'];
   g.fillStyle = '#a28a71';
   g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 70; i++) {
-    const pts = makeBlobPts(r() * S, r() * S, 40 + r() * 140, r, 10, 0.52);
+  for (let i = 0; i < 85; i++) {
+    const pts = makeBlobPts(r() * S, r() * S, (40 + r() * 140) * sc, r, 10, 0.52);
     const col = tones[(r() * tones.length) | 0];
     wrapDraw(g, S, S, () => {
       drawPts(g, pts);
@@ -238,14 +239,15 @@ export const rockTex = (seed = 1, S = 1024): HTMLCanvasElement => {
       g.fill();
     });
   }
-  g.globalAlpha = 0.42;
-  for (let i = 0; i < 24; i++) {
+  // Fine sedimentary strata & highlight rims for realistic rock bump relief
+  g.globalAlpha = 0.44;
+  for (let i = 0; i < 36; i++) {
     const y = r() * S;
     const x0 = r() * S;
-    const len = 120 + r() * 340;
+    const len = (120 + r() * 340) * sc;
     const pts: [number, number][] = [[x0, y]];
-    for (let t = 1; t <= 8; t++) pts.push([x0 + (len * t) / 8, y + (r() - 0.5) * 18]);
-    const lw = 2.4 + r() * 3.0;
+    for (let t = 1; t <= 10; t++) pts.push([x0 + (len * t) / 10, y + (r() - 0.5) * 18 * sc]);
+    const lw = (2.2 + r() * 3.0) * sc;
     wrapDraw(g, S, S, () => {
       g.beginPath();
       pts.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py)));
@@ -253,21 +255,26 @@ export const rockTex = (seed = 1, S = 1024): HTMLCanvasElement => {
       g.lineWidth = lw;
       g.lineCap = 'round';
       g.stroke();
+      g.beginPath();
+      pts.forEach(([px, py], k) => (k ? g.lineTo(px, py - lw * 0.7) : g.moveTo(px, py - lw * 0.7)));
+      g.strokeStyle = 'rgba(236, 218, 195, 0.45)';
+      g.lineWidth = Math.max(1, lw * 0.45);
+      g.stroke();
     });
   }
-  g.globalAlpha = 0.72;
-  for (let i = 0; i < 28; i++) {
+  g.globalAlpha = 0.74;
+  for (let i = 0; i < 38; i++) {
     let x = r() * S;
     let y = r() * S;
     let a = r() * Math.PI * 2;
     const pts: [number, number][] = [[x, y]];
-    for (let t = 0; t < 6; t++) {
+    for (let t = 0; t < 7; t++) {
       a += (r() - 0.5) * 1.1;
-      x += Math.cos(a) * (10 + r() * 22);
-      y += Math.sin(a) * (10 + r() * 22);
+      x += Math.cos(a) * (10 + r() * 22) * sc;
+      y += Math.sin(a) * (10 + r() * 22) * sc;
       pts.push([x, y]);
     }
-    const lw = 1.6 + r() * 1.8;
+    const lw = (1.5 + r() * 1.8) * sc;
     wrapDraw(g, S, S, () => {
       g.beginPath();
       pts.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py)));
@@ -277,12 +284,13 @@ export const rockTex = (seed = 1, S = 1024): HTMLCanvasElement => {
       g.stroke();
     });
   }
-  g.globalAlpha = 0.55;
-  for (let i = 0; i < 180; i++) {
+  // High-frequency mineral flecks & chisel highlights
+  g.globalAlpha = 0.6;
+  for (let i = 0; i < 420; i++) {
     const x = r() * S;
     const y = r() * S;
-    const rad = 1.5 + r() * 4.5;
-    const col = r() < 0.65 ? '#baa385' : '#856f5d';
+    const rad = (1.1 + r() * 3.4) * sc;
+    const col = r() < 0.55 ? '#c6b092' : r() < 0.75 ? '#7a6554' : '#57463a';
     wrapDraw(g, S, S, () => {
       g.fillStyle = col;
       g.beginPath();
@@ -298,10 +306,11 @@ export const dirtTex = (seed = 2, S = 1024, base = '#c79c6a'): HTMLCanvasElement
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
+  const sc = S / 1024;
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 90; i++) {
-    const pts = makeBlobPts(r() * S, r() * S, 30 + r() * 120, r, 9, 0.7);
+  for (let i = 0; i < 100; i++) {
+    const pts = makeBlobPts(r() * S, r() * S, (30 + r() * 120) * sc, r, 9, 0.7);
     const col = r() < 0.5 ? tint(base, 0.92 + r() * 0.05) : tint(base, 1.04 + r() * 0.05);
     wrapDraw(g, S, S, () => {
       drawPts(g, pts);
@@ -309,10 +318,10 @@ export const dirtTex = (seed = 2, S = 1024, base = '#c79c6a'): HTMLCanvasElement
       g.fill();
     });
   }
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 780; i++) {
     const x = r() * S;
     const y = r() * S;
-    const rad = 1.5 + r() * 4.5;
+    const rad = (1.1 + r() * 3.6) * sc;
     const ang = r() * 3;
     const col = r() < 0.5 ? tint(base, 0.72) : tint(base, 1.16);
     wrapDraw(g, S, S, () => {
@@ -322,16 +331,17 @@ export const dirtTex = (seed = 2, S = 1024, base = '#c79c6a'): HTMLCanvasElement
       g.fill();
     });
   }
-  g.globalAlpha = 0.5;
-  for (let i = 0; i < 30; i++) {
+  g.globalAlpha = 0.45;
+  for (let i = 0; i < 48; i++) {
     const x = r() * S;
     const y = r() * S;
     const a = r() * Math.PI;
+    const len = (24 + r() * 28) * sc;
     g.strokeStyle = tint(base, 0.78);
-    g.lineWidth = 2;
+    g.lineWidth = Math.max(1.2, 2 * sc);
     g.beginPath();
     g.moveTo(x, y);
-    g.lineTo(x + Math.cos(a) * 30, y + Math.sin(a) * 30);
+    g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
     g.stroke();
   }
   g.globalAlpha = 1;
@@ -367,9 +377,9 @@ export const grassTex = (seed = 3, S = 1024, base = '#73b23d'): HTMLCanvasElemen
   g.lineWidth = Math.max(1.2, 2 * sc);
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  const tuftCount = Math.round(1400 * (S / 1024));
-  const lightStroke = isMeadow ? 'rgba(165,218,98,0.35)' : `rgba(${lr},${lg},${lb},0.38)`;
-  const darkStroke = isMeadow ? 'rgba(78,138,38,0.45)' : `rgba(${dr},${dg},${db},0.46)`;
+  const tuftCount = Math.round(2200 * (S / 1024));
+  const lightStroke = isMeadow ? 'rgba(165,218,98,0.38)' : `rgba(${lr},${lg},${lb},0.40)`;
+  const darkStroke = isMeadow ? 'rgba(78,138,38,0.48)' : `rgba(${dr},${dg},${db},0.48)`;
 
   for (let i = 0; i < tuftCount; i++) {
     const x = U(r, 0, S);
@@ -388,7 +398,7 @@ export const grassTex = (seed = 3, S = 1024, base = '#73b23d'): HTMLCanvasElemen
   }
 
   if (isMeadow) {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 16; i++) {
       const x = U(r, 0, S);
       const y = U(r, 0, S);
       const col = pick(r, ['#f7f3e8', '#f4d24a', '#f3a9bb', '#f7f3e8']);
@@ -407,14 +417,15 @@ export const grassTex = (seed = 3, S = 1024, base = '#73b23d'): HTMLCanvasElemen
   return c;
 };
 
-export const mudTex = (seed = 4, S = 512, base = '#c98f5a'): HTMLCanvasElement => {
+export const mudTex = (seed = 4, S = 1024, base = '#c98f5a'): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
+  const sc = S / 512;
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 40; i++) {
-    const pts = makeBlobPts(r() * S, r() * S, 20 + r() * 80, r, 9, 0.8);
+  for (let i = 0; i < 48; i++) {
+    const pts = makeBlobPts(r() * S, r() * S, (20 + r() * 80) * sc, r, 9, 0.8);
     const col = r() < 0.5 ? tint(base, 0.94) : tint(base, 1.05);
     wrapDraw(g, S, S, () => {
       drawPts(g, pts);
@@ -422,20 +433,20 @@ export const mudTex = (seed = 4, S = 512, base = '#c98f5a'): HTMLCanvasElement =
       g.fill();
     });
   }
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 18; i++) {
     let x = r() * S;
     let y = r() * S;
     const pts: [number, number][] = [[x, y]];
     for (let t = 0; t < 4; t++) {
-      x += (r() - 0.5) * 30;
-      y += 8 + r() * 18;
+      x += (r() - 0.5) * 30 * sc;
+      y += (8 + r() * 18) * sc;
       pts.push([x, y]);
     }
     wrapDraw(g, S, S, () => {
       g.beginPath();
       pts.forEach(([px, py], idx) => (idx ? g.lineTo(px, py) : g.moveTo(px, py)));
       g.strokeStyle = tint(base, 0.62);
-      g.lineWidth = 2;
+      g.lineWidth = Math.max(1.5, 2 * sc);
       g.stroke();
     });
   }
@@ -443,7 +454,7 @@ export const mudTex = (seed = 4, S = 512, base = '#c98f5a'): HTMLCanvasElement =
 };
 
 /** Hand-painted roof courses (terracotta or slate): rounded pan gradient + lower-lip highlight + course shadow */
-export const tileTex = (seed = 5, S = 512, slate = false, col?: string): HTMLCanvasElement => {
+export const tileTex = (seed = 5, S = 1024, slate = false, col?: string): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
@@ -489,32 +500,33 @@ export const tileTex = (seed = 5, S = 512, slate = false, col?: string): HTMLCan
   return c;
 };
 
-export const thatchTex = (seed = 6, S = 512): HTMLCanvasElement => {
+export const thatchTex = (seed = 6, S = 1024): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
+  const sc = S / 512;
   g.fillStyle = '#c9a35a';
   g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 3600; i++) {
     const x = r() * S;
     const y = r() * S;
-    const l = 16 + r() * 30;
+    const l = (16 + r() * 30) * sc;
     g.strokeStyle = ['#d8b56c', '#b48d48', '#e3c27c', '#9f7a3c'][(r() * 4) | 0];
-    g.lineWidth = 2 + r() * 1.5;
+    g.lineWidth = (1.6 + r() * 1.4) * sc;
     g.beginPath();
     g.moveTo(x, y);
-    g.lineTo(x + (r() - 0.5) * 6, y + l);
+    g.lineTo(x + (r() - 0.5) * 6 * sc, y + l);
     g.stroke();
   }
   for (let j = 0; j < 6; j++) {
     g.fillStyle = 'rgba(90,60,30,0.25)';
-    g.fillRect(0, j * (S / 6) + S / 12, S, 6);
+    g.fillRect(0, j * (S / 6) + S / 12, S, 6 * sc);
   }
   return c;
 };
 
 /** Hand-painted ochre/tan planks with seamless grain, knots, bevels, butt joints, and nail glints */
-export const woodTex = (seed = 7, S = 512, base = '#c69466'): HTMLCanvasElement => {
+export const woodTex = (seed = 7, S = 1024, base = '#c69466'): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
@@ -624,14 +636,15 @@ export const woodTex = (seed = 7, S = 512, base = '#c69466'): HTMLCanvasElement 
   return c;
 };
 
-export const leafTex = (seed = 8, S = 512, base = '#5f8a3a'): HTMLCanvasElement => {
+export const leafTex = (seed = 8, S = 1024, base = '#5f8a3a'): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
+  const sc = S / 512;
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 140; i++) {
-    const pts = makeBlobPts(r() * S, r() * S, 16 + r() * 40, r, 8, 0.8);
+  for (let i = 0; i < 200; i++) {
+    const pts = makeBlobPts(r() * S, r() * S, (16 + r() * 40) * sc, r, 8, 0.8);
     const col = [tint(base, 0.82), tint(base, 1.12), tint(base, 0.95), tint(base, 1.25)][(r() * 4) | 0];
     const strokeCol = tint(base, 0.6);
     wrapDraw(g, S, S, () => {
@@ -639,7 +652,7 @@ export const leafTex = (seed = 8, S = 512, base = '#5f8a3a'): HTMLCanvasElement 
       g.fillStyle = col;
       g.fill();
       g.strokeStyle = strokeCol;
-      g.lineWidth = 2;
+      g.lineWidth = Math.max(1.5, 2 * sc);
       g.stroke();
     });
   }
@@ -648,8 +661,8 @@ export const leafTex = (seed = 8, S = 512, base = '#5f8a3a'): HTMLCanvasElement 
 
 /** Pole-to-pole canopy gradient + delicate leaf-clump arcs for smooth sphere tree lobes */
 export const leafCanopyTex = (seed = 8, base = '#5aa83c'): HTMLCanvasElement => {
-  const W = 256;
-  const H = 128;
+  const W = 512;
+  const H = 256;
   const c = cv(W, H);
   const g = c.getContext('2d')!;
   const r = rng(seed);
@@ -661,14 +674,14 @@ export const leafCanopyTex = (seed = 8, base = '#5aa83c'): HTMLCanvasElement => 
   gr.addColorStop(1, bot);
   g.fillStyle = gr;
   g.fillRect(0, 0, W, H);
-  for (let k = 0; k < 46; k++) {
+  for (let k = 0; k < 84; k++) {
     const x = r() * W;
-    const y = 10 + r() * (H - 20);
-    const rad = 5 + r() * 9;
+    const y = 16 + r() * (H - 32);
+    const rad = 8 + r() * 16;
     const light = y < H * 0.5 ? r() < 0.7 : r() < 0.25;
     for (const ox of [-W, 0, W]) {
-      g.strokeStyle = light ? 'rgba(225,255,170,0.22)' : 'rgba(20,70,30,0.2)';
-      g.lineWidth = 2.5;
+      g.strokeStyle = light ? 'rgba(225,255,170,0.24)' : 'rgba(20,70,30,0.22)';
+      g.lineWidth = 3.5;
       g.lineCap = 'round';
       g.beginPath();
       g.arc(x + ox, y + rad * 0.6, rad, Math.PI * 1.15, Math.PI * 1.85);
@@ -679,7 +692,7 @@ export const leafCanopyTex = (seed = 8, base = '#5aa83c'): HTMLCanvasElement => 
 };
 
 /** Warm sandstone ashlar courses (avoids neutral grey turning lavender under blue-violet toon shadows) */
-export const stoneTex = (seed = 15, S = 512, base = '#d6c4a8', mortar = '#a08e76'): HTMLCanvasElement => {
+export const stoneTex = (seed = 15, S = 1024, base = '#d6c4a8', mortar = '#a08e76'): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
@@ -775,7 +788,7 @@ export const stoneTex = (seed = 15, S = 512, base = '#d6c4a8', mortar = '#a08e76
 };
 
 /** Granite cobble setts in staggered courses with warm sand joints and subtle grit/pebbles */
-export const cobbleTex = (seed = 21, S = 1024): HTMLCanvasElement => {
+export const cobbleTex = (seed = 21, S = 2048): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
@@ -803,7 +816,7 @@ export const cobbleTex = (seed = 21, S = 1024): HTMLCanvasElement => {
       const col = jit(r, pick(r, cols), 0.1, 6, 0.2);
       const dy = U(r, -1.5, 1.5) * sc;
       const rad = U(r, 7, 12) * sc;
-      const sp = Array.from({ length: 2 }, () => [r(), r(), r() < 0.5 ? 1 : 0]);
+      const sp = Array.from({ length: 3 }, () => [r(), r(), r() < 0.5 ? 1 : 0]);
       wrapX(S, x % S, w, (xx) => {
         const X = xx + J / 2;
         const Y = y + J / 2 + dy;
@@ -816,23 +829,23 @@ export const cobbleTex = (seed = 21, S = 1024): HTMLCanvasElement => {
         rr(g, X, Y, W, H, rad);
         g.clip();
         const gr = g.createLinearGradient(X, Y, X + W * 0.6, Y + H);
-        gr.addColorStop(0, 'rgba(255,250,240,0.20)');
+        gr.addColorStop(0, 'rgba(255,250,240,0.24)');
         gr.addColorStop(0.5, 'rgba(255,250,240,0)');
-        gr.addColorStop(1, 'rgba(70,58,45,0.16)');
+        gr.addColorStop(1, 'rgba(70,58,45,0.20)');
         g.fillStyle = gr;
         g.fillRect(X, Y, W, H);
         g.restore();
         for (const [u, v, d] of sp) {
-          g.fillStyle = d ? 'rgba(90,80,68,0.35)' : 'rgba(255,255,255,0.3)';
+          g.fillStyle = d ? 'rgba(90,80,68,0.38)' : 'rgba(255,255,255,0.34)';
           g.beginPath();
-          g.arc(X + 3 * sc + u * (W - 6 * sc), Y + 3 * sc + v * (H - 6 * sc), Math.max(0.7, 1.4 * sc), 0, TAU);
+          g.arc(X + 3 * sc + u * (W - 6 * sc), Y + 3 * sc + v * (H - 6 * sc), Math.max(0.7, 1.5 * sc), 0, TAU);
           g.fill();
         }
       });
       x += w;
     }
   }
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 36; i++) {
     const x = U(r, 0, S);
     const y = U(r, 0, S);
     const rad = U(r, 60, 200) * sc;
@@ -841,7 +854,7 @@ export const cobbleTex = (seed = 21, S = 1024): HTMLCanvasElement => {
       blotch(g, xx, yy, rad, 1.3, d ? '90,70,48' : '255,244,220', d ? U(r, 0.06, 0.12) : 0.1)
     );
   }
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 240; i++) {
     const x = U(r, 0, S);
     const y = U(r, 0, S);
     const rx = Math.max(1, U(r, 2, 5) * sc);
@@ -863,7 +876,7 @@ const brickCol = (r: () => number) => {
 };
 
 /** Running-bond hand-laid brick with clinker & bleached variation */
-export const brickTex = (seed = 9, S = 512): HTMLCanvasElement => {
+export const brickTex = (seed = 9, S = 1024): HTMLCanvasElement => {
   const c = cv(S, S);
   const g = c.getContext('2d')!;
   const r = rng(seed);
@@ -882,14 +895,14 @@ export const brickTex = (seed = 9, S = 512): HTMLCanvasElement => {
       for (const ox of [0, -S]) {
         g.fillStyle = col;
         g.fillRect(x + ox, y, bw - 4 * sc, bh - 4 * sc);
-        g.fillStyle = 'rgba(255,235,210,0.16)';
+        g.fillStyle = 'rgba(255,235,210,0.18)';
         g.fillRect(x + ox + 2 * sc, y, bw - 8 * sc, Math.max(1, 3 * sc));
-        g.fillStyle = 'rgba(70,30,20,0.14)';
+        g.fillStyle = 'rgba(70,30,20,0.16)';
         g.fillRect(x + ox + 2 * sc, y + bh - 7 * sc, bw - 8 * sc, Math.max(1, 3 * sc));
       }
     }
   }
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 12; i++) {
     const x = r() * S;
     const y = r() * S;
     const rad = (30 + r() * 70) * sc;
@@ -909,10 +922,10 @@ export interface FacadeOptions {
 }
 
 /** Painted plaster / timber / brick facade with shutters, blue-violet glass glints, curtains, and arched door */
-export const facadeTex = (wm: number, hm: number, o: FacadeOptions, maxPxPerM = 72): HTMLCanvasElement => {
-  const PX = Math.min(maxPxPerM, 1024 / Math.max(wm, hm));
-  const W = Math.max(64, Math.round(wm * PX));
-  const H = Math.max(64, Math.round(hm * PX));
+export const facadeTex = (wm: number, hm: number, o: FacadeOptions, maxPxPerM = 128): HTMLCanvasElement => {
+  const PX = Math.min(maxPxPerM, 1536 / Math.max(wm, hm));
+  const W = Math.max(128, Math.round(wm * PX));
+  const H = Math.max(128, Math.round(hm * PX));
   const c = cv(W, H);
   const g = c.getContext('2d')!;
   const r = rng((o.seed ?? 31) + Math.round(wm * 17 + hm * 53));
@@ -1225,9 +1238,9 @@ const buildWaterTex = (seed: number, S: number, nCrest: number, nGlint: number):
   return c;
 };
 
-export const waterNearTex = (seed = 51, S = 256): HTMLCanvasElement => buildWaterTex(seed, S, 28, 6);
+export const waterNearTex = (seed = 51, S = 512): HTMLCanvasElement => buildWaterTex(seed, S, 42, 10);
 
-export const waterFarTex = (seed = 67, S = 256): HTMLCanvasElement => buildWaterTex(seed, S, 180, 28);
+export const waterFarTex = (seed = 67, S = 512): HTMLCanvasElement => buildWaterTex(seed, S, 220, 36);
 
 /** Crisp glowing sun disc with soft rim (NOINK sprite) */
 export const discTex = (): HTMLCanvasElement => {

@@ -121,125 +121,125 @@ export const SKY_PALETTES: Record<LightPresetId, SkyPalette4> = {
 
 export const TWO_TONE_PRESETS: Record<LightPresetId, TwoToneSpec> = {
   day: {
-    lit: [1.16, 1.12, 1.01],
-    shade: [0.55, 0.6, 0.79],
-    lift: [0.025, 0.03, 0.058],
-    lambert: 0.25,
-    sideK: 0.85,
-    term: 0.15,
-    charTint: [1.05, 1.02, 0.99],
-    charShade: 0.76,
-    charGrad: 0.14,
-    bodyGrad: 0.18,
-    sideTint: [0.83, 0.87, 1.04],
-    blob: [0.47, 0.5, 0.63],
-    actorShadow: false,
+    lit: [1.15, 1.11, 1.01],
+    shade: [0.46, 0.52, 0.72],
+    lift: [0.02, 0.025, 0.045],
+    lambert: 0.74,
+    sideK: 0.82,
+    term: 0.38,
+    charTint: [1.04, 1.02, 0.99],
+    charShade: 0.72,
+    charGrad: 0.18,
+    bodyGrad: 0.22,
+    sideTint: [0.78, 0.84, 1.04],
+    blob: [0.45, 0.48, 0.62],
+    actorShadow: true,
     water: {
-      near: '#458cc2',
-      mid: '#5ea4d4',
+      near: '#3e84ba',
+      mid: '#569ccf',
       far: '#8dc2e6',
       crest: '#d6eefc',
-      trough: '#285f94',
+      trough: '#225486',
       glint: '#fff9e4',
       scaleNear: 0.048,
       scaleFar: 0.014,
     },
   },
   morning: {
-    lit: [1.22, 1.06, 0.88],
-    shade: [0.55, 0.57, 0.77],
-    lift: [0.03, 0.025, 0.055],
-    lambert: 0.26,
-    sideK: 0.84,
-    term: 0.15,
-    charTint: [1.06, 0.99, 0.93],
-    charShade: 0.76,
-    charGrad: 0.14,
-    bodyGrad: 0.18,
-    sideTint: [0.82, 0.85, 1.04],
-    blob: [0.46, 0.48, 0.62],
+    lit: [1.2, 1.05, 0.88],
+    shade: [0.46, 0.49, 0.69],
+    lift: [0.024, 0.022, 0.045],
+    lambert: 0.74,
+    sideK: 0.81,
+    term: 0.4,
+    charTint: [1.05, 0.99, 0.93],
+    charShade: 0.72,
+    charGrad: 0.18,
+    bodyGrad: 0.22,
+    sideTint: [0.78, 0.83, 1.04],
+    blob: [0.44, 0.46, 0.6],
     actorShadow: true,
     water: {
-      near: '#4e8cb8',
-      mid: '#6fa4cc',
+      near: '#4784b0',
+      mid: '#689dc6',
       far: '#c7c5db',
       crest: '#fbe7cc',
-      trough: '#305c88',
+      trough: '#29527c',
       glint: '#ffebc2',
       scaleNear: 0.046,
       scaleFar: 0.014,
     },
   },
   golden: {
-    lit: [1.34, 0.98, 0.72],
-    shade: [0.52, 0.48, 0.74],
-    lift: [0.035, 0.022, 0.062],
-    lambert: 0.28,
-    sideK: 0.82,
-    term: 0.14,
-    charTint: [1.08, 0.95, 0.84],
-    charShade: 0.74,
-    charGrad: 0.16,
-    bodyGrad: 0.2,
-    sideTint: [0.82, 0.78, 1.06],
-    blob: [0.44, 0.4, 0.58],
+    lit: [1.32, 0.97, 0.72],
+    shade: [0.44, 0.42, 0.66],
+    lift: [0.028, 0.02, 0.05],
+    lambert: 0.76,
+    sideK: 0.79,
+    term: 0.42,
+    charTint: [1.07, 0.95, 0.84],
+    charShade: 0.7,
+    charGrad: 0.2,
+    bodyGrad: 0.24,
+    sideTint: [0.78, 0.76, 1.05],
+    blob: [0.42, 0.38, 0.56],
     actorShadow: true,
     water: {
-      near: '#5677a8',
-      mid: '#8689b2',
+      near: '#4e6f9e',
+      mid: '#7f83ac',
       far: '#dfb498',
       crest: '#ffd5a2',
-      trough: '#354878',
+      trough: '#2d3f6c',
       glint: '#ffe5a3',
       scaleNear: 0.045,
       scaleFar: 0.013,
     },
   },
   night: {
-    lit: [0.58, 0.68, 0.92],
-    shade: [0.22, 0.28, 0.46],
-    lift: [0.024, 0.032, 0.065],
-    lambert: 0.24,
-    sideK: 0.82,
-    term: 0.17,
-    charTint: [0.72, 0.78, 1.0],
-    charShade: 0.7,
-    charGrad: 0.13,
-    bodyGrad: 0.16,
-    sideTint: [0.76, 0.82, 1.06],
+    lit: [0.64, 0.74, 0.98],
+    shade: [0.21, 0.27, 0.45],
+    lift: [0.02, 0.028, 0.055],
+    lambert: 0.7,
+    sideK: 0.8,
+    term: 0.42,
+    charTint: [0.75, 0.81, 1.02],
+    charShade: 0.68,
+    charGrad: 0.16,
+    bodyGrad: 0.19,
+    sideTint: [0.74, 0.8, 1.06],
     blob: [0.21, 0.24, 0.38],
     actorShadow: false,
     water: {
-      near: '#1b355c',
-      mid: '#24426c',
+      near: '#183054',
+      mid: '#213d66',
       far: '#2d4b76',
       crest: '#6a8fbf',
-      trough: '#0f203d',
+      trough: '#0d1c36',
       glint: '#bcd4f5',
       scaleNear: 0.045,
       scaleFar: 0.013,
     },
   },
   memory: {
-    lit: [0.96, 0.78, 0.76],
-    shade: [0.42, 0.42, 0.62],
-    lift: [0.035, 0.032, 0.065],
-    lambert: 0.22,
-    sideK: 0.85,
-    term: 0.17,
-    charTint: [0.9, 0.84, 0.92],
-    charShade: 0.76,
-    charGrad: 0.11,
-    bodyGrad: 0.15,
-    sideTint: [0.84, 0.82, 1.04],
+    lit: [0.98, 0.8, 0.78],
+    shade: [0.38, 0.38, 0.58],
+    lift: [0.028, 0.026, 0.055],
+    lambert: 0.68,
+    sideK: 0.82,
+    term: 0.4,
+    charTint: [0.92, 0.86, 0.93],
+    charShade: 0.72,
+    charGrad: 0.15,
+    bodyGrad: 0.18,
+    sideTint: [0.8, 0.8, 1.04],
     blob: [0.38, 0.36, 0.52],
     actorShadow: true,
     water: {
-      near: '#45618e',
-      mid: '#69729a',
+      near: '#405b86',
+      mid: '#646d94',
       far: '#b5938e',
       crest: '#e8c4b4',
-      trough: '#28385c',
+      trough: '#223152',
       glint: '#f2d9c6',
       scaleNear: 0.045,
       scaleFar: 0.013,
@@ -357,6 +357,28 @@ export function resolvePresetLook(light: {
   };
 }
 
+export type MaterialClass =
+  | 'wood'
+  | 'stone'
+  | 'soil'
+  | 'foliage'
+  | 'fabric'
+  | 'iron'
+  | 'copper'
+  | 'plaster';
+
+// [roughness, metalness, specTintMix, subsurfaceWrap]
+export const MATERIAL_CLASS_PROPS: Record<MaterialClass, [number, number, number, number]> = {
+  wood: [0.58, 0.0, 0.16, 0.06],
+  stone: [0.84, 0.0, 0.05, 0.0],
+  soil: [0.92, 0.0, 0.02, 0.0],
+  foliage: [0.7, 0.0, 0.12, 0.62],
+  fabric: [0.86, 0.0, 0.1, 0.24],
+  iron: [0.3, 0.84, 0.56, 0.0],
+  copper: [0.22, 0.92, 0.9, 0.0],
+  plaster: [0.86, 0.0, 0.04, 0.08],
+};
+
 export interface TwoToneUniforms {
   uLitCol: { value: THREE.Color };
   uShadeCol: { value: THREE.Color };
@@ -364,6 +386,19 @@ export interface TwoToneUniforms {
   uLambert: { value: number };
   uSideK: { value: number };
   uTerm: { value: number };
+  uRelief: { value: number };
+  uSpecBoost: { value: number };
+  uKeyIntensity: { value: number };
+  uAmbientK: { value: number };
+  uRimDir: { value: THREE.Vector3 };
+  uRimCol: { value: THREE.Color };
+  uRimIntensity: { value: number };
+  uEnvIntensity: { value: number };
+  uSkyTopCol: { value: THREE.Color };
+  uSkyHorCol: { value: THREE.Color };
+  uGndBounceCol: { value: THREE.Color };
+  uPointPos: { value: [THREE.Vector4, THREE.Vector4, THREE.Vector4] };
+  uPointCol: { value: [THREE.Vector3, THREE.Vector3, THREE.Vector3] };
 }
 
 export interface CardShadeUniforms {
@@ -372,6 +407,12 @@ export interface CardShadeUniforms {
   uCharGrad: { value: number };
   uBodyGrad: { value: number };
   uSideTint: { value: THREE.Color };
+  uKeyK: { value: number };
+  uAmbientK: { value: number };
+  uRimCol: { value: THREE.Color };
+  uRimK: { value: number };
+  uPointPos: { value: [THREE.Vector4, THREE.Vector4, THREE.Vector4] };
+  uPointCol: { value: [THREE.Vector3, THREE.Vector3, THREE.Vector3] };
 }
 
 export interface WaterUniforms {
@@ -397,16 +438,102 @@ function getPatchedLightsBeginChunk(): string {
   return 'float sunVis = 1.0;\n' + patched;
 }
 
+const SHARED_CINEMATIC_UNIFORMS_DECL = `
+uniform vec3 uLitCol; uniform vec3 uShadeCol; uniform vec3 uShadeLift;
+uniform float uLambert; uniform float uSideK; uniform float uTerm; uniform float uRelief; uniform float uSpecBoost;
+uniform float uKeyIntensity; uniform float uAmbientK;
+uniform vec3 uRimDir; uniform vec3 uRimCol; uniform float uRimIntensity;
+uniform float uEnvIntensity; uniform vec3 uSkyTopCol; uniform vec3 uSkyHorCol; uniform vec3 uGndBounceCol;
+uniform vec4 uPointPos[3]; uniform vec3 uPointCol[3];
+uniform vec4 uMatProps;
+varying vec3 vWP; varying vec3 vWN;
+`;
+
+const TWO_TONE_CORE_BODY = `
+  vec3 sunV = directionalLights[ 0 ].direction;
+  vec3 upV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+  vec3 viewV = normalize( geometryViewDir );
+  float ndl = dot( geometryNormal, sunV );
+  float ndlPos = max( ndl, 0.0 );
+  float sunTerm = sunVis * smoothstep( -0.04, uTerm, ndl );
+  float skyDot = 0.5 + 0.5 * dot( geometryNormal, upV );
+  float skyK = mix( uSideK, 1.0, skyDot );
+
+  vec3 lit = uLitCol * uKeyIntensity * mix( 1.0, 0.36 + 0.76 * pow( ndlPos, 0.85 ), uLambert );
+  vec3 hemiGI = reflectedLight.indirectDiffuse * ( 0.22 + 0.18 * uAmbientK );
+  vec3 gndBounce = uGndBounceCol * diffuseColor.rgb * ( ( 1.0 - skyDot ) * 0.22 * uAmbientK );
+
+  vec3 baseAlbedo = diffuseColor.rgb * ( 1.0 - uMatProps.y * 0.45 );
+  vec3 shadowCol = baseAlbedo * uShadeCol * skyK + hemiGI * 0.68 + gndBounce + uShadeLift * ( 1.0 - sunTerm );
+  vec3 litCol = baseAlbedo * lit * skyK + hemiGI * 0.24 + gndBounce * 0.25;
+
+  vec3 fillContrib = vec3( 0.0 );
+  #if NUM_DIR_LIGHTS > 1
+  {
+    float fillNdl = max( dot( geometryNormal, directionalLights[ 1 ].direction ), 0.0 );
+    fillContrib = diffuseColor.rgb * directionalLights[ 1 ].color * ( fillNdl * 0.24 );
+  }
+  #endif
+
+  // Subsurface scattering / backlit translucent wrap (foliage, cloth sails & tents)
+  vec3 sssContrib = vec3( 0.0 );
+  if ( uMatProps.w > 0.01 ) {
+    float backWrap = pow( clamp( dot( viewV, -sunV ) * 0.5 + 0.5, 0.0, 1.0 ), 2.2 ) * ( 0.35 + 0.65 * clamp( -ndl * 0.5 + 0.5, 0.0, 1.0 ) );
+    sssContrib = diffuseColor.rgb * uLitCol * ( backWrap * uMatProps.w * 0.36 * uKeyIntensity * ( 0.4 + 0.6 * sunVis ) );
+  }
+
+  // Camera-aware directional Rim Light for clean subject separation
+  vec3 rimV = normalize( ( viewMatrix * vec4( uRimDir, 0.0 ) ).xyz );
+  float ndv = clamp( dot( geometryNormal, viewV ), 0.0, 1.0 );
+  float fresnel = pow( 1.0 - ndv, mix( 2.5, 3.8, uMatProps.x ) );
+  float rimAlign = smoothstep( -0.15, 0.72, dot( geometryNormal, rimV ) );
+  vec3 rimGlow = uRimCol * mix( vec3( 1.0 ), diffuseColor.rgb, 0.26 ) * ( fresnel * ( 0.25 + 0.75 * rimAlign ) * uRimIntensity * 0.32 );
+
+  // Surface-specific Specular Response (metalness & roughness driven)
+  vec3 halfV = normalize( sunV + viewV );
+  float rough = clamp( uMatProps.x, 0.14, 0.98 );
+  float shininess = mix( 105.0, 10.0, rough );
+  float specPower = pow( max( dot( geometryNormal, halfV ), 0.0 ), shininess );
+  vec3 specTint = mix( uLitCol, diffuseColor.rgb * uLitCol * 1.38, uMatProps.z );
+  float specWeight = mix( 0.05, 0.62, 1.0 - rough ) * ( 1.0 + uMatProps.y * 1.3 );
+  vec3 specCol = specTint * ( specPower * sunTerm * specWeight * uSpecBoost * uKeyIntensity );
+
+  // Procedural Sky-to-Ground Environment Reflection (IBL approximation)
+  vec3 wView = normalize( cameraPosition - vWP );
+  vec3 wN = normalize( vWN );
+  vec3 wRefl = reflect( -wView, wN );
+  float reflUp = clamp( wRefl.y, -1.0, 1.0 );
+  vec3 envSample = reflUp >= 0.0
+    ? mix( uSkyHorCol, uSkyTopCol, smoothstep( 0.0, 0.68, reflUp ) )
+    : mix( uSkyHorCol * 0.62, uGndBounceCol, smoothstep( 0.0, -0.55, reflUp ) );
+  float envMask = mix( 0.015, 0.85, uMatProps.y ) + fresnel * mix( 0.05, 0.52, 1.0 - rough );
+  vec3 envTint = mix( vec3( 1.0 ), diffuseColor.rgb * 1.25, uMatProps.y * 0.78 );
+  vec3 envRefl = envSample * envTint * ( envMask * ( 1.0 - rough * 0.72 ) * uEnvIntensity * 0.34 );
+
+  // Practical Local Point Lights (lanterns, workshop lights, explosions; max 3 active)
+  vec3 pointContrib = vec3( 0.0 );
+  for ( int pi = 0; pi < 3; pi++ ) {
+    float pRad = uPointPos[ pi ].w;
+    if ( pRad > 0.05 ) {
+      vec3 toL = uPointPos[ pi ].xyz - vWP;
+      float dist = length( toL );
+      if ( dist < pRad ) {
+        vec3 lDir = toL / max( dist, 0.001 );
+        float att = pow( 1.0 - dist / pRad, 1.85 );
+        float pNdl = max( dot( wN, lDir ), 0.1 );
+        vec3 pH = normalize( lDir + wView );
+        float pSpec = pow( max( dot( wN, pH ), 0.0 ), shininess ) * specWeight * 0.55;
+        pointContrib += ( diffuseColor.rgb * pNdl + specTint * pSpec ) * uPointCol[ pi ] * att;
+      }
+    }
+  }
+`;
+
 const TWO_TONE_LAMBERT_OVERRIDE = `
 #if NUM_DIR_LIGHTS > 0
 {
-  vec3 sunV = directionalLights[ 0 ].direction;
-  vec3 upV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
-  float ndl = max( dot( geometryNormal, sunV ), 0.0 );
-  float sunTerm = sunVis * smoothstep( 0.0, uTerm, ndl );
-  float skyK = mix( uSideK, 1.0, 0.5 + 0.5 * dot( geometryNormal, upV ) );
-  vec3 lit = uLitCol * mix( 1.0, ndl, uLambert );
-  reflectedLight.directDiffuse = diffuseColor.rgb * mix( uShadeCol, lit, sunTerm ) * skyK + uShadeLift * ( 1.0 - sunTerm );
+  ${TWO_TONE_CORE_BODY}
+  reflectedLight.directDiffuse = mix( shadowCol, litCol, sunTerm ) + fillContrib + sssContrib + rimGlow + specCol + envRefl + pointContrib;
   reflectedLight.indirectDiffuse = vec3( 0.0 );
 }
 #endif
@@ -415,15 +542,48 @@ const TWO_TONE_LAMBERT_OVERRIDE = `
 const TWO_TONE_PHONG_OVERRIDE = `
 #if NUM_DIR_LIGHTS > 0
 {
+  ${TWO_TONE_CORE_BODY}
+  reflectedLight.directDiffuse = mix( shadowCol, litCol, sunTerm ) + fillContrib + sssContrib + rimGlow + specCol + envRefl + pointContrib;
+  reflectedLight.indirectDiffuse = vec3( 0.0 );
+  reflectedLight.directSpecular *= ( 0.15 + 0.45 * sunTerm ) * uSpecBoost;
+}
+#endif
+`;
+
+const WATER_LIGHTING_OVERRIDE = `
+#if NUM_DIR_LIGHTS > 0
+{
   vec3 sunV = directionalLights[ 0 ].direction;
   vec3 upV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+  vec3 viewV = normalize( geometryViewDir );
   float ndl = max( dot( geometryNormal, sunV ), 0.0 );
-  float sunTerm = sunVis * smoothstep( 0.0, uTerm, ndl );
-  float skyK = mix( uSideK, 1.0, 0.5 + 0.5 * dot( geometryNormal, upV ) );
-  vec3 lit = uLitCol * mix( 1.0, ndl, uLambert );
-  reflectedLight.directDiffuse = diffuseColor.rgb * mix( uShadeCol, lit, sunTerm ) * skyK + uShadeLift * ( 1.0 - sunTerm );
+  float sunTerm = sunVis * smoothstep( -0.02, 0.32, ndl );
+  float skyDot = 0.5 + 0.5 * dot( geometryNormal, upV );
+  vec3 lit = uLitCol * uKeyIntensity * mix( 0.65, 0.52 + 0.62 * ndl, uLambert );
+  vec3 bounce = reflectedLight.indirectDiffuse * 0.32;
+  vec3 baseCol = diffuseColor.rgb * mix( uShadeCol * 1.08, lit, sunTerm ) * mix( 0.85, 1.0, skyDot ) + bounce;
+  float fresnel = pow( 1.0 - clamp( dot( geometryNormal, viewV ), 0.0, 1.0 ), 3.2 );
+  vec3 skyRefl = mix( mix( uWaterMid, uWaterFar * 1.12, 0.65 ) * uLitCol, uSkyHorCol * 1.05, 0.38 * uEnvIntensity );
+  vec3 halfV = normalize( sunV + viewV );
+  float sunSpec = pow( max( dot( geometryNormal, halfV ), 0.0 ), 92.0 ) * sunVis * 0.8 * uKeyIntensity;
+  vec3 wPointRefl = vec3( 0.0 );
+  vec3 wNWater = normalize( vec3( waterWorldPerturb.x * 0.7, 1.0, waterWorldPerturb.z * 0.7 ) );
+  for ( int pi = 0; pi < 3; pi++ ) {
+    float pRad = uPointPos[ pi ].w;
+    if ( pRad > 0.05 ) {
+      vec3 toL = uPointPos[ pi ].xyz - vWaterWP;
+      float dist = length( toL );
+      if ( dist < pRad * 1.25 ) {
+        float att = pow( 1.0 - dist / ( pRad * 1.25 ), 2.0 );
+        vec3 pDir = toL / max( dist, 0.001 );
+        vec3 wToCam = normalize( cameraPosition - vWaterWP );
+        float pSpec = pow( max( dot( wNWater, normalize( pDir + wToCam ) ), 0.0 ), 36.0 );
+        wPointRefl += uPointCol[ pi ] * ( att * ( 0.14 + 0.85 * pSpec ) );
+      }
+    }
+  }
+  reflectedLight.directDiffuse = mix( baseCol, skyRefl, fresnel * 0.6 ) + uWaterGlint * ( sunSpec + waterGlintAmt * 0.4 * sunVis ) * uSpecBoost + wPointRefl;
   reflectedLight.indirectDiffuse = vec3( 0.0 );
-  reflectedLight.directSpecular *= sunTerm;
 }
 #endif
 `;
@@ -439,11 +599,13 @@ export function patchTwoToneMaterial<T extends THREE.MeshLambertMaterial | THREE
   mat: T,
   toneUniforms: TwoToneUniforms,
   worldProj?: WorldProjectionSpec,
-  isPhong = false
+  isPhong = false,
+  materialClass: MaterialClass = isPhong ? 'iron' : 'plaster'
 ): T {
+  const matPropsVec = new THREE.Vector4(...MATERIAL_CLASS_PROPS[materialClass]);
   const cacheKey = worldProj
-    ? `${worldProj.mode}_twoTone_${isPhong ? 'phong' : 'lambert'}`
-    : `twoTone_${isPhong ? 'phong' : 'lambert'}`;
+    ? `${worldProj.mode}_twoTone_cinematic_${isPhong ? 'phong' : 'lambert'}`
+    : `twoTone_cinematic_${isPhong ? 'phong' : 'lambert'}`;
   mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uLitCol = toneUniforms.uLitCol;
@@ -452,6 +614,38 @@ export function patchTwoToneMaterial<T extends THREE.MeshLambertMaterial | THREE
     sh.uniforms.uLambert = toneUniforms.uLambert;
     sh.uniforms.uSideK = toneUniforms.uSideK;
     sh.uniforms.uTerm = toneUniforms.uTerm;
+    sh.uniforms.uRelief = toneUniforms.uRelief;
+    sh.uniforms.uSpecBoost = toneUniforms.uSpecBoost;
+    sh.uniforms.uKeyIntensity = toneUniforms.uKeyIntensity;
+    sh.uniforms.uAmbientK = toneUniforms.uAmbientK;
+    sh.uniforms.uRimDir = toneUniforms.uRimDir;
+    sh.uniforms.uRimCol = toneUniforms.uRimCol;
+    sh.uniforms.uRimIntensity = toneUniforms.uRimIntensity;
+    sh.uniforms.uEnvIntensity = toneUniforms.uEnvIntensity;
+    sh.uniforms.uSkyTopCol = toneUniforms.uSkyTopCol;
+    sh.uniforms.uSkyHorCol = toneUniforms.uSkyHorCol;
+    sh.uniforms.uGndBounceCol = toneUniforms.uGndBounceCol;
+    sh.uniforms.uPointPos = toneUniforms.uPointPos;
+    sh.uniforms.uPointCol = toneUniforms.uPointCol;
+    sh.uniforms.uMatProps = { value: matPropsVec };
+
+    // Always inject vWP (world position) & vWN (world normal) for IBL & point lights
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        {
+          vec4 ttWP = vec4( transformed, 1.0 );
+          vec3 ttN = objectNormal;
+          #ifdef USE_INSTANCING
+            ttWP = instanceMatrix * ttWP;
+            ttN = mat3( instanceMatrix ) * ttN;
+          #endif
+          vWP = ( modelMatrix * ttWP ).xyz;
+          vWN = normalize( mat3( modelMatrix ) * ttN );
+        }`
+      );
 
     if (worldProj) {
       sh.uniforms.tTri = { value: worldProj.tex };
@@ -459,53 +653,67 @@ export function patchTwoToneMaterial<T extends THREE.MeshLambertMaterial | THREE
       sh.uniforms.tAvg = { value: worldProj.avg };
 
       if (worldProj.mode === 'tri') {
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vTP; varying vec3 vTN;')
-          .replace(
-            '#include <worldpos_vertex>',
-            `#include <worldpos_vertex>
-            vec4 triWP = vec4(transformed, 1.0);
-            vec3 triN = objectNormal;
-            #ifdef USE_INSTANCING
-              triWP = instanceMatrix * triWP;
-              triN = mat3(instanceMatrix) * triN;
-            #endif
-            vTP = (modelMatrix * triWP).xyz;
-            vTN = normalize(mat3(modelMatrix) * triN);`
-          );
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float triS; uniform vec3 tAvg; varying vec3 vTP; varying vec3 vTN;')
+          .replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float triS; uniform vec3 tAvg;')
           .replace(
             '#include <map_fragment>',
-            `{
-              vec3 n2 = vTN * vTN; vec3 bw = n2 * n2; bw /= max(bw.x + bw.y + bw.z, 1e-5);
-              vec3 tc = texture2D(tTri, vTP.zy * triS).rgb * bw.x + texture2D(tTri, vTP.xz * triS).rgb * bw.y + texture2D(tTri, vTP.xy * triS).rgb * bw.z;
-              tc = mix(tc, tAvg, smoothstep(70.0, 320.0, distance(vTP, cameraPosition)) * 0.85);
+            `vec3 triBW = vWN * vWN; triBW = triBW * triBW; triBW /= max(triBW.x + triBW.y + triBW.z, 1e-5);
+            vec3 triRaw = texture2D(tTri, vWP.zy * triS).rgb * triBW.x + texture2D(tTri, vWP.xz * triS).rgb * triBW.y + texture2D(tTri, vWP.xy * triS).rgb * triBW.z;
+            {
+              vec3 tc = mix(triRaw, tAvg, smoothstep(85.0, 360.0, distance(vWP, cameraPosition)) * 0.8);
               diffuseColor.rgb *= tc;
+            }`
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            {
+              float bumpFade = 1.0 - smoothstep( 42.0, 165.0, distance( vWP, cameraPosition ) );
+              if ( bumpFade > 0.01 ) {
+                float e = 0.0028;
+                float h0 = dot( triRaw, vec3( 0.299, 0.587, 0.114 ) );
+                vec3 tx = texture2D( tTri, vWP.zy * triS + vec2( e, 0.0 ) ).rgb * triBW.x + texture2D( tTri, vWP.xz * triS + vec2( e, 0.0 ) ).rgb * triBW.y + texture2D( tTri, vWP.xy * triS + vec2( e, 0.0 ) ).rgb * triBW.z;
+                vec3 ty = texture2D( tTri, vWP.zy * triS + vec2( 0.0, e ) ).rgb * triBW.x + texture2D( tTri, vWP.xz * triS + vec2( 0.0, e ) ).rgb * triBW.y + texture2D( tTri, vWP.xy * triS + vec2( 0.0, e ) ).rgb * triBW.z;
+                float hx = dot( tx, vec3( 0.299, 0.587, 0.114 ) );
+                float hy = dot( ty, vec3( 0.299, 0.587, 0.114 ) );
+                vec3 gX = triBW.y * vec3( 1.0, 0.0, 0.0 ) + triBW.z * vec3( 1.0, 0.0, 0.0 ) + triBW.x * vec3( 0.0, 0.0, 1.0 );
+                vec3 gY = triBW.y * vec3( 0.0, 0.0, 1.0 ) + triBW.z * vec3( 0.0, 1.0, 0.0 ) + triBW.x * vec3( 0.0, 1.0, 0.0 );
+                vec3 wPerturb = ( ( h0 - hx ) * gX + ( h0 - hy ) * gY ) * ( 1.85 * bumpFade * uRelief );
+                normal = normalize( normal + ( viewMatrix * vec4( wPerturb, 0.0 ) ).xyz );
+              }
             }`
           );
       } else {
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vTP;')
-          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float triS; uniform vec3 tAvg; varying vec3 vTP;')
+          .replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float triS; uniform vec3 tAvg;')
           .replace(
             '#include <map_fragment>',
-            `{
-              vec3 tc = texture2D(tTri, vTP.xz * triS).rgb;
-              tc = mix(tc, tAvg, smoothstep(70.0, 320.0, distance(vTP, cameraPosition)) * 0.85);
+            `vec3 planarRaw = texture2D(tTri, vWP.xz * triS).rgb;
+            {
+              vec3 tc = mix(planarRaw, tAvg, smoothstep(85.0, 360.0, distance(vWP, cameraPosition)) * 0.8);
               diffuseColor.rgb *= tc;
+            }`
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            {
+              float bumpFade = 1.0 - smoothstep( 45.0, 175.0, distance( vWP, cameraPosition ) );
+              if ( bumpFade > 0.01 ) {
+                float e = 0.0024;
+                float h0 = dot( planarRaw, vec3( 0.299, 0.587, 0.114 ) );
+                float hx = dot( texture2D( tTri, vWP.xz * triS + vec2( e, 0.0 ) ).rgb, vec3( 0.299, 0.587, 0.114 ) );
+                float hz = dot( texture2D( tTri, vWP.xz * triS + vec2( 0.0, e ) ).rgb, vec3( 0.299, 0.587, 0.114 ) );
+                vec3 wPerturb = vec3( ( h0 - hx ) * 1.5, 0.0, ( h0 - hz ) * 1.5 ) * ( bumpFade * uRelief );
+                normal = normalize( normal + ( viewMatrix * vec4( wPerturb, 0.0 ) ).xyz );
+              }
             }`
           );
       }
     }
 
     sh.fragmentShader = sh.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nuniform vec3 uLitCol; uniform vec3 uShadeCol; uniform vec3 uShadeLift; uniform float uLambert; uniform float uSideK; uniform float uTerm;'
-      )
+      .replace('#include <common>', `#include <common>\n${SHARED_CINEMATIC_UNIFORMS_DECL}`)
       .replace('#include <lights_fragment_begin>', getPatchedLightsBeginChunk())
       .replace(
         '#include <lights_fragment_end>',
@@ -521,7 +729,7 @@ export function patchCardShadeMaterial(
   pullU: { value: number },
   flipU: { value: number }
 ): THREE.MeshLambertMaterial {
-  mat.customProgramCacheKey = () => 'cardShade';
+  mat.customProgramCacheKey = () => 'cardShade_cinematic';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uPull = pullU;
     sh.uniforms.uCardFlip = flipU;
@@ -530,18 +738,28 @@ export function patchCardShadeMaterial(
     sh.uniforms.uCharGrad = cardUniforms.uCharGrad;
     sh.uniforms.uBodyGrad = cardUniforms.uBodyGrad;
     sh.uniforms.uSideTint = cardUniforms.uSideTint;
+    sh.uniforms.uKeyK = cardUniforms.uKeyK;
+    sh.uniforms.uAmbientK = cardUniforms.uAmbientK;
+    sh.uniforms.uRimCol = cardUniforms.uRimCol;
+    sh.uniforms.uRimK = cardUniforms.uRimK;
+    sh.uniforms.uPointPos = cardUniforms.uPointPos;
+    sh.uniforms.uPointCol = cardUniforms.uPointCol;
 
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uPull; varying vec2 vCardUv;')
+      .replace('#include <common>', '#include <common>\nuniform float uPull; varying vec2 vCardUv; varying vec3 vCardWP;')
       .replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nvCardUv = uv;\n{ float d = max(length(mvPosition.xyz), 0.001); float pull = min(uPull, max(0.0, d - 0.55)); mvPosition.xyz *= (d - pull) / d; gl_Position = projectionMatrix * mvPosition; }'
+        '#include <project_vertex>\nvCardUv = uv;\nvCardWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n{ float d = max(length(mvPosition.xyz), 0.001); float pull = min(uPull, max(0.0, d - 0.55)); mvPosition.xyz *= (d - pull) / d; gl_Position = projectionMatrix * mvPosition; }'
       );
 
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec3 uCharTint; uniform float uCharShade; uniform float uCharGrad; uniform float uBodyGrad; uniform vec3 uSideTint; uniform float uCardFlip; varying vec2 vCardUv;'
+        `#include <common>
+        uniform vec3 uCharTint; uniform float uCharShade; uniform float uCharGrad; uniform float uBodyGrad; uniform vec3 uSideTint; uniform float uCardFlip;
+        uniform float uKeyK; uniform float uAmbientK; uniform vec3 uRimCol; uniform float uRimK;
+        uniform vec4 uPointPos[3]; uniform vec3 uPointCol[3];
+        varying vec2 vCardUv; varying vec3 vCardWP;`
       )
       .replace('#include <lights_fragment_begin>', getPatchedLightsBeginChunk())
       .replace(
@@ -554,9 +772,40 @@ export function patchCardShadeMaterial(
           float cardX = ( vCardUv.x - 0.5 ) * 2.0 * uCardFlip;
           float side = sx * cardX;
           float gAmt = vCardUv.y > 0.55 ? uCharGrad : uBodyGrad;
-          cardCol *= 1.0 + gAmt * side;
-          cardCol = mix( cardCol, cardCol * uSideTint, clamp( -side, 0.0, 1.0 ) * 0.58 );
-          cardCol *= mix( uCharShade, 1.0, sunVis );
+          float skyBounce = mix( 0.88, 1.06, smoothstep( 0.05, 0.92, vCardUv.y ) );
+          float inkMask = smoothstep( 0.08, 0.30, dot( diffuseColor.rgb, vec3( 0.3, 0.55, 0.15 ) ) );
+          float sunEdgeRim = smoothstep( 0.42, 0.95, side ) * 0.12 * sunVis * uKeyK;
+          float keyGain = mix( 0.64, 1.08, clamp( uKeyK * 0.52, 0.0, 1.15 ) );
+          float shadeFloor = clamp( uCharShade * mix( 0.76, 1.04, clamp( uAmbientK, 0.4, 1.3 ) ), 0.40, 0.92 );
+          cardCol *= ( 1.0 + gAmt * side ) * skyBounce * keyGain;
+          cardCol = mix( cardCol, cardCol * uSideTint, clamp( -side, 0.0, 1.0 ) * 0.54 );
+          cardCol += diffuseColor.rgb * uCharTint * sunEdgeRim;
+          // Silhouette-hugging cel rim highlight along painted inner contour (never paints over dark ink line)
+          float silhouetteRim = 0.0;
+          #ifdef USE_MAP
+          {
+            float rimStepX = sx * uCardFlip * 0.022;
+            float aOut1 = texture2D( map, clamp( vMapUv + vec2( rimStepX, 0.006 ), vec2( 0.0 ), vec2( 1.0 ) ) ).a;
+            float aOut2 = texture2D( map, clamp( vMapUv + vec2( rimStepX * 1.75, 0.012 ), vec2( 0.0 ), vec2( 1.0 ) ) ).a;
+            float edgeFactor = clamp( 1.0 - min( aOut1, aOut2 ), 0.0, 1.0 );
+            silhouetteRim = smoothstep( 0.25, 0.85, edgeFactor ) * smoothstep( 0.12, 0.65, vCardUv.y );
+          }
+          #endif
+          cardCol += uRimCol * ( silhouetteRim * uRimK * 0.42 * inkMask );
+          // Practical local lights warming nearby characters
+          for ( int pi = 0; pi < 3; pi++ ) {
+            float pRad = uPointPos[ pi ].w;
+            if ( pRad > 0.05 ) {
+              float dist = distance( vCardWP + vec3( 0.0, 0.3, 0.0 ), uPointPos[ pi ].xyz );
+              if ( dist < pRad ) {
+                float att = pow( 1.0 - dist / pRad, 1.7 );
+                cardCol += diffuseColor.rgb * uPointCol[ pi ] * ( att * 0.48 * inkMask );
+              }
+            }
+          }
+          // Subtle foot-ground contact shadow fade near floor baseline
+          cardCol *= mix( 0.84, 1.0, smoothstep( 0.0, 0.075, vCardUv.y ) );
+          cardCol *= mix( shadeFloor, 1.0, sunVis );
         }
         #endif
         vec3 outgoingLight = cardCol + totalEmissiveRadiance;`
@@ -570,7 +819,7 @@ export function createWaterMaterial(
   waterUniforms: WaterUniforms
 ): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  mat.customProgramCacheKey = () => 'waterTwoTone';
+  mat.customProgramCacheKey = () => 'waterRealistic_cinematic';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uLitCol = toneUniforms.uLitCol;
     sh.uniforms.uShadeCol = toneUniforms.uShadeCol;
@@ -578,6 +827,13 @@ export function createWaterMaterial(
     sh.uniforms.uLambert = toneUniforms.uLambert;
     sh.uniforms.uSideK = toneUniforms.uSideK;
     sh.uniforms.uTerm = toneUniforms.uTerm;
+    sh.uniforms.uRelief = toneUniforms.uRelief;
+    sh.uniforms.uSpecBoost = toneUniforms.uSpecBoost;
+    sh.uniforms.uKeyIntensity = toneUniforms.uKeyIntensity;
+    sh.uniforms.uEnvIntensity = toneUniforms.uEnvIntensity;
+    sh.uniforms.uSkyHorCol = toneUniforms.uSkyHorCol;
+    sh.uniforms.uPointPos = toneUniforms.uPointPos;
+    sh.uniforms.uPointCol = toneUniforms.uPointCol;
 
     sh.uniforms.uTime = waterUniforms.uTime;
     sh.uniforms.uNearTex = waterUniforms.uNearTex;
@@ -602,7 +858,8 @@ export function createWaterMaterial(
       .replace(
         '#include <common>',
         `#include <common>
-        uniform vec3 uLitCol; uniform vec3 uShadeCol; uniform vec3 uShadeLift; uniform float uLambert; uniform float uSideK; uniform float uTerm;
+        uniform vec3 uLitCol; uniform vec3 uShadeCol; uniform vec3 uShadeLift; uniform float uLambert; uniform float uSideK; uniform float uTerm; uniform float uRelief; uniform float uSpecBoost;
+        uniform float uKeyIntensity; uniform float uEnvIntensity; uniform vec3 uSkyHorCol; uniform vec4 uPointPos[3]; uniform vec3 uPointCol[3];
         uniform float uTime; uniform sampler2D uNearTex; uniform sampler2D uFarTex;
         uniform vec3 uWaterNear; uniform vec3 uWaterMid; uniform vec3 uWaterFar;
         uniform vec3 uWaterCrest; uniform vec3 uWaterTrough; uniform vec3 uWaterGlint;
@@ -611,7 +868,9 @@ export function createWaterMaterial(
       )
       .replace(
         '#include <map_fragment>',
-        `{
+        `float waterGlintAmt = 0.0;
+        vec3 waterWorldPerturb = vec3( 0.0 );
+        {
           vec3 toCam = vWaterWP - cameraPosition;
           float dCam = max( length( toCam ), 0.001 );
           float dep = abs( toCam.y ) / dCam;
@@ -621,19 +880,29 @@ export function createWaterMaterial(
           vec2 uvN2 = vWaterWP.xz * ( uScaleNear * 0.72 ) + vec2( -uTime * 0.022, uTime * 0.019 );
           vec2 uvF1 = vWaterWP.xz * uScaleFar + vec2( uTime * 0.018, uTime * 0.008 );
           vec3 nearWave = texture2D( uNearTex, uvN1 ).rgb * 0.65 + texture2D( uNearTex, uvN2 ).rgb * 0.35;
+          vec3 nearWaveDx = texture2D( uNearTex, uvN1 + vec2( 0.012, 0.0 ) ).rgb * 0.65 + texture2D( uNearTex, uvN2 + vec2( 0.012, 0.0 ) ).rgb * 0.35;
+          vec3 nearWaveDz = texture2D( uNearTex, uvN1 + vec2( 0.0, 0.012 ) ).rgb * 0.65 + texture2D( uNearTex, uvN2 + vec2( 0.0, 0.012 ) ).rgb * 0.35;
           vec3 farWave = texture2D( uFarTex, uvF1 ).rgb;
           vec3 wave = mix( nearWave, farWave, distBand );
+          float hC = nearWave.r - nearWave.g;
+          float hX = nearWaveDx.r - nearWaveDx.g;
+          float hZ = nearWaveDz.r - nearWaveDz.g;
+          waterWorldPerturb = vec3( ( hC - hX ) * 0.45, 0.0, ( hC - hZ ) * 0.45 ) * ( 1.0 - distBand * 0.65 );
           float crestW = smoothstep( 0.32, 0.78, wave.r ) * ( 0.42 - 0.16 * distBand );
           float troughW = smoothstep( 0.35, 0.82, wave.g ) * ( 0.32 - 0.14 * distBand );
-          float glintW = smoothstep( 0.55, 0.92, wave.b ) * ( 0.28 + 0.24 * ( 1.0 - distBand ) );
+          waterGlintAmt = smoothstep( 0.55, 0.92, wave.b ) * ( 0.30 + 0.26 * ( 1.0 - distBand ) );
           diffuseColor.rgb = baseW;
           diffuseColor.rgb = mix( diffuseColor.rgb, uWaterTrough, troughW );
           diffuseColor.rgb = mix( diffuseColor.rgb, uWaterCrest, crestW );
-          diffuseColor.rgb += uWaterGlint * glintW;
         }`
       )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        normal = normalize( normal + ( viewMatrix * vec4( waterWorldPerturb, 0.0 ) ).xyz );`
+      )
       .replace('#include <lights_fragment_begin>', getPatchedLightsBeginChunk())
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${TWO_TONE_LAMBERT_OVERRIDE}`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${WATER_LIGHTING_OVERRIDE}`);
   };
   return mat;
 }
@@ -657,6 +926,168 @@ void main(){
   gl_FragColor = vec4( c, 1.0 );
 }`;
 
+export function buildSsaoFragmentShader(taps: number, isWebGL2: boolean): string {
+  const sample0 = (tex: string, uv: string) =>
+    isWebGL2 ? `textureLod(${tex}, ${uv}, 0.0)` : `texture2D(${tex}, ${uv})`;
+  return `
+uniform sampler2D tND;
+uniform vec2 texel;
+uniform float uAoRadius;
+varying vec2 vUv;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  vec4 nd = ${sample0('tND', 'vUv')};
+  float zc = nd.a;
+  vec3 nc = nd.xyz;
+  // Skip sky and flat billboard cards (cards handle contact tinting directly)
+  if (zc <= 0.05 || zc >= 240.0 || dot(nc, nc) < 0.25) {
+    gl_FragColor = vec4(1.0);
+    return;
+  }
+  nc = normalize(nc);
+  float screenR = clamp((uAoRadius * 28.0) / max(zc, 1.2), 2.5, 22.0);
+  float phase = hash12(vUv / texel) * 6.2831853;
+  float occ = 0.0;
+  float wSum = 0.001;
+  for (int i = 0; i < ${taps}; i++) {
+    float fi = float(i) + 0.5;
+    float r = sqrt(fi / ${taps}.0) * screenR;
+    float a = fi * 2.39996 + phase;
+    vec2 duv = vec2(cos(a), sin(a)) * r * texel;
+    vec2 suv = clamp(vUv + duv, vec2(0.0), vec2(1.0));
+    vec4 q = ${sample0('tND', 'suv')};
+    float zq = q.a;
+    if (zq > 0.05 && zq < 300.0) {
+      // Approximate view-space delta relative to plane orthogonal to camera
+      float dz = zc - zq; // positive when neighbor q is closer to camera than c (potentially occluding c)
+      float lateral = length(duv / texel) * (zc * 0.0016);
+      float dist3 = sqrt(lateral * lateral + dz * dz);
+      float rangeCheck = 1.0 - smoothstep(uAoRadius * 0.45, uAoRadius * 1.45, dist3);
+      float horizonBias = dz - 0.045 * zc * 0.05 - 0.035;
+      float sampleOcc = smoothstep(0.02, 0.36, horizonBias / max(uAoRadius, 0.2));
+      // Slight boost on concavities where neighbor normal tilts toward sample normal
+      if (dot(q.xyz, q.xyz) > 0.25) {
+        float nDiff = max(0.0, 1.0 - dot(nc, normalize(q.xyz)));
+        sampleOcc = max(sampleOcc, smoothstep(0.28, 0.95, nDiff) * 0.55 * step(-0.08, dz));
+      }
+      occ += sampleOcc * rangeCheck;
+    }
+    wSum += 1.0;
+  }
+  float ao = clamp(1.0 - (occ / wSum) * 1.15, 0.36, 1.0);
+  gl_FragColor = vec4(ao, ao, ao, 1.0);
+}`;
+}
+
+export function buildAoBlurFragmentShader(isWebGL2: boolean): string {
+  const sample0 = (tex: string, uv: string) =>
+    isWebGL2 ? `textureLod(${tex}, ${uv}, 0.0)` : `texture2D(${tex}, ${uv})`;
+  return `
+uniform sampler2D tAO;
+uniform sampler2D tND;
+uniform vec2 texel;
+varying vec2 vUv;
+void main() {
+  float zc = ${sample0('tND', 'vUv')}.a;
+  if (zc <= 0.05 || zc >= 240.0) {
+    gl_FragColor = vec4(1.0);
+    return;
+  }
+  float acc = 0.0;
+  float wSum = 0.0;
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      vec2 suv = clamp(vUv + vec2(float(x), float(y)) * texel * 1.35, vec2(0.0), vec2(1.0));
+      float zq = ${sample0('tND', 'suv')}.a;
+      float w = exp(-abs(zq - zc) / max(0.35, zc * 0.08));
+      acc += ${sample0('tAO', 'suv')}.r * w;
+      wSum += w;
+    }
+  }
+  float v = clamp(acc / max(wSum, 0.001), 0.36, 1.0);
+  gl_FragColor = vec4(v, v, v, 1.0);
+}`;
+}
+
+export function buildBloomExtractShader(isWebGL2: boolean): string {
+  const sample0 = (tex: string, uv: string) =>
+    isWebGL2 ? `textureLod(${tex}, ${uv}, 0.0)` : `texture2D(${tex}, ${uv})`;
+  return `
+uniform sampler2D tColor;
+uniform float uThreshold;
+uniform float expo;
+varying vec2 vUv;
+void main() {
+  vec3 c = max(${sample0('tColor', 'vUv')}.rgb * expo, vec3(0.0));
+  float br = max(c.r, max(c.g, c.b));
+  float knee = 0.12;
+  float soft = clamp(br - uThreshold + knee, 0.0, 2.0 * knee);
+  soft = (soft * soft) / max(4.0 * knee, 1e-4);
+  float contrib = max(soft, br - uThreshold) / max(br, 1e-4);
+  vec3 outC = clamp(c * max(contrib, 0.0), vec3(0.0), vec3(3.0));
+  gl_FragColor = vec4(outC, 1.0);
+}
+
+`;
+}
+
+export function buildBlurSeparableShader(isWebGL2: boolean): string {
+  const sample0 = (tex: string, uv: string) =>
+    isWebGL2 ? `textureLod(${tex}, ${uv}, 0.0)` : `texture2D(${tex}, ${uv})`;
+  return `
+uniform sampler2D tTex;
+uniform vec2 uDir;
+varying vec2 vUv;
+void main() {
+  vec3 acc = ${sample0('tTex', 'vUv')}.rgb * 0.227027;
+  acc += (${sample0('tTex', 'clamp(vUv + uDir * 1.3846, vec2(0.0), vec2(1.0))')}.rgb + ${sample0('tTex', 'clamp(vUv - uDir * 1.3846, vec2(0.0), vec2(1.0))')}.rgb) * 0.316216;
+  acc += (${sample0('tTex', 'clamp(vUv + uDir * 3.2308, vec2(0.0), vec2(1.0))')}.rgb + ${sample0('tTex', 'clamp(vUv - uDir * 3.2308, vec2(0.0), vec2(1.0))')}.rgb) * 0.070270;
+  gl_FragColor = vec4(acc, 1.0);
+}`;
+}
+
+export function buildVolumetricShaftShader(taps: number, isWebGL2: boolean): string {
+  const sample0 = (tex: string, uv: string) =>
+    isWebGL2 ? `textureLod(${tex}, ${uv}, 0.0)` : `texture2D(${tex}, ${uv})`;
+  return `
+uniform sampler2D tND;
+uniform vec2 uLightUv;
+uniform vec3 uVolColor;
+uniform float uLightVisible;
+varying vec2 vUv;
+void main() {
+  if (uLightVisible <= 0.01) {
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  vec2 delta = (vUv - uLightUv);
+  float distToLight = length(delta);
+  vec2 stepUv = delta * (0.85 / float(${taps}));
+  vec2 cur = vUv;
+  float illum = 0.0;
+  float decay = 1.0;
+  for (int i = 0; i < ${taps}; i++) {
+    cur -= stepUv;
+    vec2 suv = clamp(cur, vec2(0.0), vec2(1.0));
+    float d = ${sample0('tND', 'suv')}.a;
+    // Far air / sky passes light through; nearby solids cast shaft shadows
+    float trans = (d <= 0.05 || d >= 110.0) ? 1.0 : smoothstep(14.0, 95.0, d) * 0.45;
+    illum += trans * decay;
+    decay *= 0.94;
+  }
+  illum /= float(${taps});
+  float radialFade = clamp(1.0 - smoothstep(0.14, 1.35, distToLight), 0.0, 1.0);
+  vec3 shaft = uVolColor * (illum * radialFade * uLightVisible * 0.85);
+  gl_FragColor = vec4(shaft, 1.0);
+}`;
+}
+
 export function buildInkGradeFragmentShader(
   inkMaxSteps: number,
   inkStride: number,
@@ -665,9 +1096,12 @@ export function buildInkGradeFragmentShader(
   const sample0 = (tex: string, uv: string) =>
     isWebGL2 ? `textureLod(${tex}, ${uv}, 0.0)` : `texture2D(${tex}, ${uv})`;
   return `
-uniform sampler2D tColor; uniform sampler2D tND; uniform vec2 texel; uniform float px;
+uniform sampler2D tColor; uniform sampler2D tND;
+uniform sampler2D tAO; uniform sampler2D tBloom; uniform sampler2D tVol;
+uniform vec2 texel; uniform float px;
 uniform vec3 inkCol; uniform vec3 fogCol;
 uniform float expo; uniform float vign; uniform float flash; uniform float inkK; uniform float encodeSRGB;
+uniform float uAoStrength; uniform float uBloomStrength; uniform float uVolStrength; uniform float uContrast;
 uniform float uGradeKy[7]; uniform float uGradeKm[7];
 uniform vec3 uGradeSat; uniform vec3 uTintS; uniform vec3 uTintM; uniform vec3 uTintH;
 uniform float uGradeAmt;
@@ -675,6 +1109,11 @@ varying vec2 vUv;
 
 vec3 enc(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 vec3 dec(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+
+vec3 acesFilmic(vec3 x) {
+  x = max(x, vec3(0.0));
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
 
 float evalHermite(float x){
   float kx[7];
@@ -721,6 +1160,14 @@ void main(){
   vec4 nd = ${sample0('tND', 'vUv')};
   float zc = (nd.a > 0.0 && nd.a < 1e6) ? nd.a : 1e5;
   vec3 nc = nd.xyz;
+
+  // Apply subtle SSAO in geometry space (never darkening sky or crisp ink lines)
+  if (uAoStrength > 0.01 && zc < 220.0) {
+    float ao = ${sample0('tAO', 'vUv')}.r;
+    float aoFade = 1.0 - smoothstep(95.0, 220.0, zc);
+    c *= mix(1.0, ao, clamp(uAoStrength * 0.62 * aoFade, 0.0, 0.82));
+  }
+
   float ink = 0.0;
   if (dot(nc, nc) > 0.25 && zc < 450.0) {
     float w = mix(3.4, 2.2, smoothstep(1.8, 4.5, log(max(zc, 0.05)))) * px;
@@ -749,7 +1196,18 @@ void main(){
   vec3 ic = mix(inkCol, fogCol * 0.65, 0.38 * smoothstep(55.0, 360.0, zc));
   c = mix(c, ic, ink);
 
-  vec3 srgb = applyGradeSRGB(enc(c));
+  // Additive HDR Bloom & Condition-dependent Volumetric Light Shafts BEFORE Filmic tone curve
+  if (uBloomStrength > 0.01) {
+    c += ${sample0('tBloom', 'vUv')}.rgb * uBloomStrength;
+  }
+  if (uVolStrength > 0.01) {
+    c += ${sample0('tVol', 'vUv')}.rgb * uVolStrength;
+  }
+
+  // Filmic tone mapping + gentle linear contrast shaping before Hermite sRGB grade
+  c = mix(vec3(0.18), c, uContrast);
+  vec3 filmic = acesFilmic(c);
+  vec3 srgb = applyGradeSRGB(enc(filmic));
   vec2 q = (vUv - 0.5) * vec2(0.75, 1.0);
   srgb *= 1.0 - vign * smoothstep(0.28, 0.78, length(q));
   srgb = mix(srgb, vec3(1.0), flash);
@@ -860,3 +1318,4 @@ void main(){
   }
 }`;
 }
+

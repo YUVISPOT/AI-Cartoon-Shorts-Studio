@@ -4,11 +4,17 @@ import * as THREE from 'three';
 import type { LightPresetId } from '../shared/types';
 import {
   GRADE_PRESETS,
+  MATERIAL_CLASS_PROPS,
   SKY_PALETTES,
   TWO_TONE_PRESETS,
+  buildAoBlurFragmentShader,
+  buildBloomExtractShader,
+  buildBlurSeparableShader,
   buildDofBleedFragmentShader,
   buildInkGradeFragmentShader,
+  buildSsaoFragmentShader,
   buildTransitionWhipFragmentShader,
+  buildVolumetricShaftShader,
   evalHermiteCurve,
   gradeColorSRGB,
   resolvePresetLook,
@@ -61,7 +67,7 @@ test('resolvePresetLook matches explicit id and infers blended presets accuratel
   assert.equal(resolvePresetLook({ el: 50, sun: [1.2, 1.12, 0.97], sat: 1.1 }).presetId, 'day');
 });
 
-test('Three.js 0.160.0 shader chunks expose exact hook anchors required by twoTone & cardShade', () => {
+test('Three.js 0.160.0 shader chunks and cinematic post-shader builders expose expected hooks', () => {
   const lightsBegin = THREE.ShaderChunk.lights_fragment_begin;
   assert.match(
     lightsBegin,
@@ -75,9 +81,26 @@ test('Three.js 0.160.0 shader chunks expose exact hook anchors required by twoTo
     lambertFrag.includes('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;')
   );
 
+  // Distinct surface physics per material class
+  assert.ok(MATERIAL_CLASS_PROPS.copper[1] > 0.85, 'copper must be metallic');
+  assert.ok(MATERIAL_CLASS_PROPS.wood[0] < MATERIAL_CLASS_PROPS.soil[0], 'wood smoother than soil');
+  assert.ok(MATERIAL_CLASS_PROPS.foliage[3] > 0.4, 'foliage must support backlit subsurface wrap');
+
   const inkSrc = buildInkGradeFragmentShader(4, 1.0, true);
   assert.ok(inkSrc.includes('evalHermite'));
   assert.ok(inkSrc.includes('applyGradeSRGB'));
+  assert.ok(inkSrc.includes('acesFilmic'));
+  assert.ok(inkSrc.includes('tAO') && inkSrc.includes('tBloom') && inkSrc.includes('tVol'));
+  const ssaoSrc = buildSsaoFragmentShader(8, true);
+  assert.ok(ssaoSrc.includes('uAoRadius'));
+  const aoBlurSrc = buildAoBlurFragmentShader(true);
+  assert.ok(aoBlurSrc.includes('tAO'));
+  const bloomSrc = buildBloomExtractShader(true);
+  assert.ok(bloomSrc.includes('uThreshold'));
+  const blurSrc = buildBlurSeparableShader(true);
+  assert.ok(blurSrc.includes('uDir'));
+  const volSrc = buildVolumetricShaftShader(12, true);
+  assert.ok(volSrc.includes('uLightUv') && volSrc.includes('uVolColor'));
   const dofSrc = buildDofBleedFragmentShader(12, 8, true);
   assert.ok(dofSrc.includes('signedCoc'));
   assert.ok(dofSrc.includes('fgAcc'));

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, X } from 'lucide-react';
+import { DesktopSettingsModal } from './components/DesktopSettingsModal';
 import { ProjectDashboard } from './components/ProjectDashboard';
 import { StageAudio } from './components/StageAudio';
 import { StageCastShots } from './components/StageCastShots';
@@ -9,7 +10,19 @@ import { StagePreview } from './components/StagePreview';
 import { StageScript } from './components/StageScript';
 import { STAGES, TopBar } from './components/TopBar';
 import { api, type AutoProducePayload, type ElevenLabsVoiceOption } from './lib/api';
-import type { EnvironmentBiome, Project, ShotPlan, StoryIdea } from './shared/types';
+import {
+  probeLocalBridgeFromBrowser,
+  runBrowserMediatedLocalBlenderRender,
+} from './lib/localBridgeClient';
+import type {
+  AgentAssignment,
+  AgentRoleId,
+  BlenderRenderConfig,
+  EnvironmentBiome,
+  Project,
+  ShotPlan,
+  StoryIdea,
+} from './shared/types';
 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -20,6 +33,8 @@ export default function App() {
   const [elevenlabsVoices, setElevenlabsVoices] = useState<ElevenLabsVoiceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'keys' | 'dependencies' | 'services'>('keys');
 
   const loadAll = useCallback(async () => {
     try {
@@ -244,13 +259,65 @@ export default function App() {
   };
 
   // Auto-produce actions (Dashboard & Stage 2)
+  const triggerAutoProduceWithBridge = async (projectId: string, opts: AutoProducePayload) => {
+    let shouldUseBrowserBridge = false;
+    let bridgeSettings = null as Awaited<ReturnType<typeof api.localBridgeStatus>>['settings'] | null;
+    try {
+      const srv = await api.localBridgeStatus();
+      bridgeSettings = srv.settings;
+      if (srv.settings.autoRenderEnabled && !(srv.probe.reachable && srv.serverPaired)) {
+        const br = await probeLocalBridgeFromBrowser(srv.settings.bridgeUrl, false);
+        if (br.reachable && br.verifiedToken) {
+          shouldUseBrowserBridge = true;
+        }
+      }
+    } catch {
+      // ignore probe failure; use default server dispatch
+    }
+
+    await api.autoProduce(projectId, {
+      ...opts,
+      deferRenderToClientBridge: shouldUseBrowserBridge,
+    });
+    const fresh = await api.getProject(projectId);
+    syncUpdated(fresh);
+    setActiveStage(6);
+
+    if (shouldUseBrowserBridge && bridgeSettings) {
+      const cfg = bridgeSettings;
+      void (async () => {
+        for (let i = 0; i < 180; i++) {
+          await new Promise((r) => setTimeout(r, 1500));
+          const latest = await api.getProject(projectId).catch(() => null);
+          if (!latest) return;
+          syncUpdated(latest);
+          if (latest.render.state === 'failed' || latest.render.state === 'cancelled') return;
+          if (latest.render.state === 'idle' && (latest.shotPlan?.shots?.length || 0) > 0) {
+            await runBrowserMediatedLocalBlenderRender({
+              projectId,
+              config: {
+                engine: cfg.engine,
+                qualityPreset: cfg.qualityPreset,
+                samples: cfg.samples,
+                device: cfg.device,
+                resolution: cfg.resolution,
+              },
+              bridgeUrl: cfg.bridgeUrl,
+              onProjectUpdate: syncUpdated,
+            }).catch((err) => {
+              setErrorMsg(err instanceof Error ? err.message : String(err));
+            });
+            return;
+          }
+        }
+      })();
+    }
+  };
+
   const handleAutoProduce = async (opts: AutoProducePayload) => {
     if (!activeProject) return false;
     return withErrorBoundary(async () => {
-      await api.autoProduce(activeProject.id, opts);
-      const fresh = await api.getProject(activeProject.id);
-      syncUpdated(fresh);
-      setActiveStage(6);
+      await triggerAutoProduceWithBridge(activeProject.id, opts);
     });
   };
 
@@ -266,10 +333,7 @@ export default function App() {
       });
       syncUpdated(created);
       try {
-        await api.autoProduce(created.id, opts);
-        const fresh = await api.getProject(created.id);
-        syncUpdated(fresh);
-        setActiveStage(6);
+        await triggerAutoProduceWithBridge(created.id, opts);
       } catch (err) {
         // Keep created project open on Stage 2 with the pasted script so user doesn't lose their work
         const saved = await api.updateProject(created.id, { script: opts.script, stage: 2 });
@@ -329,6 +393,22 @@ export default function App() {
     });
   };
 
+  const handleSaveAgent = async (role: AgentRoleId, patch: Partial<AgentAssignment>) => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
+      const updated = await api.updateAgents(activeProject.id, { [role]: patch });
+      syncUpdated(updated);
+    });
+  };
+
+  const handleRunAgent = async (role: AgentRoleId, focusNote?: string) => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
+      const updated = await api.runAgent(activeProject.id, role, focusNote);
+      syncUpdated(updated);
+    });
+  };
+
   // Stage 5 actions
   const handleGenerateContactSheet = async () => {
     if (!activeProject) return false;
@@ -342,7 +422,31 @@ export default function App() {
   const handleStartRender = async (resolution: '1080x1920' | '540x960', allowInstrumental: boolean) => {
     if (!activeProject) return false;
     return withErrorBoundary(async () => {
-      await api.startRender(activeProject.id, { resolution, allowInstrumental });
+      try {
+        const srv = await api.localBridgeStatus();
+        if (srv.settings.autoRenderEnabled && !(srv.probe.reachable && srv.serverPaired)) {
+          const br = await probeLocalBridgeFromBrowser(srv.settings.bridgeUrl, false);
+          if (br.reachable && br.verifiedToken) {
+            const updated = await runBrowserMediatedLocalBlenderRender({
+              projectId: activeProject.id,
+              config: {
+                engine: srv.settings.engine,
+                qualityPreset: srv.settings.qualityPreset,
+                samples: srv.settings.samples,
+                device: srv.settings.device,
+                resolution: srv.settings.resolution,
+              },
+              bridgeUrl: srv.settings.bridgeUrl,
+              onProjectUpdate: syncUpdated,
+            });
+            syncUpdated(updated);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to server auto dispatch (server bridge or Cloud WebGL fallback)
+      }
+      await api.startRender(activeProject.id, { resolution, allowInstrumental, renderMode: 'auto' });
       const fresh = await api.getProject(activeProject.id);
       syncUpdated(fresh);
     });
@@ -357,6 +461,23 @@ export default function App() {
     });
   };
 
+  const handleQueueBlenderRender = async (config: BlenderRenderConfig) => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
+      await api.queueBlenderRender(activeProject.id, config);
+      const fresh = await api.getProject(activeProject.id);
+      syncUpdated(fresh);
+    });
+  };
+
+  const handleImportBlenderRender = async (file: File) => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
+      const updated = await api.importBlenderRender(activeProject.id, file);
+      syncUpdated(updated);
+    });
+  };
+
   return (
     <div className="min-h-screen bg-[#0B0D12] text-[#F1F5F9] flex flex-col">
       <TopBar
@@ -368,6 +489,17 @@ export default function App() {
           setErrorMsg(null);
         }}
         onNewProject={handleQuickNewProject}
+        onOpenSettings={() => {
+          setSettingsInitialTab('keys');
+          setSettingsModalOpen(true);
+        }}
+      />
+
+      <DesktopSettingsModal
+        open={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        onSettingsChanged={loadAll}
+        initialTab={settingsInitialTab}
       />
 
       {/* Mobile Stage Tabs when inside a project */}
@@ -460,6 +592,8 @@ export default function App() {
                 onGenerateShotPlan={handleGenerateShotPlan}
                 onUpdateShotPlan={handleUpdateShotPlan}
                 onRegenerateShot={handleRegenerateShot}
+                onSaveAgent={handleSaveAgent}
+                onRunAgent={handleRunAgent}
                 onAdvanceToPreview={() => handleSelectStage(5)}
               />
             ) : activeStage === 5 ? (
@@ -473,7 +607,10 @@ export default function App() {
               <StageExport
                 project={activeProject}
                 onStartRender={handleStartRender}
+                onQueueBlenderRender={handleQueueBlenderRender}
+                onImportBlenderRender={handleImportBlenderRender}
                 onCancelRender={handleCancelRender}
+                onProjectUpdate={syncUpdated}
                 onGoToAudio={() => handleSelectStage(3)}
                 onGoToShots={() => handleSelectStage(4)}
                 onRetryAutoProduce={(res) =>

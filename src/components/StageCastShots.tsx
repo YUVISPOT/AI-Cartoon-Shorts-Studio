@@ -1,19 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Eye, Loader2, Plus, RefreshCw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
 import { CHARACTER_CATALOG } from '../engine/cast';
 import type {
+  AgentAssignment,
+  AgentRoleId,
   ArmPoseId,
   CameraMovementType,
   CharacterDef,
   EnvironmentBiome,
   ExpressionId,
   LightPresetId,
+  ProductionArtDirection,
   Project,
   SfxCueKind,
   ShotActorPlacement,
   ShotPlan,
   ShotSpec,
 } from '../shared/types';
+import { AgentStudioPanel } from './AgentStudioPanel';
 import { CharacterPortrait } from './CharacterPortrait';
 
 interface StageCastShotsProps {
@@ -21,6 +25,8 @@ interface StageCastShotsProps {
   onGenerateShotPlan: (biome: EnvironmentBiome, musicMood: ShotPlan['musicMood']) => Promise<boolean | void>;
   onUpdateShotPlan: (shotPlan: ShotPlan) => Promise<boolean | void>;
   onRegenerateShot: (shotIndex: number, instruction?: string) => Promise<boolean | void>;
+  onSaveAgent: (role: AgentRoleId, patch: Partial<AgentAssignment>) => Promise<boolean | void>;
+  onRunAgent: (role: AgentRoleId, focusNote?: string) => Promise<boolean | void>;
   onAdvanceToPreview: () => void;
 }
 
@@ -112,6 +118,8 @@ export function StageCastShots({
   onGenerateShotPlan,
   onUpdateShotPlan,
   onRegenerateShot,
+  onSaveAgent,
+  onRunAgent,
   onAdvanceToPreview,
 }: StageCastShotsProps) {
   const plan = project.shotPlan;
@@ -121,6 +129,10 @@ export function StageCastShots({
   const [regeneratingShot, setRegeneratingShot] = useState(false);
   const [sceneInstruction, setSceneInstruction] = useState('');
   const [referenceChar, setReferenceChar] = useState<CharacterDef | null>(null);
+  const [draftArt, setDraftArt] = useState<ProductionArtDirection | undefined>(plan?.artDirection);
+  const artSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestPlanRef = useRef(plan);
+  latestPlanRef.current = plan;
 
   const characters = plan?.characters || [];
   const shots = plan?.shots || [];
@@ -131,8 +143,18 @@ export function StageCastShots({
   }, [project.id, plan?.biome]);
 
   useEffect(() => {
+    setDraftArt(plan?.artDirection);
+  }, [project.id, plan?.artDirection]);
+
+  useEffect(() => {
     setSelectedShotIdx(0);
     setSceneInstruction('');
+  }, [project.id]);
+
+  useEffect(() => {
+    return () => {
+      if (artSaveTimerRef.current) clearTimeout(artSaveTimerRef.current);
+    };
   }, [project.id]);
 
   useEffect(() => {
@@ -164,8 +186,40 @@ export function StageCastShots({
 
   const updatePlan = (patch: Partial<ShotPlan>) => {
     if (!plan) return;
-    void onUpdateShotPlan({ ...plan, ...patch, usesMountainManDemo: false });
+    if (artSaveTimerRef.current) {
+      clearTimeout(artSaveTimerRef.current);
+      artSaveTimerRef.current = null;
+    }
+    const baseArt = patch.artDirection ?? draftArt ?? plan.artDirection;
+    void onUpdateShotPlan({
+      ...plan,
+      ...(baseArt ? { artDirection: baseArt } : {}),
+      ...patch,
+      usesMountainManDemo: false,
+    });
   };
+
+  const handleUpdateArtDirection = (nextArt: ProductionArtDirection) => {
+    setDraftArt(nextArt);
+    if (!plan) return;
+    if (artSaveTimerRef.current) clearTimeout(artSaveTimerRef.current);
+    artSaveTimerRef.current = setTimeout(() => {
+      const currentPlan = latestPlanRef.current;
+      if (!currentPlan) return;
+      void onUpdateShotPlan({ ...currentPlan, artDirection: nextArt, usesMountainManDemo: false });
+    }, 220);
+  };
+
+  const panelProject = useMemo<Project>(() => {
+    if (!plan) return project;
+    return {
+      ...project,
+      shotPlan: {
+        ...plan,
+        artDirection: draftArt ?? plan.artDirection,
+      },
+    };
+  }, [project, plan, draftArt]);
 
   const addCharacter = () => {
     if (!plan) return;
@@ -266,6 +320,14 @@ export function StageCastShots({
           </button>
         </div>
       </div>
+
+      {/* Specialist Agent Production Team */}
+      <AgentStudioPanel
+        project={panelProject}
+        onSaveAgent={onSaveAgent}
+        onRunAgent={onRunAgent}
+        onUpdateArtDirection={handleUpdateArtDirection}
+      />
 
       {/* Character Roster */}
       <section className="space-y-3">

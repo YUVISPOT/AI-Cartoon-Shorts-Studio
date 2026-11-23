@@ -1309,7 +1309,7 @@ const drawPigFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) => {
   p.rot = Ah ? [rad(Ah), 300, hc + H.b * 0.7, cpx - 300, cpy - (hc + H.b * 0.7)] : null;
   animalHeadBehind(p, o, H, 300, hc, light, thick, ow, false);
   const hp = blobPts(300, hc, H);
-  p.shadedFill(hp, headSkin, mul(headSkin, SH_SKIN), light, H.a);
+  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
   hatOn(p, o, hp, H, 300, hc, light, seed, facing, false);
   const brim = !!o.hat && o.hat !== 'none' && o.hat !== 'hair' && o.hat !== 'long_hair' && o.hat !== 'bonnet' && o.hat !== 'cap';

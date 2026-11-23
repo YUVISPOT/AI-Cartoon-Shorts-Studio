@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, RefreshCw, Wand2 } from 'lucide-react';
 import type { AutoProducePayload, ElevenLabsVoiceOption } from '../lib/api';
-import type { EnvironmentBiome, Project, ShotPlan } from '../shared/types';
+import { AGENT_ROLES_META, normalizeAgentAssignments } from '../shared/agents';
+import type { AgentAssignment, AgentRoleId, EnvironmentBiome, Project, ShotPlan } from '../shared/types';
 
 interface StageScriptProps {
   project: Project;
@@ -64,7 +65,12 @@ export function StageScript({
   );
   const [biome, setBiome] = useState<EnvironmentBiome | 'auto'>('auto');
   const [musicMood, setMusicMood] = useState<ShotPlan['musicMood']>(project.audio.musicMood || 'folk_march');
-  const [resolution, setResolution] = useState<'1080x1920' | '540x960'>(project.render.resolution || '1080x1920');
+  const [resolution, setResolution] = useState<'1080x1920' | '540x960'>(
+    project.render.resolution === '540x960' ? '540x960' : '1080x1920'
+  );
+  const [agentConfigs, setAgentConfigs] = useState<Record<AgentRoleId, AgentAssignment>>(() =>
+    normalizeAgentAssignments(project.agents)
+  );
   const [startingAuto, setStartingAuto] = useState(false);
 
   useEffect(() => {
@@ -74,8 +80,12 @@ export function StageScript({
 
   useEffect(() => {
     setMusicMood(project.audio.musicMood || 'folk_march');
-    setResolution(project.render.resolution || '1080x1920');
+    setResolution(project.render.resolution === '540x960' ? '540x960' : '1080x1920');
   }, [project.id, project.audio.musicMood, project.render.resolution]);
+
+  useEffect(() => {
+    setAgentConfigs(normalizeAgentAssignments(project.agents));
+  }, [project.id, project.agents]);
 
   const words = script.trim() ? script.trim().split(/\s+/).length : 0;
   const estSec = words / 3.15;
@@ -117,6 +127,7 @@ export function StageScript({
         musicEnabled: project.audio.musicEnabled,
         sfxEnabled: project.audio.sfxEnabled,
         resolution,
+        agents: agentConfigs,
       });
     } finally {
       setStartingAuto(false);
@@ -275,6 +286,56 @@ export function StageScript({
                   <option value="540x960">540×960 Fast</option>
                 </select>
               </div>
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-slate-300">Specialist Agent Assignments (6 Focused Roles)</span>
+              <span className="font-mono text-[11px] text-slate-500">
+                {AGENT_ROLES_META.filter((m) => agentConfigs[m.role].enabled).length} / 6 active
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {AGENT_ROLES_META.map((meta) => {
+                const cfg = agentConfigs[meta.role];
+                return (
+                  <div
+                    key={meta.role}
+                    className="rounded border border-white/[0.08] bg-[#0B0D12] p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-white truncate">{meta.title}</span>
+                      <label className="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={cfg.enabled}
+                          onChange={(e) =>
+                            setAgentConfigs((prev) => ({
+                              ...prev,
+                              [meta.role]: { ...prev[meta.role], enabled: e.target.checked },
+                            }))
+                          }
+                          className="accent-amber-500"
+                        />
+                        Active
+                      </label>
+                    </div>
+                    <input
+                      type="text"
+                      value={cfg.focusNote}
+                      onChange={(e) =>
+                        setAgentConfigs((prev) => ({
+                          ...prev,
+                          [meta.role]: { ...prev[meta.role], focusNote: e.target.value },
+                        }))
+                      }
+                      aria-label={`${meta.title} focus directive`}
+                      className="w-full rounded bg-[#13161E] border border-white/[0.08] px-2 py-1 text-[11px] text-slate-300 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
 

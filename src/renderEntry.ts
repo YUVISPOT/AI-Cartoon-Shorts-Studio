@@ -58,7 +58,7 @@ async function boot() {
       engine.renderFrame(f, false);
       compCtx.drawImage(webglCanvas, 0, 0);
       drawSubtitleOverlay(compCtx, sub, w, h);
-      return compCanvas.toDataURL('image/jpeg', 0.86);
+      return compCanvas.toDataURL('image/jpeg', 0.93);
     };
     window.sampleFrameStats = () => engine.sampleCanvasLumaStats();
     window.ready = true;

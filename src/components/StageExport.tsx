@@ -1,11 +1,40 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Download, FileText, Film, Loader2, Play, RotateCcw, Square, AlertTriangle } from 'lucide-react';
-import type { Project } from '../shared/types';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  Download,
+  FileText,
+  Film,
+  KeyRound,
+  Laptop,
+  Loader2,
+  Play,
+  RotateCcw,
+  Square,
+  Upload,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import { BlenderBridgeSettings } from './BlenderBridgeSettings';
+import type {
+  BlenderBridgeStatus,
+  BlenderEngine,
+  BlenderRenderConfig,
+  BlenderResolution,
+  Project,
+} from '../shared/types';
+
+function toWebglResolution(res?: BlenderResolution): '1080x1920' | '540x960' {
+  return res === '540x960' ? '540x960' : '1080x1920';
+}
 
 interface StageExportProps {
   project: Project;
   onStartRender: (resolution: '1080x1920' | '540x960', allowInstrumental: boolean) => Promise<boolean | void>;
+  onQueueBlenderRender: (config: BlenderRenderConfig) => Promise<boolean | void>;
+  onImportBlenderRender: (file: File) => Promise<boolean | void>;
   onCancelRender: () => Promise<boolean | void>;
+  onProjectUpdate: (updated: Project) => void;
   onGoToAudio: () => void;
   onGoToShots: () => void;
   onRetryAutoProduce: (resolution: '1080x1920' | '540x960') => Promise<boolean | void>;
@@ -14,19 +43,51 @@ interface StageExportProps {
 export function StageExport({
   project,
   onStartRender,
+  onQueueBlenderRender,
+  onImportBlenderRender,
   onCancelRender,
+  onProjectUpdate,
   onGoToAudio,
   onGoToShots,
   onRetryAutoProduce,
 }: StageExportProps) {
-  const [resolution, setResolution] = useState<'1080x1920' | '540x960'>(project.render.resolution || '1080x1920');
+  const [resolution, setResolution] = useState<'1080x1920' | '540x960'>(toWebglResolution(project.render.resolution));
   const [allowInstrumental, setAllowInstrumental] = useState(false);
+  const [renderTarget, setRenderTarget] = useState<'cloud' | 'blender'>('cloud');
+  const [blenderEngine, setBlenderEngine] = useState<BlenderEngine>('CYCLES');
+  const [blenderSamples, setBlenderSamples] = useState<number>(64);
+  const [blenderDevice, setBlenderDevice] = useState<'auto' | 'gpu' | 'cpu'>('auto');
   const [starting, setStarting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [bridgeStatus, setBridgeStatus] = useState<BlenderBridgeStatus | null>(null);
+  const [issuedToken, setIssuedToken] = useState<string | null>(null);
+  const [tokenBusy, setTokenBusy] = useState(false);
+  const [copiedCmd, setCopiedCmd] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setResolution(project.render.resolution || '1080x1920');
+    setResolution(toWebglResolution(project.render.resolution));
   }, [project.id, project.render.resolution]);
+
+  useEffect(() => {
+    if (renderTarget !== 'blender') return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const s = await api.blenderStatus();
+        if (active) setBridgeStatus(s);
+      } catch {
+        // non-blocking status poll
+      }
+    };
+    void poll();
+    const id = setInterval(() => void poll(), 4000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [renderTarget]);
 
   const r = project.render;
   const isRunning =
@@ -38,13 +99,76 @@ export function StageExport({
     r.state === 'qa';
   const hasShots = (project.shotPlan?.shots?.length || 0) > 0;
   const totalFrames = project.shotPlan?.totalFrames || r.totalFrames || 0;
+  const onlineWorkers = (bridgeStatus?.workers || []).filter((w) => w.online);
+  const originUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+  const workerCmd = `python3 blender_worker.py --server "${originUrl}" --token "${issuedToken || '<PASTE_TOKEN>'}"`;
 
-  const handleStart = async () => {
+  const handleStartCloud = async () => {
     setStarting(true);
     try {
       await onStartRender(resolution, allowInstrumental);
     } finally {
       setStarting(false);
+    }
+  };
+
+  const handleQueueBlender = async () => {
+    setStarting(true);
+    try {
+      await onQueueBlenderRender({
+        engine: blenderEngine,
+        samples: blenderSamples,
+        device: blenderDevice,
+        resolution,
+      });
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleGenerateToken = async () => {
+    setTokenBusy(true);
+    try {
+      const res = await api.generateBlenderToken();
+      setIssuedToken(res.token);
+      const s = await api.blenderStatus();
+      setBridgeStatus(s);
+    } finally {
+      setTokenBusy(false);
+    }
+  };
+
+  const handleRevokeToken = async () => {
+    setTokenBusy(true);
+    try {
+      await api.revokeBlenderToken();
+      setIssuedToken(null);
+      const s = await api.blenderStatus();
+      setBridgeStatus(s);
+    } finally {
+      setTokenBusy(false);
+    }
+  };
+
+  const handleCopyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(workerCmd);
+      setCopiedCmd(true);
+      setTimeout(() => setCopiedCmd(false), 1800);
+    } catch {
+      // clipboard unavailable
+    }
+  };
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImporting(true);
+    try {
+      await onImportBlenderRender(file);
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -61,9 +185,9 @@ export function StageExport({
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
-          <h2 className="font-display text-xl font-semibold text-white">Stage 6: Render & MP4 Export</h2>
+          <h2 className="font-display text-xl font-semibold text-white">Stage 6: Render &amp; MP4 Export</h2>
           <p className="text-xs text-slate-400 mt-1">
-            Server-side Playwright SwiftShader WebGL rendering ({totalFrames} frames @ 30 fps) + FFmpeg H.264 CRF 17 & -14 LUFS AAC muxing.
+            Render {totalFrames} frames @ 30 fps via built-in Cloud WebGL or offload to Blender (Cycles / EEVEE) on your laptop, then mux with -14 LUFS AAC audio.
           </p>
         </div>
       </div>
@@ -72,9 +196,30 @@ export function StageExport({
         {/* Left: Render Configuration & Progress */}
         <div className="lg:col-span-6 space-y-4">
           <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-5 space-y-5">
-            <h3 className="font-display text-sm font-semibold text-white border-b border-white/[0.08] pb-3">
-              Render Specification
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+              <h3 className="font-display text-sm font-semibold text-white">Render Specification</h3>
+              <div className="flex items-center gap-1 p-1 bg-[#0B0D12] border border-white/[0.08] rounded-md">
+                <button
+                  type="button"
+                  onClick={() => setRenderTarget('cloud')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                    renderTarget === 'cloud' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Cloud WebGL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRenderTarget('blender')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors ${
+                    renderTarget === 'blender' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Laptop className="w-3.5 h-3.5" />
+                  Laptop Blender
+                </button>
+              </div>
+            </div>
 
             <div className="space-y-2">
               <label className="block text-xs font-medium text-slate-300">Output Resolution (9:16 Vertical)</label>
@@ -103,7 +248,7 @@ export function StageExport({
                   }`}
                 >
                   <div className="font-mono text-xs font-semibold text-white">540 × 960</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">Fast Draft Render (~3.5× faster)</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">Draft Starter · Fast Render (~3.5× faster)</div>
                 </button>
               </div>
             </div>
@@ -122,7 +267,7 @@ export function StageExport({
                       type="button"
                       disabled={retrying}
                       onClick={handleRetryAuto}
-                      className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-semibold text-xs flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     >
                       {retrying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
                       {retrying ? 'Retrying Auto-Produce...' : 'Retry Auto-Produce'}
@@ -131,7 +276,7 @@ export function StageExport({
                   <button
                     type="button"
                     onClick={onGoToShots}
-                    className="px-3 py-1.5 rounded border border-white/15 hover:bg-white/[0.06] text-slate-200 font-medium text-xs"
+                    className="px-3 py-1.5 rounded border border-white/15 hover:bg-white/[0.06] text-slate-200 font-medium text-xs whitespace-nowrap shrink-0"
                   >
                     Go to Stage 4 Cast &amp; Shots
                   </button>
@@ -161,7 +306,7 @@ export function StageExport({
                   <button
                     type="button"
                     onClick={onGoToAudio}
-                    className="text-amber-300 hover:text-amber-200 font-medium underline"
+                    className="text-amber-300 hover:text-amber-200 font-medium underline whitespace-nowrap shrink-0"
                   >
                     Go to Stage 3 Audio
                   </button>
@@ -170,32 +315,204 @@ export function StageExport({
             ) : (
               <div className="rounded border border-emerald-500/25 bg-emerald-500/[0.06] px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                Voiceover ready ({project.audio.voiceDurationSec?.toFixed(2)}s). Music & SFX will be mixed at -6.0 dB and mastered to -14.0 LUFS.
+                Voiceover ready ({project.audio.voiceDurationSec?.toFixed(2)}s). Music &amp; SFX will be mixed at -6.0 dB and mastered to -14.0 LUFS.
               </div>
             )}
 
-            <div className="flex items-center gap-3">
-              {isRunning ? (
-                <button
-                  type="button"
-                  onClick={onCancelRender}
-                  className="w-full py-2.5 rounded border border-rose-500/50 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 font-semibold text-xs flex items-center justify-center gap-2"
-                >
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                  Cancel Render
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={starting || !hasShots || (!project.audio.hasVoiceAudio && !allowInstrumental)}
-                  onClick={handleStart}
-                  className="w-full py-2.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-white/[0.08] disabled:text-slate-400 disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
-                >
-                  {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                  {r.hasVideo ? `Re-Render MP4 (${resolution})` : `Start MP4 Render (${resolution})`}
-                </button>
-              )}
-            </div>
+            {renderTarget === 'cloud' ? (
+              <div className="flex items-center gap-3">
+                {isRunning ? (
+                  <button
+                    type="button"
+                    onClick={onCancelRender}
+                    className="w-full py-2.5 rounded border border-rose-500/50 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 font-semibold text-xs flex items-center justify-center gap-2"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                    Cancel Render
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={starting || !hasShots || (!project.audio.hasVoiceAudio && !allowInstrumental)}
+                    onClick={handleStartCloud}
+                    className="w-full py-2.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-white/[0.08] disabled:text-slate-400 disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
+                  >
+                    {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                    {r.hasVideo ? `Re-Render MP4 (${resolution})` : `Start MP4 Render (${resolution})`}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4 border-t border-white/[0.08] pt-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">Blender Engine</label>
+                    <select
+                      value={blenderEngine}
+                      onChange={(e) => setBlenderEngine(e.target.value === 'EEVEE' ? 'EEVEE' : 'CYCLES')}
+                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-2 text-xs text-white"
+                    >
+                      <option value="CYCLES">Cycles (Path Traced)</option>
+                      <option value="EEVEE">EEVEE (Fast PBR)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">Samples / Frame</label>
+                    <select
+                      value={blenderSamples}
+                      onChange={(e) => setBlenderSamples(Number(e.target.value))}
+                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-2 text-xs text-white font-mono tabular-nums"
+                    >
+                      <option value={32}>32 (Fast Draft)</option>
+                      <option value={64}>64 (High Quality)</option>
+                      <option value={128}>128 (Cinematic Ultra)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">Compute Device</label>
+                    <select
+                      value={blenderDevice}
+                      onChange={(e) => setBlenderDevice(e.target.value as 'auto' | 'gpu' | 'cpu')}
+                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-2 text-xs text-white"
+                    >
+                      <option value="auto">Auto (GPU / CPU)</option>
+                      <option value="gpu">GPU Preferred</option>
+                      <option value="cpu">CPU Only</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Live Laptop Worker Bridge Pairing */}
+                <div className="rounded bg-[#0B0D12] border border-white/[0.08] p-3.5 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-white">Live Laptop Bridge</span>
+                    <span className="text-[11px] text-slate-400">
+                      {onlineWorkers.length > 0
+                        ? `Connected: ${onlineWorkers[0].workerName} · ${onlineWorkers[0].blenderVersion}${onlineWorkers[0].gpuDevices.length ? ` · ${onlineWorkers[0].gpuDevices[0]}` : ' · CPU'}`
+                        : 'No laptop worker connected'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href="/api/blender/worker-script"
+                      download="blender_worker.py"
+                      className="px-3 py-1.5 rounded border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 font-medium text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5 text-amber-400" />
+                      Download blender_worker.py
+                    </a>
+                    <button
+                      type="button"
+                      disabled={tokenBusy}
+                      onClick={handleGenerateToken}
+                      className="px-3 py-1.5 rounded bg-white/[0.08] hover:bg-white/[0.14] text-white font-medium text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                      {bridgeStatus?.hasToken ? 'Rotate Access Token' : 'Generate Access Token'}
+                    </button>
+                    {bridgeStatus?.hasToken ? (
+                      <button
+                        type="button"
+                        disabled={tokenBusy}
+                        onClick={handleRevokeToken}
+                        className="px-2.5 py-1.5 rounded border border-rose-500/35 text-rose-300 hover:bg-rose-500/10 text-xs whitespace-nowrap shrink-0"
+                      >
+                        Revoke
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {issuedToken || bridgeStatus?.hasToken ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                        <span>
+                          Run in laptop terminal (Python 3 stdlib only, uses your installed Blender)
+                          {bridgeStatus?.tokenPrefix ? ` · Key ${bridgeStatus.tokenPrefix}…` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleCopyCommand}
+                          className="text-amber-300 hover:text-amber-200 flex items-center gap-1 whitespace-nowrap shrink-0"
+                        >
+                          <Copy className="w-3 h-3" />
+                          {copiedCmd ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <pre className="p-2.5 rounded bg-black/50 border border-white/[0.06] text-[11px] font-mono text-slate-200 overflow-x-auto select-all">
+                        {workerCmd}
+                      </pre>
+                      {originUrl.includes('ais-dev-') ? (
+                        <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                          Preview URL note: <span className="font-mono">ais-dev-*</span> URLs require an AI Studio browser session cookie (CLI scripts without cookies are redirected to <span className="font-mono">/__cookie_check.html</span>). Point <span className="font-mono">--server</span> at your published Shared App / Cloud Run URL (or <span className="font-mono">http://localhost:3000</span> locally), pass <span className="font-mono">--cookie</span>, or use the Offline Scene Kit below.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  <div className="flex items-center gap-3 pt-1">
+                    {isRunning ? (
+                      <button
+                        type="button"
+                        onClick={onCancelRender}
+                        className="w-full py-2.5 rounded border border-rose-500/50 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 font-semibold text-xs flex items-center justify-center gap-2"
+                      >
+                        <Square className="w-3.5 h-3.5 fill-current" />
+                        Cancel Blender Job
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={starting || !hasShots}
+                        onClick={handleQueueBlender}
+                        className="w-full py-2.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-white/[0.08] disabled:text-slate-400 disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
+                      >
+                        {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Laptop className="w-3.5 h-3.5" />}
+                        {onlineWorkers.length > 0
+                          ? `Render in Laptop Blender (${blenderEngine})`
+                          : `Queue for Laptop Blender (${blenderEngine})`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Offline Scene Kit & Upload Fallback */}
+                <div className="rounded bg-[#0B0D12] border border-white/[0.08] p-3.5 space-y-2.5 text-xs">
+                  <div className="font-semibold text-white">Offline Blender Scene Kit (GUI or Manual CLI)</div>
+                  <p className="text-[11px] text-slate-400">
+                    Download the complete animated 3D scene (.py + manifest + audio) to inspect or render in Blender on your laptop, then upload the rendered frames (.zip) or .mp4 back here.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <a
+                      href={`/api/projects/${encodeURIComponent(project.id)}/blender/kit?engine=${blenderEngine}&samples=${blenderSamples}&resolution=${resolution}`}
+                      download={`${project.id}-blender-kit.zip`}
+                      className={`px-3 py-2 rounded border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 font-medium text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                        !hasShots ? 'pointer-events-none opacity-40' : ''
+                      }`}
+                    >
+                      <Download className="w-3.5 h-3.5 text-amber-400" />
+                      Download Scene Kit (.zip)
+                    </a>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".zip,.mp4,application/zip,video/mp4"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={importing}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-3 py-2 rounded border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 font-medium text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      {importing ? 'Muxing & Importing...' : 'Import Frames (.zip) or MP4'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Progress Card */}
             <div className="rounded bg-[#0B0D12] border border-white/[0.08] p-4 space-y-2.5">
@@ -234,6 +551,19 @@ export function StageExport({
               {r.qaSummary ? (
                 <div className="text-xs text-emerald-300 pt-1 border-t border-white/[0.06]">{r.qaSummary}</div>
               ) : null}
+              {(r.state === 'failed' || r.state === 'cancelled') && hasShots && !isRunning ? (
+                <div className="pt-1.5 border-t border-white/[0.06] flex items-center justify-end">
+                  <button
+                    type="button"
+                    disabled={starting || (!project.audio.hasVoiceAudio && !allowInstrumental && renderTarget === 'cloud')}
+                    onClick={() => void (renderTarget === 'blender' ? handleQueueBlender() : handleStartCloud())}
+                    className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Retry Render
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
@@ -242,7 +572,7 @@ export function StageExport({
         <div className="lg:col-span-6 space-y-4">
           <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <h3 className="font-display text-sm font-semibold text-white">Final MP4 Preview & Export</h3>
+              <h3 className="font-display text-sm font-semibold text-white">Final MP4 Preview &amp; Export</h3>
               {r.hasVideo && r.videoSizeBytes ? (
                 <span className="text-xs font-mono text-slate-400 tabular-nums">
                   {(r.videoSizeBytes / (1024 * 1024)).toFixed(2)} MB
@@ -281,13 +611,21 @@ export function StageExport({
                 <Film className="w-8 h-8 text-slate-600 mx-auto" />
                 <div className="text-xs font-medium text-slate-300">No rendered MP4 yet</div>
                 <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
-                  Start rendering on the left to encode real 3D animated frames and synchronized audio into a downloadable H.264 MP4.
+                  Start rendering in Cloud WebGL or offload to Blender on your laptop to encode 3D animated frames and synchronized audio into a downloadable H.264 MP4.
                 </p>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* Automatic Local Blender Bridge Settings (127.0.0.1:17420) */}
+      <BlenderBridgeSettings
+        project={project}
+        allowInstrumental={allowInstrumental}
+        onProjectUpdate={onProjectUpdate}
+        onCancelRender={onCancelRender}
+      />
     </div>
   );
 }
