@@ -1,0 +1,4 @@
+# AI Cartoon Shorts Studio - Local Blender Bridge Dependencies
+# Uses Python 3.9+ standard library only — zero external pip packages required.
+# Recommended Windows launch command:
+#   py -3 local_blender_bridge.py

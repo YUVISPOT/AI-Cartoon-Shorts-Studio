@@ -4,14 +4,31 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import multer from 'multer';
-import { createServer as createViteServer } from 'vite';
 import { CHARACTER_CATALOG } from './src/engine/cast';
+import {
+  createDefaultAgentAssignments,
+  isAgentRoleId,
+  mergeAgentAssignmentUpdate,
+  normalizeAgentAssignments,
+  resolveDefaultEnvironmentArtSpec,
+  resolveDefaultTextureLightingSpec,
+} from './src/shared/agents';
 import { createMountainManDemoProject, createPigWarDemoProject } from './src/shared/demoProject';
+import { validateBridgeTextAsset } from './src/shared/bridgeAssetValidation';
 import { buildSubtitleChunks, generateSrt } from './src/shared/timing';
-import type { EnvironmentBiome, Project, ShotPlan, StoryIdea } from './src/shared/types';
+import type {
+  AgentAssignment,
+  AgentRoleId,
+  BlenderResolution,
+  EnvironmentBiome,
+  Project,
+  ShotPlan,
+  StoryIdea,
+} from './src/shared/types';
+import { orchestrateShotPlanAgents, runAgentSpecialist } from './server/agents';
 import { analyzeVoiceTiming, buildProjectAudio } from './server/audioSynth';
-import { generateCharacterModelAssets } from './server/characterModels';
 import {
   ELEVENLABS_VOICES,
   generateElevenLabsNarration,
@@ -21,7 +38,6 @@ import {
 import {
   generateIdeas,
   generateScript,
-  generateShotPlan,
   generateTtsNarration,
   isRateLimitError,
   regenerateSingleShot,
@@ -31,12 +47,17 @@ function httpStatusForError(err: unknown): number {
   return isRateLimitError(err) ? 429 : 500;
 }
 import {
+  cancelAndWaitForJob,
   cancelRenderJob,
+  clearProjectDeletionFlag,
   generateContactSheet,
   isJobRunning,
   runProjectFrameReview,
   startAutoProduceJob,
+  startContactSheetJob,
+  startLocalBlenderRenderJob,
   startRenderJob,
+  updateRenderStatus,
 } from './server/renderer';
 import {
   generateOrReuseSpriteAsset,
@@ -49,6 +70,38 @@ import {
 dotenv.config({ path: '.env.local' });
 dotenv.config();
 import {
+  buildBlenderSceneManifest,
+  buildOfflineBlenderKitZip,
+  cancelBlenderJobsForProject,
+  claimNextBlenderJob,
+  generateBridgeToken,
+  getBlenderJob,
+  getBlenderWorkerScript,
+  getBridgeStatus,
+  getLocalBridgeServerState,
+  ingestBlenderFramesZip,
+  ingestBlenderMp4Upload,
+  pairLocalBridgeFromServer,
+  queueBlenderJob,
+  recordWorkerHeartbeat,
+  revokeBridgeToken,
+  testLocalBridgeConnection,
+  unpairLocalBridgeFromServer,
+  updateBlenderJobProgress,
+  updateLocalBlenderSettings,
+  verifyBridgeToken,
+} from './server/blenderBridge';
+import { buildViteServerOptions, resolveServerHost, resolveServerPort } from './server/serverConfig';
+import {
+  detectSystemDependencies,
+  getSafeDesktopSettings,
+  initDesktopConfig,
+  isDesktopMode,
+  resolveResourcePath,
+  updateDesktopSettings,
+} from './server/desktopConfig';
+import { getAiClient } from './server/gemini';
+import {
   deleteProject,
   ensureProjectDirs,
   findRawVoiceFile,
@@ -59,12 +112,32 @@ import {
   saveProject,
 } from './server/storage';
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = resolveServerPort();
+const HOST = resolveServerHost();
 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024 },
 });
+
+const blenderUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 250 * 1024 * 1024 },
+});
+
+async function requireBlenderWorkerAuth(req: Request, res: Response, next: express.NextFunction) {
+  try {
+    const auth = req.headers.authorization;
+    const ok = await verifyBridgeToken(typeof auth === 'string' ? auth : undefined);
+    if (!ok) {
+      console.warn(`[blender-api] Unauthorized ${req.method} ${req.originalUrl}`);
+      return res.status(401).json({ error: 'Invalid or missing Blender bridge Bearer token.' });
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
 
 function paramId(req: Request): string {
   const raw = req.params.id;
@@ -115,7 +188,12 @@ function createBlankProject(params: {
       musicMood: biome === 'mountain_village' ? 'folk_march' : 'brass_parade',
       characters: [],
       shots: [],
+      artDirection: {
+        environment: resolveDefaultEnvironmentArtSpec(biome),
+        texture: resolveDefaultTextureLightingSpec('crisp_hd_toon'),
+      },
     },
+    agents: createDefaultAgentAssignments(),
     render: {
       state: 'idle',
       stageLabel: 'Not yet rendered',
@@ -131,19 +209,132 @@ function createBlankProject(params: {
   };
 }
 
-async function startServer() {
-  await initStorage();
-  await initAssetLibraryCache();
+export function createStudioApp(options?: { port?: number; portRef?: { current: number } }): express.Express {
+  const portRef = options?.portRef ?? { current: options?.port ?? PORT };
+  let storageReadyResolved = false;
+  const storageReady = initDesktopConfig()
+    .then(() => Promise.all([initStorage(), initAssetLibraryCache()]))
+    .then(() => {
+      storageReadyResolved = true;
+    });
+  storageReady.catch((err) => {
+    console.error('[server] Storage initialization failed:', err);
+  });
 
   const app = express();
   app.use(express.json({ limit: '15mb' }));
 
-  app.get('/api/health', (_req, res) => {
+  app.use('/api/blender', (req, res, next) => {
+    const startedAt = Date.now();
+    res.on('finish', () => {
+      const durationMs = Date.now() - startedAt;
+      const workerId =
+        typeof req.query.workerId === 'string'
+          ? req.query.workerId
+          : req.body &&
+              typeof req.body === 'object' &&
+              !Array.isArray(req.body) &&
+              typeof (req.body as Record<string, unknown>).workerId === 'string'
+            ? String((req.body as Record<string, unknown>).workerId)
+            : undefined;
+      const meta = workerId ? ` worker=${workerId}` : '';
+      console.log(`[blender-api] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${durationMs}ms)${meta}`);
+    });
+    next();
+  });
+
+  app.get('/api/health', async (_req, res) => {
+    await initDesktopConfig().catch(() => undefined);
     res.json({
       ok: true,
+      ready: storageReadyResolved,
+      desktopMode: isDesktopMode(),
+      port: portRef.current,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
       elevenlabsConfigured: isElevenLabsConfigured(),
     });
+  });
+
+  app.use('/api', async (req, _res, next) => {
+    if (req.path === '/health') return next();
+    try {
+      await storageReady;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Desktop Settings, Encrypted Key Config & System Dependency Diagnostics
+  app.get('/api/desktop/settings', async (_req, res) => {
+    try {
+      const settings = await getSafeDesktopSettings();
+      res.json(settings);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.put('/api/desktop/settings', async (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        geminiApiKey?: string;
+        clearGeminiApiKey?: boolean;
+        elevenlabsApiKey?: string;
+        clearElevenlabsApiKey?: boolean;
+        blenderPath?: string;
+        pythonPath?: string;
+        ffmpegPath?: string;
+      };
+      const settings = await updateDesktopSettings(body);
+      res.json({ ok: true, settings });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/desktop/settings/test-gemini', async (_req, res) => {
+    try {
+      await initDesktopConfig();
+      const ai = getAiClient();
+      const model = process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-2.5-flash';
+      await ai.models.get({ model });
+      res.json({ ok: true, message: `Gemini API key verified (${model}).` });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.get('/api/desktop/dependencies', async (_req, res) => {
+    try {
+      const report = await detectSystemDependencies();
+      res.json(report);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/desktop/status', async (_req, res) => {
+    try {
+      const [settings, dependencies, bridge] = await Promise.all([
+        getSafeDesktopSettings(),
+        detectSystemDependencies(),
+        getLocalBridgeServerState().catch(() => null),
+      ]);
+      res.json({
+        ok: true,
+        desktopMode: isDesktopMode(),
+        port: portRef.current,
+        settings,
+        dependencies,
+        bridge,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   // Reusable Sprite & Visual Asset Library
@@ -272,11 +463,16 @@ async function startServer() {
   });
 
   app.delete('/api/projects/:id', async (req, res) => {
+    const id = paramId(req);
     try {
-      await deleteProject(paramId(req));
+      await cancelAndWaitForJob(id);
+      await cancelBlenderJobsForProject(id).catch(() => undefined);
+      await deleteProject(id);
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      clearProjectDeletionFlag(id);
     }
   });
 
@@ -484,7 +680,7 @@ async function startServer() {
     res.sendFile(filePath);
   });
 
-  // Stage 4: Generate Structured Shot Plan with Gemini
+  // Stage 4: Generate Structured Shot Plan with Coordinated Specialist Agents
   app.post('/api/projects/:id/shot-plan', async (req, res) => {
     try {
       const proj = await getProject(paramId(req));
@@ -497,28 +693,83 @@ async function startServer() {
       const targetBiome = biome || proj.shotPlan?.biome || 'town_square';
       const targetMood = musicMood || proj.audio.musicMood || 'folk_march';
 
-      const shotPlan = await generateShotPlan({
-        title: proj.title,
-        script: proj.script,
-        visualPlanSummary: proj.visualPlanSummary,
-        characters: proj.shotPlan?.characters || [],
-        preserveCharacters: preserveCharacters ?? Boolean(proj.shotPlan?.characters?.length),
-        timing: proj.timing,
+      const { project: orchestratedProj, shotPlan } = await orchestrateShotPlanAgents({
+        project: proj,
         biome: targetBiome,
-        targetDurationSec: proj.audio.voiceDurationSec || proj.targetDurationSec,
         musicMood: targetMood,
+        preserveCharacters: preserveCharacters ?? Boolean(proj.shotPlan?.characters?.length),
       });
 
-      const characterModels = await generateCharacterModelAssets(shotPlan, proj.id);
-      proj.shotPlan = characterModels.plan;
-      proj.audio.musicMood = targetMood;
-      proj.render.totalFrames = characterModels.plan.totalFrames;
-      proj.render.hasContactSheet = false;
-      proj.stage = Math.max(proj.stage, 4);
+      orchestratedProj.shotPlan = shotPlan;
+      orchestratedProj.audio.musicMood = targetMood;
+      orchestratedProj.render.totalFrames = shotPlan.totalFrames;
+      orchestratedProj.render.hasContactSheet = false;
+      orchestratedProj.stage = Math.max(orchestratedProj.stage, 4);
+      await saveProject(orchestratedProj);
+      res.json(orchestratedProj);
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Update Specialist Agent Assignments (Focus directives & enabled toggles)
+  app.put('/api/projects/:id/agents', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const incoming = req.body as Partial<Record<AgentRoleId, Partial<AgentAssignment>>> | undefined;
+      if (!incoming || typeof incoming !== 'object') {
+        return res.status(400).json({ error: 'Invalid agent assignment payload.' });
+      }
+      let nextAgents = normalizeAgentAssignments(proj.agents);
+      for (const [key, patch] of Object.entries(incoming)) {
+        if (!isAgentRoleId(key) || !patch || typeof patch !== 'object') continue;
+        nextAgents = mergeAgentAssignmentUpdate(nextAgents, key, {
+          enabled: typeof patch.enabled === 'boolean' ? patch.enabled : undefined,
+          focusNote: typeof patch.focusNote === 'string' ? patch.focusNote : undefined,
+        });
+      }
+      proj.agents = nextAgents;
       await saveProject(proj);
       res.json(proj);
     } catch (err) {
-      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Run a Single Dedicated Specialist Agent on its focused production area
+  app.post('/api/projects/:id/agents/:role/run', async (req, res) => {
+    const id = paramId(req);
+    const rawRole = Array.isArray(req.params.role) ? req.params.role[0] : req.params.role;
+    if (!isAgentRoleId(rawRole)) {
+      return res.status(400).json({ error: `Unknown specialist agent role '${rawRole}'.` });
+    }
+    const proj = await getProject(id);
+    if (!proj) return res.status(404).json({ error: 'Project not found' });
+
+    const { focusNote } = (req.body || {}) as { focusNote?: string };
+    try {
+      const updated = await runAgentSpecialist(proj, rawRole, focusNote);
+      await saveProject(updated);
+      res.json(updated);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const latest = await getProject(id);
+      if (latest) {
+        latest.agents = mergeAgentAssignmentUpdate(latest.agents, rawRole, {
+          ...(focusNote?.trim() ? { focusNote: focusNote.trim() } : {}),
+          status: 'error',
+          lastSummary: message,
+          updatedAt: new Date().toISOString(),
+        });
+        await saveProject(latest).catch(() => undefined);
+      }
+      const isMissingPrereq =
+        message.includes('Shot Plan first') ||
+        message.includes('draft script') ||
+        message.includes('Initialize or generate');
+      const status = isMissingPrereq ? 400 : httpStatusForError(err);
+      res.status(status).json({ error: message });
     }
   });
 
@@ -584,22 +835,69 @@ async function startServer() {
     }
   });
 
-  // Stage 5: Look-Check Contact Sheet
+  // Stage 5: Full 30fps High-Res Look-Check Contact Sheet
   app.post('/api/projects/:id/contact-sheet', async (req, res) => {
     try {
-      const updated = await generateContactSheet(paramId(req), PORT);
-      res.json(updated);
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      if (!proj.shotPlan?.shots?.length) {
+        return res.status(400).json({ error: 'Generate or load a Shot Plan first before creating a contact sheet.' });
+      }
+      if (isJobRunning(id)) {
+        return res.status(409).json({ error: 'A render or contact sheet job is already running for this project.' });
+      }
+
+      const fps = proj.shotPlan.fps || 30;
+      const totalFrames = proj.shotPlan.totalFrames;
+      proj.render = {
+        ...proj.render,
+        state: 'stills',
+        stageLabel: `Starting ${totalFrames}-frame @ ${fps} fps high-res contact sheet...`,
+        progress: 2,
+        renderedFrames: 0,
+        totalFrames,
+        etaSeconds: null,
+        error: undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveProject(proj);
+
+      void startContactSheetJob(id, portRef.current).catch((err) => {
+        console.error(`[contact-sheet] ${id}:`, err instanceof Error ? err.message : String(err));
+      });
+      res.status(202).json(proj);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
   app.get('/api/projects/:id/contact-sheet', (req, res) => {
-    const paths = projectPaths(paramId(req));
+    const id = paramId(req);
+    const paths = projectPaths(id);
     if (!fsSync.existsSync(paths.contactSheet)) {
       return res.status(404).json({ error: 'Contact sheet not yet generated.' });
     }
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.query.download === '1') {
+      res.setHeader('Content-Disposition', `attachment; filename="${id}-contact-sheet-30fps.jpg"`);
+    }
     res.sendFile(paths.contactSheet);
+  });
+
+  app.get('/api/projects/:id/frames/:frame', (req, res) => {
+    const id = paramId(req);
+    const frameIdx = Number(req.params.frame);
+    if (!Number.isInteger(frameIdx) || frameIdx < 0) {
+      return res.status(400).json({ error: 'Invalid frame index.' });
+    }
+    const paths = projectPaths(id);
+    const framePath = path.join(paths.framesDir, `f${String(frameIdx).padStart(4, '0')}.jpg`);
+    if (!fsSync.existsSync(framePath)) {
+      return res.status(404).json({ error: 'Rendered frame not found.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(framePath);
   });
 
   // One-step Auto-Produce from Script (Voiceover -> Alignment -> Shot Plan -> 3D Render -> MP4)
@@ -623,6 +921,8 @@ async function startServer() {
         musicEnabled = true,
         sfxEnabled = true,
         resolution = '1080x1920',
+        agents: agentOverrides,
+        deferRenderToClientBridge = false,
       } = (req.body || {}) as {
         title?: string;
         script?: string;
@@ -635,7 +935,22 @@ async function startServer() {
         musicEnabled?: boolean;
         sfxEnabled?: boolean;
         resolution?: '1080x1920' | '540x960';
+        agents?: Partial<Record<AgentRoleId, Partial<AgentAssignment>>>;
+        deferRenderToClientBridge?: boolean;
       };
+
+      if (agentOverrides && typeof agentOverrides === 'object') {
+        let nextAgents = normalizeAgentAssignments(proj.agents);
+        for (const [key, patch] of Object.entries(agentOverrides)) {
+          if (!isAgentRoleId(key) || !patch || typeof patch !== 'object') continue;
+          nextAgents = mergeAgentAssignmentUpdate(nextAgents, key, {
+            enabled: typeof patch.enabled === 'boolean' ? patch.enabled : undefined,
+            focusNote: typeof patch.focusNote === 'string' ? patch.focusNote : undefined,
+          });
+        }
+        proj.agents = nextAgents;
+        await saveProject(proj);
+      }
 
       const cleanScript = (script ?? proj.script).trim();
       if (!cleanScript) {
@@ -668,9 +983,12 @@ async function startServer() {
           musicEnabled,
           sfxEnabled,
           resolution,
+          deferRenderToClientBridge,
         },
-        PORT
-      );
+        portRef.current
+      ).catch((err) => {
+        console.error(`[auto-produce] ${id}:`, err instanceof Error ? err.message : String(err));
+      });
 
       res.status(202).json({ ok: true, message: 'Auto-production started.' });
     } catch (err) {
@@ -684,23 +1002,409 @@ async function startServer() {
       const id = paramId(req);
       const proj = await getProject(id);
       if (!proj) return res.status(404).json({ error: 'Project not found' });
-      const { resolution = '1080x1920', allowInstrumental = false } = (req.body || {}) as {
+      const { resolution = '1080x1920', allowInstrumental = false, renderMode = 'auto' } = (req.body || {}) as {
         resolution?: '1080x1920' | '540x960';
         allowInstrumental?: boolean;
+        renderMode?: 'auto' | 'cloud' | 'local_blender';
       };
 
       // Launch job in background
-      void startRenderJob(id, resolution, allowInstrumental, PORT);
+      void startRenderJob(id, resolution, allowInstrumental, portRef.current, renderMode).catch((err) => {
+        console.error(`[render] ${id}:`, err instanceof Error ? err.message : String(err));
+      });
       res.status(202).json({ ok: true, message: 'Render job started.' });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
-  app.post('/api/projects/:id/render/cancel', (req, res) => {
-    cancelRenderJob(paramId(req));
+  app.post('/api/projects/:id/render/cancel', async (req, res) => {
+    const id = paramId(req);
+    cancelRenderJob(id);
+    await cancelBlenderJobsForProject(id).catch(() => undefined);
     res.json({ ok: true });
   });
+
+  // Laptop Blender Bridge (Cycles / EEVEE High-Quality Offload + Offline Kit)
+  app.get('/api/blender/status', async (_req, res) => {
+    try {
+      const status = await getBridgeStatus();
+      res.json(status);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/blender/token', async (_req, res) => {
+    try {
+      const issued = await generateBridgeToken();
+      res.json(issued);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete('/api/blender/token', async (_req, res) => {
+    try {
+      await revokeBridgeToken();
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/blender/worker-script', (_req, res) => {
+    res.setHeader('Content-Type', 'text/x-python; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="blender_worker.py"');
+    res.send(getBlenderWorkerScript());
+  });
+
+  // Automatic Local Blender Bridge (127.0.0.1:17420)
+  app.get('/api/blender/local-bridge/status', async (_req, res) => {
+    try {
+      const state = await getLocalBridgeServerState();
+      res.json(state);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.put('/api/blender/local-bridge/settings', async (req, res) => {
+    try {
+      const updated = await updateLocalBlenderSettings(req.body || {});
+      res.json({ ok: true, settings: updated });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/blender/local-bridge/test', async (req, res) => {
+    try {
+      const bridgeUrl =
+        typeof req.body?.bridgeUrl === 'string' && req.body.bridgeUrl.trim()
+          ? req.body.bridgeUrl.trim()
+          : undefined;
+      const result = await testLocalBridgeConnection(bridgeUrl);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/blender/local-bridge/pair', async (req, res) => {
+    try {
+      const { code, bridgeUrl } = (req.body || {}) as { code?: string; bridgeUrl?: string };
+      const result = await pairLocalBridgeFromServer(String(code || ''), bridgeUrl);
+      res.json({ ok: result.ok, paired: result.paired, hardware: result.hardware });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete('/api/blender/local-bridge/pair', async (_req, res) => {
+    try {
+      await unpairLocalBridgeFromServer();
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  const serveRootTextDownload = (filename: string, mimeType: string) => async (_req: Request, res: Response) => {
+    const filePath = resolveResourcePath(filename);
+    if (!fsSync.existsSync(filePath)) {
+      return res.status(404).json({ error: `${filename} not found in workspace or app resources.` });
+    }
+    try {
+      const content = await fs.readFile(filePath, 'utf8');
+      const check = validateBridgeTextAsset(filename, content);
+      if (!check.ok) {
+        return res.status(500).json({ error: check.error });
+      }
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(content);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  app.get('/api/blender/local-bridge/script', serveRootTextDownload('local_blender_bridge.py', 'text/x-python; charset=utf-8'));
+  app.get('/api/blender/local-bridge/install-ps1', serveRootTextDownload('install_local_blender_bridge.ps1', 'text/plain; charset=utf-8'));
+  app.get('/api/blender/local-bridge/start-ps1', serveRootTextDownload('start_local_blender_bridge.ps1', 'text/plain; charset=utf-8'));
+  app.get('/api/blender/local-bridge/studio-ps1', serveRootTextDownload('start_local_studio.ps1', 'text/plain; charset=utf-8'));
+  app.get('/api/blender/local-bridge/setup-md', serveRootTextDownload('LOCAL_BLENDER_SETUP.md', 'text/markdown; charset=utf-8'));
+
+  app.get('/api/projects/:id/blender/manifest', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const engine = req.query.engine === 'CYCLES' ? 'CYCLES' : 'EEVEE';
+      const qualityPreset =
+        req.query.qualityPreset === 'balanced' || req.query.qualityPreset === 'high'
+          ? req.query.qualityPreset
+          : 'draft';
+      const resolutionRaw = String(req.query.resolution || '540x960');
+      const resolution: BlenderResolution =
+        resolutionRaw === '1080x1920' ||
+        resolutionRaw === '720x1280' ||
+        resolutionRaw === '1280x720' ||
+        resolutionRaw === '540x960'
+          ? resolutionRaw
+          : '540x960';
+      const samples = req.query.samples ? Math.max(8, Math.min(256, Number(req.query.samples) || 16)) : undefined;
+      const device = req.query.device === 'gpu' || req.query.device === 'cpu' ? req.query.device : 'auto';
+      const manifest = buildBlenderSceneManifest(proj, {
+        engine,
+        qualityPreset,
+        samples,
+        device,
+        resolution,
+      });
+      res.json(manifest);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/blender/local-render', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      if (!proj.shotPlan?.shots?.length) {
+        return res.status(400).json({ error: 'Generate or load a Shot Plan before rendering with Local Blender.' });
+      }
+      if (isJobRunning(id)) {
+        return res.status(409).json({ error: 'A render job is already running for this project.' });
+      }
+      const body = (req.body || {}) as {
+        engine?: 'CYCLES' | 'EEVEE';
+        qualityPreset?: 'draft' | 'balanced' | 'high';
+        samples?: number;
+        device?: 'auto' | 'gpu' | 'cpu';
+        resolution?: BlenderResolution;
+        allowInstrumental?: boolean;
+      };
+      void startLocalBlenderRenderJob(id, body).catch((err) => {
+        console.error(`[local-blender-render] ${id}:`, err instanceof Error ? err.message : String(err));
+      });
+      res.status(202).json({ ok: true, message: 'Local Blender render started.' });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/blender/local-status', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const patch = (req.body || {}) as Record<string, unknown>;
+      const allowed: Record<string, unknown> = {};
+      const validStates = ['idle', 'frames', 'muxing', 'completed', 'failed', 'cancelled'];
+      if (typeof patch.state === 'string' && validStates.includes(patch.state)) allowed.state = patch.state;
+      if (typeof patch.stageLabel === 'string') allowed.stageLabel = patch.stageLabel.slice(0, 200);
+      if (typeof patch.progress === 'number') allowed.progress = Math.max(0, Math.min(100, Math.round(patch.progress)));
+      if (typeof patch.renderedFrames === 'number') allowed.renderedFrames = Math.max(0, Math.round(patch.renderedFrames));
+      if (typeof patch.totalFrames === 'number') allowed.totalFrames = Math.max(0, Math.round(patch.totalFrames));
+      allowed.etaSeconds =
+        typeof patch.etaSeconds === 'number' && Number.isFinite(patch.etaSeconds)
+          ? Math.max(0, Math.round(patch.etaSeconds))
+          : null;
+      if (typeof patch.currentShotIndex === 'number') allowed.currentShotIndex = Math.round(patch.currentShotIndex);
+      if (typeof patch.currentShotTitle === 'string') allowed.currentShotTitle = patch.currentShotTitle.slice(0, 120);
+      if (typeof patch.renderEngineLabel === 'string') allowed.renderEngineLabel = patch.renderEngineLabel.slice(0, 120);
+      if (typeof patch.blenderJobId === 'string') allowed.blenderJobId = patch.blenderJobId.slice(0, 80);
+      if (typeof patch.error === 'string') allowed.error = patch.error.slice(0, 300);
+      else if (patch.error === null) allowed.error = undefined;
+
+      const updated = await updateRenderStatus(id, allowed);
+      if (!updated) return res.status(404).json({ error: 'Project not found' });
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post(
+    '/api/projects/:id/blender/batch-frames',
+    express.raw({ type: ['application/zip', 'application/octet-stream'], limit: '250mb' }),
+    async (req, res) => {
+      try {
+        const id = paramId(req);
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+          return res.status(400).json({ error: 'Empty rendered frames ZIP batch.' });
+        }
+        const batchIndex =
+          req.query.batchIndex !== undefined ? Math.max(0, Math.floor(Number(req.query.batchIndex) || 0)) : 0;
+        const finalize =
+          req.query.finalize !== undefined
+            ? req.query.finalize !== '0' && req.query.finalize !== 'false'
+            : true;
+        const resRaw = String(req.query.resolution || '720x1280');
+        const resolution: BlenderResolution =
+          resRaw === '1080x1920' || resRaw === '720x1280' || resRaw === '1280x720' || resRaw === '540x960'
+            ? resRaw
+            : '720x1280';
+        const engineLabel =
+          typeof req.query.engineLabel === 'string' && req.query.engineLabel.trim()
+            ? req.query.engineLabel.trim().slice(0, 120)
+            : 'Local Blender';
+
+        const updated = await ingestBlenderFramesZip(id, req.body, {
+          engineLabel,
+          resolution,
+          batchIndex,
+          finalize,
+        });
+        res.json(updated);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+  );
+
+  app.post('/api/projects/:id/blender/render', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      if (isJobRunning(id)) {
+        return res.status(409).json({ error: 'A server render job is already running for this project.' });
+      }
+      const { engine = 'CYCLES', samples = 64, device = 'auto', resolution = '1080x1920' } = (req.body || {}) as {
+        engine?: 'CYCLES' | 'EEVEE';
+        samples?: number;
+        device?: 'auto' | 'gpu' | 'cpu';
+        resolution?: BlenderResolution;
+      };
+      const job = await queueBlenderJob(id, { engine, samples, device, resolution });
+      res.status(202).json({ ok: true, job });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/projects/:id/blender/kit', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const engine = req.query.engine === 'EEVEE' ? 'EEVEE' : 'CYCLES';
+      const rawRes = String(req.query.resolution || '1080x1920');
+      const resolution: BlenderResolution =
+        rawRes === '540x960' || rawRes === '720x1280' || rawRes === '1280x720' ? rawRes : '1080x1920';
+      const samples = Math.max(8, Math.min(512, Number(req.query.samples) || 64));
+      const zipBuf = await buildOfflineBlenderKitZip(proj, { engine, resolution, samples, device: 'auto' });
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${id}-blender-kit.zip"`);
+      res.send(zipBuf);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/blender/import', blenderUpload.single('file'), async (req, res) => {
+    try {
+      const id = paramId(req);
+      if (!req.file) {
+        return res.status(400).json({ error: 'Upload a .zip of rendered frames or an .mp4 video file.' });
+      }
+      const ext = path.extname(req.file.originalname || '').toLowerCase();
+      if (ext === '.mp4' || req.file.mimetype === 'video/mp4') {
+        const updated = await ingestBlenderMp4Upload(id, req.file.buffer, { muxStudioAudio: true });
+        return res.json(updated);
+      }
+      const updated = await ingestBlenderFramesZip(id, req.file.buffer, { engineLabel: 'Blender Offline Import' });
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Authenticated Laptop Worker Bridge Endpoints
+  app.post('/api/blender/worker/heartbeat', requireBlenderWorkerAuth, async (req, res) => {
+    try {
+      if (req.body !== undefined && (typeof req.body !== 'object' || req.body === null || Array.isArray(req.body))) {
+        return res.status(400).json({ error: 'Heartbeat payload must be a JSON object.' });
+      }
+      const info = await recordWorkerHeartbeat(req.body || {});
+      res.json({ ok: true, worker: info });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/blender/worker/next', requireBlenderWorkerAuth, async (req, res) => {
+    try {
+      const workerId = typeof req.query.workerId === 'string' ? req.query.workerId : 'laptop-worker';
+      const job = await claimNextBlenderJob(workerId);
+      res.json({ job });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/blender/worker/jobs/:jobId/manifest', requireBlenderWorkerAuth, async (req, res) => {
+    try {
+      const job = await getBlenderJob(String(req.params.jobId || ''));
+      if (!job) return res.status(404).json({ error: 'Blender job not found.' });
+      const proj = await getProject(job.projectId);
+      if (!proj) return res.status(404).json({ error: 'Project not found.' });
+      const manifest = buildBlenderSceneManifest(proj, {
+        engine: job.engine,
+        samples: job.samples,
+        device: job.device,
+        resolution: job.resolution,
+      });
+      res.json(manifest);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/blender/worker/jobs/:jobId/progress', requireBlenderWorkerAuth, async (req, res) => {
+    try {
+      const result = await updateBlenderJobProgress(String(req.params.jobId || ''), req.body || {});
+      res.json({ ok: true, cancelled: result.cancelled });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post(
+    '/api/blender/worker/jobs/:jobId/frames',
+    requireBlenderWorkerAuth,
+    express.raw({ type: ['application/zip', 'application/octet-stream'], limit: '250mb' }),
+    async (req, res) => {
+      try {
+        const jobId = String(req.params.jobId || '');
+        const job = await getBlenderJob(jobId);
+        if (!job) return res.status(404).json({ error: 'Blender job not found.' });
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+          return res.status(400).json({ error: 'Empty rendered frames archive.' });
+        }
+        const batchIndex =
+          req.query.batchIndex !== undefined ? Math.max(0, Math.floor(Number(req.query.batchIndex) || 0)) : undefined;
+        const finalize =
+          req.query.finalize !== undefined
+            ? req.query.finalize !== '0' && req.query.finalize !== 'false'
+            : undefined;
+        const updated = await ingestBlenderFramesZip(job.projectId, req.body, {
+          jobId: job.jobId,
+          engineLabel: `Blender ${job.engine} (${job.samples} samples)`,
+          resolution: job.resolution,
+          batchIndex,
+          finalize,
+        });
+        res.json({ ok: true, projectId: updated.id, videoSizeBytes: updated.render.videoSizeBytes, finalized: finalize !== false });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+  );
 
   app.get('/api/projects/:id/video', (req: Request, res: Response) => {
     const id = paramId(req);
@@ -761,23 +1465,60 @@ async function startServer() {
     }
   });
 
+  // Never allow /api/* requests to fall through to Vite HTML or Express HTML error pages
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
+  });
+
+  app.use('/api', (err: unknown, _req: Request, res: Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    if (err instanceof multer.MulterError) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      return res.status(status).json({ error: err.message });
+    }
+    const errObj = err as { type?: string; status?: number; statusCode?: number; message?: string };
+    if (errObj?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+      return res.status(400).json({ error: 'Malformed JSON request body.' });
+    }
+    if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {
+      return res.status(413).json({ error: 'Request payload too large.' });
+    }
+    const status =
+      typeof errObj?.status === 'number'
+        ? errObj.status
+        : typeof errObj?.statusCode === 'number'
+          ? errObj.statusCode
+          : 500;
+    console.error('[api] Unhandled API error:', err);
+    return res.status(status).json({ error: errObj?.message || 'Internal server error' });
+  });
+
+  return app;
+}
+
+export async function startServer(portOverride?: number, hostOverride?: string) {
+  const listenPort = portOverride ?? PORT;
+  const listenHost = hostOverride ?? HOST;
+  const portRef = { current: listenPort };
+  const app = createStudioApp({ port: listenPort, portRef });
   const httpServer = http.createServer(app);
+  httpServer.on('error', (err) => {
+    console.error(`[server] Failed to bind ${listenHost}:${listenPort}:`, err);
+    process.exit(1);
+  });
 
   // Vite dev middleware or static dist
   if (process.env.NODE_ENV !== 'production') {
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        port: PORT,
-        allowedHosts: true,
-        ws: { server: httpServer },
-      },
+    const viteModName = 'vite';
+    const { createServer: createViteServer } = await import(/* @vite-ignore */ viteModName);
+    const vitePromise = createViteServer({
+      server: buildViteServerOptions(listenPort, httpServer),
       plugins: [
         {
           name: 'ai-studio-hmr-ws-guard',
           enforce: 'post',
-          transform(code, id) {
+          transform(code: string, id: string) {
             const cleanId = id.split('?')[0].replace(/\\/g, '/');
             if (!cleanId.endsWith('/vite/dist/client/client.mjs')) return;
             let next = code;
@@ -808,9 +1549,20 @@ async function startServer() {
       ],
       appType: 'spa',
     });
-    app.use(vite.middlewares);
+
+    vitePromise.catch((err: unknown) => {
+      console.error('[vite] Dev middleware initialization failed:', err);
+    });
+
+    app.use((req, res, next) => {
+      vitePromise
+        .then((vite: { middlewares: express.RequestHandler }) => vite.middlewares(req, res, next))
+        .catch(next);
+    });
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
+    const distDir = process.env.STUDIO_STATIC_DIR?.trim()
+      ? path.resolve(process.env.STUDIO_STATIC_DIR.trim())
+      : resolveResourcePath('dist');
     app.use(express.static(distDir));
     app.get('/render.html', (_req, res) => {
       res.sendFile(path.join(distDir, 'render.html'));
@@ -820,9 +1572,39 @@ async function startServer() {
     });
   }
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`AI Cartoon Shorts Studio listening on http://localhost:${PORT}`);
+  await new Promise<void>((resolve) => {
+    httpServer.listen(listenPort, listenHost, () => {
+      const addr = httpServer.address();
+      const boundPort = typeof addr === 'object' && addr ? addr.port : listenPort;
+      portRef.current = boundPort;
+      console.log(`AI Cartoon Shorts Studio listening on http://${listenHost === '0.0.0.0' ? 'localhost' : listenHost}:${boundPort}`);
+      console.log(`STUDIO_SERVER_LISTENING port=${boundPort}`);
+      resolve();
+    });
   });
+  return httpServer;
 }
 
-startServer();
+declare const __filename: string | undefined;
+
+const isDirectRun = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    const resolved = fsSync.realpathSync(path.resolve(process.argv[1]));
+    const entryPath =
+      typeof __filename === 'string' && __filename
+        ? __filename
+        : fileURLToPath(import.meta.url);
+    const selfPath = fsSync.realpathSync(entryPath);
+    return resolved === selfPath;
+  } catch {
+    return false;
+  }
+})();
+
+if (isDirectRun) {
+  startServer().catch((err) => {
+    console.error('[server] Fatal startup error:', err);
+    process.exit(1);
+  });
+}

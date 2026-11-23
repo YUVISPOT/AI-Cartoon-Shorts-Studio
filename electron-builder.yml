@@ -1,0 +1,38 @@
+appId: com.aicartoonshorts.studio
+productName: AI Cartoon Shorts Studio
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+asarUnpack:
+  - dist-electron/**
+  - node_modules/playwright-core/**
+extraResources:
+  - from: local_blender_bridge.py
+    to: local_blender_bridge.py
+  - from: LOCAL_BLENDER_SETUP.md
+    to: LOCAL_BLENDER_SETUP.md
+  - from: build/icon.png
+    to: build/icon.png
+  - from: build/icon.ico
+    to: build/icon.ico
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: AI Cartoon Shorts Studio
+portable:
+  artifactName: ${productName}-Portable-${version}-x64.exe
