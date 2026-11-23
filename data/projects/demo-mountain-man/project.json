@@ -3,9 +3,9 @@
   "title": "The Man Who Moved a Mountain",
   "genre": "Historical Triumph",
   "targetDurationSec": 41.8,
-  "createdAt": "2026-11-19T10:14:31.576Z",
-  "updatedAt": "2026-11-20T10:59:46.506Z",
-  "stage": 6,
+  "createdAt": "2026-11-21T10:51:13.422Z",
+  "updatedAt": "2026-11-21T10:51:13.423Z",
+  "stage": 5,
   "isDemo": true,
   "selectedIdea": {
     "id": "idea-manjhi",
@@ -1099,6 +1099,44 @@
     "resolution": "1080x1920",
     "hasContactSheet": false,
     "hasVideo": false,
-    "updatedAt": "2026-11-19T10:14:31.576Z"
+    "updatedAt": "2026-11-21T10:51:13.422Z"
+  },
+  "agents": {
+    "texture": {
+      "role": "texture",
+      "enabled": true,
+      "focusNote": "Crisp high-definition material grain, balanced sky fill bounce, and clean ink separation.",
+      "status": "idle"
+    },
+    "environment": {
+      "role": "environment",
+      "enabled": true,
+      "focusNote": "Stage layered foreground/background landmarks and atmospheric depth tailored to the story world.",
+      "status": "idle"
+    },
+    "character": {
+      "role": "character",
+      "enabled": true,
+      "focusNote": "Preserve distinct historical/species traits, readable silhouettes, and expressive facial designs.",
+      "status": "idle"
+    },
+    "cinematography": {
+      "role": "cinematography",
+      "enabled": true,
+      "focusNote": "Alternate wide/medium/close-up scales with smooth camera arcs and motivated character eye-lines.",
+      "status": "idle"
+    },
+    "script": {
+      "role": "script",
+      "enabled": true,
+      "focusNote": "Keep spoken sentences crisp, punchy for 9:16 retention, and rich in concrete physical actions.",
+      "status": "idle"
+    },
+    "audio": {
+      "role": "audio",
+      "enabled": true,
+      "focusNote": "Match musical instrumentation to the setting and place crisp SFX cues on physical action beats.",
+      "status": "idle"
+    }
   }
 }

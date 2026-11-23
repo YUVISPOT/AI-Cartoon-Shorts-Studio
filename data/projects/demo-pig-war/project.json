@@ -3,9 +3,9 @@
   "title": "The Pig War of 1859",
   "genre": "Historical Disputed Conflict",
   "targetDurationSec": 42,
-  "createdAt": "2026-11-19T13:56:56.701Z",
-  "updatedAt": "2026-11-20T10:59:01.148Z",
-  "stage": 5,
+  "createdAt": "2026-11-21T10:51:13.424Z",
+  "updatedAt": "2026-11-22T09:32:20.333Z",
+  "stage": 6,
   "isDemo": true,
   "selectedIdea": {
     "id": "idea-pig-war",
@@ -37,17 +37,7 @@
     "musicMood": "brass_parade",
     "voiceDurationSec": 42,
     "hasVoiceAudio": false,
-    "hasMixedAudio": true,
-    "mixReport": {
-      "voiceLufs": -18,
-      "voicePeakDbfs": -3,
-      "musicRelDb": -6,
-      "sfxRelDb": -6,
-      "sfxPeakRatio": 0.633,
-      "mixLufs": -24.16,
-      "masterLufs": -14.34,
-      "masterTruePeakDbtp": -1.3
-    }
+    "hasMixedAudio": false
   },
   "timing": {
     "duration": 42,
@@ -934,19 +924,93 @@
           }
         ]
       }
-    ]
+    ],
+    "artDirection": {
+      "environment": {
+        "biome": "island_coast",
+        "atmosphere": "crisp",
+        "fogDensity": 0.92,
+        "skySaturation": 1.08,
+        "cloudDensity": 1.05,
+        "propRichness": "dense",
+        "stagingNotes": "Clear coastal horizon, crisp sea separation, and compact central island staging."
+      },
+      "texture": {
+        "surfaceStyle": "crisp_hd_toon",
+        "microRelief": 1.15,
+        "materialContrast": 1.08,
+        "inkWeight": 1,
+        "fillLightBoost": 1.02,
+        "specularBoost": 1.12,
+        "warmthShift": 0,
+        "shadowSoftness": 2.05,
+        "qualityProfile": "cinematic",
+        "keyLightIntensity": 1.08,
+        "ambientIntensity": 0.98,
+        "rimLightIntensity": 0.9,
+        "aoIntensity": 0.82,
+        "bloomIntensity": 0.38,
+        "exposure": 1.02,
+        "envIntensity": 0.9,
+        "volumetricIntensity": 0.5,
+        "paletteNotes": "Balanced HD micro-relief, sculpted rim light, soft grounding AO, and clean ink contours."
+      },
+      "cinematography": {
+        "pacingStyle": "snappy_shorts",
+        "cameraEnergy": "balanced",
+        "framingBias": "Alternate wide establishing, 3/4 medium two-shots, and close-up reaction beats.",
+        "transitionNotes": "Use whip cuts on pivots, dissolves on lighting shifts, and smooth glides on spatial follow-ups."
+      }
+    }
   },
   "render": {
-    "state": "cancelled",
-    "stageLabel": "Render cancelled.",
-    "progress": 34,
-    "renderedFrames": 380,
+    "state": "idle",
+    "stageLabel": "Ready to synthesize audio & render Pig War short",
+    "progress": 0,
+    "renderedFrames": 0,
     "totalFrames": 1260,
     "etaSeconds": null,
-    "resolution": "540x960",
-    "hasContactSheet": true,
+    "resolution": "1080x1920",
+    "hasContactSheet": false,
     "hasVideo": false,
-    "updatedAt": "2026-11-20T10:59:01.146Z",
-    "qaSummary": "Frame review: 7 shots (35 checkpoints), 0 error(s), 1 warning(s)."
+    "updatedAt": "2026-11-21T10:51:13.424Z"
+  },
+  "agents": {
+    "texture": {
+      "role": "texture",
+      "enabled": true,
+      "focusNote": "Crisp high-definition material grain, balanced sky fill bounce, and clean ink separation.",
+      "status": "idle"
+    },
+    "environment": {
+      "role": "environment",
+      "enabled": true,
+      "focusNote": "Stage layered foreground/background landmarks and atmospheric depth tailored to the story world.",
+      "status": "idle"
+    },
+    "character": {
+      "role": "character",
+      "enabled": true,
+      "focusNote": "Preserve distinct historical/species traits, readable silhouettes, and expressive facial designs.",
+      "status": "idle"
+    },
+    "cinematography": {
+      "role": "cinematography",
+      "enabled": true,
+      "focusNote": "Alternate wide/medium/close-up scales with smooth camera arcs and motivated character eye-lines.",
+      "status": "idle"
+    },
+    "script": {
+      "role": "script",
+      "enabled": true,
+      "focusNote": "Keep spoken sentences crisp, punchy for 9:16 retention, and rich in concrete physical actions.",
+      "status": "idle"
+    },
+    "audio": {
+      "role": "audio",
+      "enabled": true,
+      "focusNote": "Match musical instrumentation to the setting and place crisp SFX cues on physical action beats.",
+      "status": "idle"
+    }
   }
 }
