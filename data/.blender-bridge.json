@@ -1,0 +1,34 @@
+{
+  "tokenHash": null,
+  "tokenPrefix": null,
+  "tokenCreatedAt": null,
+  "workers": {},
+  "jobs": {
+    "blj-mwxtzcvv-ece0c8": {
+      "jobId": "blj-mwxtzcvv-ece0c8",
+      "projectId": "proj-mwxtv658-xp23",
+      "title": "Auto-Produced Short",
+      "engine": "CYCLES",
+      "samples": 64,
+      "device": "auto",
+      "resolution": "1080x1920",
+      "totalFrames": 2411,
+      "status": "cancelled",
+      "renderedFrames": 0,
+      "etaSeconds": null,
+      "createdAt": "2026-11-26T17:33:07.195Z",
+      "updatedAt": "2026-11-26T17:33:24.750Z"
+    }
+  },
+  "localSettings": {
+    "autoRenderEnabled": false,
+    "bridgeUrl": "http://127.0.0.1:17420",
+    "engine": "EEVEE",
+    "qualityPreset": "draft",
+    "samples": 16,
+    "device": "auto",
+    "resolution": "540x960"
+  },
+  "localBridgeToken": null,
+  "localBridgeTokenPrefix": null
+}

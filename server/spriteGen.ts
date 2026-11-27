@@ -6,6 +6,8 @@ import {
   globalAssetLibrary,
   type VisualAssetDef,
 } from '../src/engine/assetLibrary';
+import { validateSpriteAssetBuffer } from '../src/engine/spriteValidation';
+import type { ArtDirectionLock } from '../src/shared/types';
 import { getAssetsRoot } from './desktopConfig';
 import { getAiClient, isRateLimitError, isZeroQuotaError, withGeminiRetry } from './gemini';
 
@@ -42,6 +44,7 @@ export interface GenerateSpriteRequest {
   tags?: string[];
   aspectRatio?: '1:1' | '3:4' | '4:3' | '9:16' | '16:9';
   forceRegenerate?: boolean;
+  artLock?: ArtDirectionLock;
 }
 
 export interface SpriteGenResult {
@@ -129,20 +132,25 @@ export async function generateOrReuseSpriteAsset(req: GenerateSpriteRequest): Pr
     throw cooldownErr;
   }
 
+  const lockLine = req.artLock?.stylePrompt?.trim()
+    ? `Locked Global Art Direction: ${req.artLock.stylePrompt.trim()}`
+    : '';
   const prompt = req.category === 'character'
     ? [
         `Create the canonical full-body character model sprite for ${req.name}.`,
         `Character identity and design brief: ${req.description}.`,
+        lockLine,
         'Keep this one exact character recognisable and visually specific; do not substitute a generic person, redesign their identity, change their age, or modernise historically appropriate clothing.',
         'Match the existing AI Cartoon Shorts Studio art direction: 2D hand-drawn cartoon storybook character, appealing stylised proportions, expressive readable face, clean bold dark ink outlines, vibrant flat colours, restrained cel-shading, slightly dimensional painted finish.',
         'Show one complete character only, head to toe, centered, standing in a relaxed neutral reference pose, arms slightly separated from the torso, both hands and both feet visible, facing mostly toward camera in a mild three-quarter view.',
         'Use a pure solid white background (#FFFFFF) for reliable background removal. No scenery, no floor line, no shadow, no text, no labels, no watermark, no extra people, no collage, no border.',
-      ].join(' ')
+      ].filter(Boolean).join(' ')
     : [
         `2D hand-drawn cartoon storybook illustration asset of: ${req.name}.`,
         `Category: ${req.category}. Details: ${req.description}.`,
+        lockLine,
         'Clean bold ink outlines, vibrant flat cel-shading, isolated single subject centered on a pure solid white background (#FFFFFF) with no text, no labels, no watermark, and no scenery clutter.',
-      ].join(' ');
+      ].filter(Boolean).join(' ');
 
   let response;
   try {
@@ -192,6 +200,10 @@ export async function generateOrReuseSpriteAsset(req: GenerateSpriteRequest): Pr
   }
 
   const buf = Buffer.from(imagePart.inlineData.data, 'base64');
+  const qc = validateSpriteAssetBuffer(buf, imagePart.inlineData.mimeType || 'image/png');
+  if (!qc.valid) {
+    throw new Error(`Sprite validation failed for "${req.name}": ${qc.errors.join('; ')}`);
+  }
   const filePath = getAssetFilePath(id);
   await ensureAssetStorage();
   await fs.writeFile(filePath, buf);

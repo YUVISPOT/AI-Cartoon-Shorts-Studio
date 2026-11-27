@@ -1,12 +1,14 @@
 import type {
   EnvironmentArtSpec,
   EnvironmentBiome,
+  LightingEmotion,
   LightPresetId,
   RenderQualityProfile,
   SceneObjectPlacement,
   ShotSpec,
   TextureLightingSpec,
 } from '../shared/types';
+import { LIGHTING_EMOTION_PRESETS } from './master';
 import type { FrameActor, FrameFx, LightPreset } from './storyCompiler';
 
 export type LightingMoodTag =
@@ -75,6 +77,9 @@ const BIOME_GROUND_BOUNCE: Record<EnvironmentBiome, [number, number, number]> = 
   desert_dunes: [0.46, 0.36, 0.22],
   lab_workshop: [0.36, 0.27, 0.19],
   island_coast: [0.34, 0.35, 0.24],
+  supermarket: [0.42, 0.44, 0.48],
+  highway_gas_station: [0.16, 0.16, 0.2],
+  historic_street: [0.38, 0.36, 0.32],
 };
 
 function hasKeyword(text: string, words: string[]): boolean {
@@ -104,7 +109,8 @@ export function directShotLighting(params: {
   actors: ReadonlyArray<Pick<FrameActor, 'pos' | 'y' | 'visible'>>;
   sceneObjects?: ReadonlyArray<SceneObjectPlacement>;
   fx?: ReadonlyArray<Pick<FrameFx, 'kind' | 'pos' | 'alpha'>>;
-  shot?: Pick<ShotSpec, 'title' | 'sceneDescription' | 'narration' | 'isTwist' | 'energy'>;
+  shot?: Partial<Pick<ShotSpec, 'title' | 'sceneDescription' | 'narration' | 'isTwist' | 'energy' | 'emotion' | 'index'>>;
+  shotCount?: number;
   shadow: { c: [number, number, number]; r: number };
   texArt: TextureLightingSpec;
   envArt: EnvironmentArtSpec;
@@ -124,6 +130,7 @@ export function directShotLighting(params: {
     sceneObjects = [],
     fx = [],
     shot,
+    shotCount = 8,
     shadow,
     texArt,
     envArt,
@@ -138,7 +145,8 @@ export function directShotLighting(params: {
     isSoftwareGl,
   });
 
-  const isIndoor = biome === 'lab_workshop';
+  const isSupermarket = biome === 'supermarket';
+  const isIndoor = biome === 'lab_workshop' || isSupermarket;
   const isNight = presetId === 'night' || envArt.atmosphere === 'nocturne';
   const isGolden = presetId === 'golden' || envArt.atmosphere === 'golden_haze';
   const isMisty = envArt.atmosphere === 'misty';
@@ -149,15 +157,29 @@ export function directShotLighting(params: {
     fx.some((e) => e.kind === 'explosion' || e.kind === 'glow') ||
     hasKeyword(shotText, ['fire', 'explosion', 'cannon', 'lantern', 'torch', 'flame', 'candle']);
 
+  // Story-aware emotion inference from shot emotion field or narrative arc cues
+  let resolvedEmotion: LightingEmotion = shot?.emotion || 'neutral';
+  if (resolvedEmotion === 'neutral') {
+    if (shot?.isTwist || hasKeyword(shotText, ['shock', 'gasp', 'sudden', 'explosion'])) resolvedEmotion = 'shock';
+    else if (hasKeyword(shotText, ['battle', 'war', 'danger', 'angry', 'conflict', 'crisis'])) resolvedEmotion = 'tension';
+    else if (hasKeyword(shotText, ['victory', 'triumph', 'celebrat', 'won', 'breakthrough'])) resolvedEmotion = 'triumph';
+    else if (hasKeyword(shotText, ['secret', 'strange', 'mystery', 'shadow', 'quiet night'])) resolvedEmotion = 'mystery';
+    else if (hasKeyword(shotText, ['laugh', 'funny', 'joke', 'silly', 'pig', 'comedy'])) resolvedEmotion = 'comedy';
+    else if (presetId === 'golden' || presetId === 'memory') resolvedEmotion = 'warm_joy';
+  }
+  const emo = LIGHTING_EMOTION_PRESETS[resolvedEmotion] || LIGHTING_EMOTION_PRESETS.neutral;
+  const arcRatio = shot?.index !== undefined && shotCount > 1 ? clamp(shot.index / (shotCount - 1), 0, 1) : 0.5;
+  const climaxLift = Math.sin(arcRatio * Math.PI) * 0.06;
+
   let moodTag: LightingMoodTag = 'sunlit_key';
   if (isIndoor) moodTag = 'indoor_practical';
-  else if (isNight) moodTag = 'nocturne_moon_rim';
-  else if (isGolden) moodTag = 'golden_cinematic';
+  else if (isNight || resolvedEmotion === 'mystery') moodTag = 'nocturne_moon_rim';
+  else if (isGolden || resolvedEmotion === 'warm_joy' || resolvedEmotion === 'triumph') moodTag = 'golden_cinematic';
   else if (isMisty) moodTag = 'misty_shafts';
-  else if (isDramatic) moodTag = 'dramatic_contrast';
+  else if (isDramatic || resolvedEmotion === 'tension' || resolvedEmotion === 'shock') moodTag = 'dramatic_contrast';
   else if (presetId === 'morning') moodTag = 'morning_crisp';
 
-  const warmth = texArt.warmthShift ?? 0;
+  const warmth = clamp((texArt.warmthShift ?? 0) + emo.warmthOffset, -0.3, 0.3);
   const userKey = texArt.keyLightIntensity ?? 1.08;
   const userAmb = texArt.ambientIntensity ?? 0.98;
   const userRim = texArt.rimLightIntensity ?? 0.9;
@@ -167,8 +189,8 @@ export function directShotLighting(params: {
   const userEnv = texArt.envIntensity ?? 0.9;
   const userVol = texArt.volumetricIntensity ?? 0.5;
 
-  // 1. Key Directional Color & Intensity (never flat; preserve warm key vs cool shadow contrast)
-  const moodKeyMult = isNight ? 0.72 : isIndoor ? 0.92 : isGolden ? 1.14 : isDramatic ? 1.12 : 1.04;
+  // 1. Key Directional Color & Intensity (story-emotion & beat modulated while preserving warm/cool polarity)
+  const moodKeyMult = (isNight ? 0.72 : isIndoor ? 0.92 : isGolden ? 1.14 : isDramatic ? 1.12 : 1.04) * emo.keyMult + climaxLift;
   const keyIntensity = clamp(userKey * moodKeyMult, 0.35, 1.9);
   const keyColor: [number, number, number] = [
     clamp(light.sun[0] * (1 + warmth * 0.45), 0.15, 2.0),
@@ -192,9 +214,9 @@ export function directShotLighting(params: {
   const hemiBase = isNight ? 0.68 : isDramatic ? 0.78 : isIndoor ? 0.82 : 0.94;
   const hemiIntensity = clamp(hemiBase * userAmb, 0.25, 1.6);
 
-  // 3. Cool / Atmospheric Fill Bounce (opposite key, tinted by sky/ground bounce)
+  // 3. Cool / Atmospheric Fill Bounce (opposite key, tinted by sky/ground bounce & emotion contrast)
   const fillDir = norm3(-sunDir[0] * 0.75, Math.max(0.36, 0.72 - sunDir[1] * 0.25), -sunDir[2] * 0.75);
-  const baseFill = isNight ? 0.45 : isGolden ? 0.75 : isDramatic ? 0.68 : 0.92;
+  const baseFill = (isNight ? 0.45 : isGolden ? 0.75 : isDramatic ? 0.68 : 0.92) * emo.fillMult;
   const fillIntensity = clamp(baseFill * texArt.fillLightBoost * (0.7 + 0.3 * userAmb), 0.2, 1.8);
   const fillColor: [number, number, number] = isGolden
     ? [0.48, 0.56, 0.88]
@@ -205,7 +227,6 @@ export function directShotLighting(params: {
         : [0.62, 0.78, 1.0];
 
   // 4. Dedicated Camera-Aware Rim Light (separates foreground actors & structures from backgrounds)
-  // Camera forward (pos -> look): backlight points from behind look back toward camera, nudged opposite key X
   const fwd = norm3(camLook[0] - camPos[0], 0, camLook[2] - camPos[2]);
   const rightX = -fwd[2];
   const rightZ = fwd[0];
@@ -216,7 +237,7 @@ export function directShotLighting(params: {
     isNight ? 0.44 : isGolden ? 0.34 : 0.52,
     fwd[2] * 0.82 + rightZ * sideFlip
   );
-  const rimMoodBoost = isNight ? 1.38 : isGolden ? 1.25 : isDramatic ? 1.18 : isIndoor ? 1.12 : 0.95;
+  const rimMoodBoost = (isNight ? 1.38 : isGolden ? 1.25 : isDramatic ? 1.18 : isIndoor ? 1.12 : 0.95) * emo.rimMult;
   const rimIntensity = clamp(userRim * rimMoodBoost, 0.0, 2.2);
   const rimColor: [number, number, number] = isGolden
     ? [1.35, 0.82, 0.38]
@@ -243,10 +264,49 @@ export function directShotLighting(params: {
         radius: 14 * s,
         source: 'lantern',
       });
+    } else if (obj.kind === 'streetlight') {
+      const s = obj.scale ?? 1;
+      const ly = (obj.y ?? 0) + 4.35 * s;
+      // Optional runtime flicker gain attached via openProgress in (0..1] when flicker is active
+      const flickerGain = obj.flicker ? clamp(obj.openProgress ?? 1, 0.18, 1.15) : 1.0;
+      pointLights.push({
+        pos: [obj.x, ly, obj.z],
+        color: [1.52, 0.96, 0.38],
+        intensity: (isNight ? 3.2 : isGolden ? 1.6 : 0.45) * flickerGain,
+        radius: 19 * s,
+        source: 'lantern',
+      });
+    } else if (obj.kind === 'gas_station' && isNight) {
+      const s = obj.scale ?? 1;
+      pointLights.push({
+        pos: [obj.x, (obj.y ?? 0) + 3.4 * s, obj.z + 2.2 * s],
+        color: [1.28, 1.32, 1.15],
+        intensity: 2.15,
+        radius: 18 * s,
+        source: 'workshop_lamp',
+      });
     }
   }
 
-  if (isIndoor && pointLights.length < 3) {
+  if (isSupermarket && pointLights.length < 3) {
+    // Crisp supermarket overhead fluorescent ceiling light fixtures along central aisle
+    pointLights.push({
+      pos: [0, 5.2, 6.0],
+      color: [1.18, 1.2, 1.24],
+      intensity: 1.45,
+      radius: 22,
+      source: 'workshop_lamp',
+    });
+    if (pointLights.length < 3) {
+      pointLights.push({
+        pos: [camLook[0], 4.8, camLook[2] + 2.5],
+        color: [1.12, 1.08, 1.0],
+        intensity: 1.15,
+        radius: 18,
+        source: 'workshop_lamp',
+      });
+    }
+  } else if (isIndoor && pointLights.length < 3) {
     // Workbench globe practical warm tungsten light in lab_workshop
     pointLights.push({
       pos: [2.0, 2.35, -2.5],
@@ -377,9 +437,9 @@ export function directShotLighting(params: {
     profile === 'performance'
       ? 0
       : clamp(
-          userBloom * (isGolden ? 1.18 : isNight ? 1.15 : isIndoor ? 1.08 : 0.82) * (profile === 'cinematic' ? 1.12 : 0.9),
+          userBloom * (isGolden ? 1.18 : isNight ? 1.15 : isIndoor ? 1.08 : 0.82) * emo.bloomMult * (profile === 'cinematic' ? 1.12 : 0.9),
           0,
-          0.9
+          0.95
         );
   const bloomThreshold = isNight ? 0.94 : isGolden ? 1.04 : 1.16;
 
@@ -390,11 +450,11 @@ export function directShotLighting(params: {
   );
 
   const exposure = clamp((light.expo ?? 1) * userExpo * (isNight ? 1.05 : isIndoor ? 0.98 : 0.96), 0.7, 1.5);
-  const contrastBoost = clamp(1.0 + (texArt.materialContrast - 1.0) * 0.22 + (isDramatic ? 0.05 : 0), 0.85, 1.28);
+  const contrastBoost = clamp(1.0 + (texArt.materialContrast - 1.0) * 0.22 + (isDramatic ? 0.05 : 0) + emo.contrastOffset, 0.85, 1.32);
   const vignetteAmount = clamp(
-    baseVignette + (isDramatic ? 0.06 : 0) + (isIndoor ? 0.05 : 0) + (profile === 'cinematic' ? 0.03 : 0),
+    baseVignette + (isDramatic ? 0.06 : 0) + (isIndoor ? 0.05 : 0) + (profile === 'cinematic' ? 0.03 : 0) + emo.vignetteOffset,
     0.1,
-    0.45
+    0.48
   );
 
   return {

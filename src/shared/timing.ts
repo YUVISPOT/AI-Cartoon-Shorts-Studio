@@ -1,4 +1,4 @@
-import type { PhraseTiming, TimingSummary, WordTiming } from './types';
+import type { CaptionStyle, PhraseTiming, ShotPlan, TimingSummary, WordTiming } from './types';
 
 export const TIMING_SR = 16000;
 
@@ -302,7 +302,20 @@ export interface ActiveSubtitle {
   words: { word: string; active: boolean }[];
   start: number;
   end: number;
+  /** Seconds since this caption chunk appeared (drives the pop-in animation). */
+  age?: number;
 }
+
+/** Caption style for a plan: explicit captionStyle wins, otherwise the reference look implies word_pop. */
+export function captionStyleForPlan(plan: Pick<ShotPlan, 'artDirection'> | null | undefined): CaptionStyle {
+  const art = plan?.artDirection;
+  if (art?.captionStyle) return art.captionStyle;
+  return art?.visualStyle === 'ink_explainer_3d' ? 'word_pop' : 'chunk';
+}
+
+/** word_pop limits (mirrors REFERENCE_STYLE.captions): one word at a time, two at most, <=12 characters. */
+const WORD_POP_MAX_WORDS = 2;
+const WORD_POP_MAX_CHARS = 12;
 
 export interface LipSyncState {
   speaking: boolean;
@@ -345,7 +358,8 @@ function distributeWordsAcrossWindow(text: string, start: number, end: number): 
 export function buildSubtitleChunks(
   timing: TimingSummary | null | undefined,
   shots: ShotWindowLike[] = [],
-  fps = 30
+  fps = 30,
+  style: CaptionStyle = 'chunk'
 ): SubtitleChunk[] {
   let timedWords: TimedWord[] = [];
 
@@ -394,7 +408,20 @@ export function buildSubtitleChunks(
     const endsSentence = /[.!?]$/.test(w.word);
     const endsClause = /[,;:—]$/.test(w.word);
     const charLen = bucket.reduce((s, b) => s + b.word.length + 1, 0);
-    if (bucket.length >= 3 || charLen >= 18 || endsSentence || (endsClause && bucket.length >= 2)) {
+    if (style === 'word_pop') {
+      // One word at a time; a short lead-in word ("So", "All", "to") may pair with the next word.
+      const next = timedWords[i + 1];
+      const first = bucket[0];
+      const canPair =
+        bucket.length === 1 &&
+        !endsSentence &&
+        !endsClause &&
+        first.word.replace(/[^A-Za-z0-9]/g, '').length <= 3 &&
+        !!next &&
+        next.start - w.end <= 0.45 &&
+        charLen + next.word.length <= WORD_POP_MAX_CHARS;
+      if (bucket.length >= WORD_POP_MAX_WORDS || endsSentence || endsClause || !canPair) flush();
+    } else if (bucket.length >= 3 || charLen >= 18 || endsSentence || (endsClause && bucket.length >= 2)) {
       flush();
     }
   }
@@ -424,6 +451,7 @@ export function getSubtitleAtFrame(
     text: chunk.text,
     start: chunk.start,
     end: chunk.end,
+    age: Math.max(0, t - chunk.start),
     words: chunk.words.map((w, idx) => {
       const nextStart = chunk.words[idx + 1]?.start ?? chunk.end;
       const active = t >= w.start && t < Math.max(w.end, Math.min(chunk.end, nextStart));

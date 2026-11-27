@@ -103,6 +103,11 @@ export const CHARACTER_CATALOG: PresetCharacterTemplate[] = [
   { presetId: 'modern_tech_executive', label: 'Modern Technology Executive', era: 'Modern / Tech', useExtendedBody: false, outfit: { jacket: '#111827', pants: '#1f2937', hat: 'hair', hair: '#111827', buttons: '#374151' } },
   { presetId: 'historical_statesman', label: '20th-Century Political Statesman', era: '20th Century', useExtendedBody: false, outfit: { jacket: '#334155', pants: '#1e293b', hat: 'cap', cap: '#334155', moustache: '#111827', buttons: '#cbd5e1' } },
   { presetId: 'elder_statesman', label: 'Elder Statesman in Formal Suit', era: '20th Century', useExtendedBody: false, outfit: { build: 'stout', jacket: '#27272a', pants: '#18181b', hat: 'tophat', hair: '#d4d4d8', buttons: '#a1a1a1' } },
+  { presetId: 'sheriff_1994', label: '1994 Small-Town Sheriff (Stetson & Star Badge)', era: '1990s Americana', useExtendedBody: false, outfit: { jacket: '#b89f6e', pants: '#3f382e', hat: 'stetson', cap: '#785f42', belt: '#2c221b', badge: '#eab308', buttons: '#c29b38', moustache: '#4a3525' } },
+  { presetId: 'mysterious_stranger', label: 'Mysterious Stranger (Trenchcoat & Fedora)', era: 'Mystery / Noir', useExtendedBody: false, outfit: { jacket: '#252936', pants: '#171923', hat: 'fedora', cap: '#1e212d', coat: true, collarUp: true, buttons: '#334155' } },
+  { presetId: 'historic_civilian_m', label: 'Historic Civilian Townsman (Flat Cap)', era: 'Historic Urban', useExtendedBody: false, outfit: { jacket: '#6b4f3a', pants: '#2f2b28', hat: 'flat_cap', cap: '#4b382a', belt: '#2a221c', buttons: '#9c7c54' } },
+  { presetId: 'historic_civilian_f', label: 'Historic Civilian Woman (Straw Hat / Skirt)', era: 'Historic Urban', useExtendedBody: false, outfit: { jacket: '#7c4e5b', dress: '#4b3f57', hat: 'straw_hat', cap: '#e6cb7a' } },
+  { presetId: 'soldier_march', label: 'Marching Infantry Soldier (Kepi & Rifle)', era: 'Historic Military', useExtendedBody: false, outfit: { jacket: '#1e3a5f', pants: '#3b4a64', hat: 'kepi', cap: '#1c2f4d', belt: '#e2d7be', rifle: true, buttons: '#d4af37' } },
 ];
 
 export interface AiCharacterAppearance {

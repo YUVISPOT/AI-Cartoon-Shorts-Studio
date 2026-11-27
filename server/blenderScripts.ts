@@ -213,6 +213,7 @@ def build_terrain(manifest, col):
         "bridge_river": ("#587344", "#5c574f", 0.84),
         "castle_cliff": ("#6b6660", "#4b4744", 0.55),
         "lab_workshop": ("#555359", "#3d3b42", 0.58),
+        "supermarket": ("#e2e8f0", "#cbd5e1", 0.42),
     }.get(biome, ("#64774a", "#6e6456", 0.82))
 
     mat = bpy.data.materials.new("TerrainMaterial")
@@ -314,6 +315,15 @@ def build_biome_landmarks(manifest, col):
     elif biome == "lab_workshop":
         add_primitive("cube", "WorkshopFloor", location=(0, -50, 0.0), scale=(26, 26, 0.25), material=dark_stone, collection=col, smooth=False)
         add_primitive("cube", "WorkshopBackWall", location=(0, -34, 4.0), scale=(26, 0.6, 8.0), material=stone_mat, collection=col, smooth=False)
+
+    elif biome == "supermarket":
+        tile_mat = make_material("MarketTile", "#e2e8f0", roughness=0.42)
+        market_wall = make_material("MarketWall", "#f8fafc", roughness=0.65)
+        teal_trim = make_material("MarketTeal", "#0f766e", roughness=0.55)
+        add_primitive("cube", "MarketFloor", location=(0, -4, 0.0), scale=(29, 34, 0.2), material=tile_mat, collection=col, smooth=False)
+        add_primitive("cube", "MarketBackWall", location=(0, 12.5, 3.2), scale=(29, 0.7, 6.4), material=market_wall, collection=col, smooth=False)
+        for ax in (-6.2, 6.2):
+            add_primitive("cube", f"MarketAisle_{ax}", location=(ax, -3.0, 1.1), scale=(1.2, 11.0, 2.2), material=teal_trim, collection=col, smooth=False)
 
 
 def build_scene_objects(manifest, col):

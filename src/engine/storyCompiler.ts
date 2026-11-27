@@ -31,6 +31,15 @@ import {
 } from './actionChoreography';
 import { getBiomeStageAnchor, resolveActorCharacterId, sanitizeActorPosition } from './sceneSanitizer';
 import {
+  extractSceneObjectObstacles,
+  getBiomeStaticObstacles,
+  resolveActorInteractionState,
+} from './worldModules';
+import {
+  compileInstancedCrowdGroup,
+  type CompiledInstancedCrowdGroup,
+} from './crowdSystem';
+import {
   add3,
   back,
   blinkAt,
@@ -377,6 +386,7 @@ export interface FrameActor {
   outfit: CharacterOutfit;
   outfitKey?: string;
   modelImageUrl?: string;
+  rigMode?: '3d' | '2d';
   pos: [number, number];
   dir?: [number, number];
   y?: number;
@@ -385,6 +395,8 @@ export interface FrameActor {
   scale?: number;
   visible?: boolean;
   blob?: boolean;
+  carriedObjectId?: string;
+  lookTargetWorld?: [number, number, number] | null;
   opts: Record<string, unknown>;
 }
 
@@ -424,6 +436,7 @@ export interface FrameState {
   cam: { pos: [number, number, number]; look: [number, number, number]; fov: number; roll?: number };
   light: LightPreset;
   actors: FrameActor[];
+  instancedCrowds?: CompiledInstancedCrowdGroup[];
   sceneObjects?: SceneObjectPlacement[];
   fx: FrameFx[];
   world: {
@@ -1163,21 +1176,53 @@ export function compileShotPlanFrameForShotIndex(
   const actors: FrameActor[] = [];
   const LOW_SPECIES = new Set(['pig', 'frog', 'duck', 'cat', 'rabbit']);
 
+  const shotObstacles = [
+    ...getBiomeStaticObstacles(biome),
+    ...extractSceneObjectObstacles(shot.sceneObjects || []),
+  ];
+
   // Pass 1: resolve ground travel trajectories and planted foot phases for every placed actor
   const resolvedPlacements = shot.actors.map((act, idx) => {
     const resolvedId = resolveActorCharacterId(act.characterId, plan.characters, idx);
     const ch = charMap.get(resolvedId) || plan.characters[idx % Math.max(1, plan.characters.length)];
-    const travel = computeActorTravel(act, a, b, f, fps, biome, idx);
+    const travel = computeActorTravel(act, a, b, f, fps, biome, idx, shotObstacles);
+    const inter = resolveActorInteractionState(
+      act,
+      shot.sceneObjects || [],
+      progressInShot,
+      travel.x,
+      travel.z,
+      travel.dirX,
+      travel.dirZ
+    );
     return {
       act,
       resolvedId,
       ch,
-      x: travel.x,
-      z: travel.z,
+      x: inter.interactionKind === 'sit_on' ? inter.targetX ?? travel.x : travel.x,
+      z: inter.interactionKind === 'sit_on' ? (inter.targetZ !== undefined ? inter.targetZ + 0.18 : travel.z) : travel.z,
       travel,
+      inter,
       idx,
     };
   });
+
+  // Track dynamic functional object states driven by actor interactions in this frame
+  const doorOpenById = new Map<string, number>();
+  const cartTransformById = new Map<string, { x: number; z: number; rotY: number }>();
+  const carriedObjectByActor = new Map<string, string>();
+  for (const item of resolvedPlacements) {
+    const { inter, resolvedId } = item;
+    if (inter.doorOpenProgress !== undefined && inter.objectId) {
+      doorOpenById.set(inter.objectId, inter.doorOpenProgress);
+    }
+    if (inter.cartPos && inter.objectId) {
+      cartTransformById.set(inter.objectId, inter.cartPos);
+    }
+    if (inter.hasCarriedObject && inter.objectId) {
+      carriedObjectByActor.set(resolvedId, inter.objectId);
+    }
+  }
 
   // Optional gentle camera follow-tracking offset when followActorId or explicit travel is active
   let followOffset: [number, number, number] | undefined;
@@ -1338,6 +1383,11 @@ export function compileShotPlanFrameForShotIndex(
       energy,
     });
 
+    const { inter } = item;
+    if (inter.overrideMode) {
+      effectiveMode = inter.overrideMode;
+    }
+
     const opts: Record<string, unknown> = {
       expr: mods.expr,
       blink: mods.blink,
@@ -1353,6 +1403,12 @@ export function compileShotPlanFrameForShotIndex(
     if (mods.facing !== undefined) opts.facing = mods.facing;
     if (act.action) opts.action = act.action;
     if (aimSlope !== 0) opts.aimSlope = Number(aimSlope.toFixed(3));
+    if (inter.interactionKind) {
+      opts.interactionKind = inter.interactionKind;
+      opts.interactionProgress = inter.interactionProgress;
+    }
+    if (inter.hasCarriedObject) opts.hasCarriedObject = true;
+    if (inter.seatHeight !== undefined) opts.seatHeight = inter.seatHeight;
 
     if (effectiveMode === 'run' || effectiveMode === 'walk' || effectiveMode === 'march' || effectiveMode === 'stroll') {
       opts.mode = effectiveMode === 'run' ? 'run' : viewKind === 'side' ? 'walk' : effectiveMode;
@@ -1372,7 +1428,10 @@ export function compileShotPlanFrameForShotIndex(
       }
     } else if (effectiveMode === 'sit' || effectiveMode === 'fall' || effectiveMode === 'push') {
       opts.mode = effectiveMode;
-      if (effectiveMode === 'push') opts.pose = 0.7 + 0.3 * Math.sin((f - a) * 0.2);
+      if (effectiveMode === 'push') {
+        opts.pose = 0.7 + 0.3 * Math.sin((f - a) * 0.2);
+        if (travel.phase !== undefined) opts.phase = travel.phase;
+      }
     } else {
       opts.mode = 'stand';
     }
@@ -1386,6 +1445,9 @@ export function compileShotPlanFrameForShotIndex(
       opts.prop = act.prop;
     } else if (act.prop) {
       opts.prop = act.prop;
+    }
+    if (inter.hasCarriedObject) {
+      opts.hasCarriedObject = true;
     }
 
     const isGunProp = Boolean(opts.rifle);
@@ -1512,27 +1574,61 @@ export function compileShotPlanFrameForShotIndex(
       opts.talkMouth = dlgState.lip.mouth;
     }
 
+    const lookWorldTarget = lookTargetPlacement && lookTargetPlacement.idx !== idx
+      ? [
+          lookTargetPlacement.x,
+          groundAt(lookTargetPlacement.x, lookTargetPlacement.z, terrP, biome) + 1.35 * (lookTargetPlacement.act.scale ?? 1),
+          lookTargetPlacement.z,
+        ] as [number, number, number]
+      : activeSpeakerPlacement && activeSpeakerPlacement.idx !== idx
+      ? [
+          activeSpeakerPlacement.x,
+          groundAt(activeSpeakerPlacement.x, activeSpeakerPlacement.z, terrP, biome) + 1.35 * (activeSpeakerPlacement.act.scale ?? 1),
+          activeSpeakerPlacement.z,
+        ] as [number, number, number]
+      : null;
+
     actors.push({
       id: ch?.id ? `${ch.id}_${idx}` : `actor_${idx}`,
       kind: viewKind,
       wide: act.wide ?? (effectiveMode === 'hammer' || act.prop === 'hammer' || act.action === 'shoot' || Boolean(opts.flash)),
-      pull: act.pull ?? 0.35,
+      pull: act.pull ?? 0.0,
       scale,
       outfit,
       outfitKey: ch?.outfitKey || outfit.presetId || 'custom',
       modelImageUrl: ch?.modelImageUrl,
+      rigMode: '2d',
       pos: [x, z],
       dir: [dirX, dirZ],
+      carriedObjectId: inter.hasCarriedObject ? inter.objectId : undefined,
+      lookTargetWorld: lookWorldTarget,
       opts,
     });
   }
 
-  // Expand CrowdFormationSpec groups (armies, soldier columns, crowds) into varied multi-rank FrameActors
+  // Compile CrowdFormationSpec groups: small formations (<= 12) remain individual FrameActors,
+  // while large formations / armies / sidewalk crowds compile cleanly into GPU-instanced 2D sprite atlases (no 24-unit cap!)
+  const instancedCrowds: CompiledInstancedCrowdGroup[] = [];
   const CROWD_SKINS = ['#e2ad84', '#d99e74', '#ecc09c', '#c98a5f'];
   const CROWD_HAIRS = ['#3b2a1e', '#5a3e28', '#251a14', '#7a5434'];
   for (let cIdx = 0; cIdx < (shot.crowds || []).length; cIdx++) {
     const cr: CrowdFormationSpec = shot.crowds![cIdx];
-    const count = Math.max(1, Math.min(24, cr.count || 5));
+    const requestedCount = Math.max(1, cr.count || 5);
+    const useInstanced =
+      requestedCount > 12 ||
+      cr.formation === 'march_column' ||
+      cr.formation === 'line_sidewalk' ||
+      cr.scaleCategory === 'army' ||
+      cr.scaleCategory === 'massive_gathering';
+
+    if (useInstanced) {
+      instancedCrowds.push(
+        compileInstancedCrowdGroup(cr, cIdx, f, a, fps, biome, terrP)
+      );
+      continue;
+    }
+
+    const count = Math.min(12, requestedCount);
     const rows = Math.max(1, Math.min(4, cr.rows || 2));
     const cols = Math.ceil(count / rows);
     const sx = cr.spacingX || 1.35;
@@ -1582,10 +1678,11 @@ export function compileShotPlanFrameForShotIndex(
       actors.push({
         id: `${cr.id || `crowd_${cIdx}`}_${u}`,
         kind: cView,
-        pull: 0.3,
+        pull: 0.0,
         scale: soldierScale,
         outfit: soldierOutfit,
         outfitKey: cr.faction || 'soldier',
+        rigMode: '2d',
         pos: [px, pz],
         dir: [cDirX, cDirZ],
         opts: soldierOpts,
@@ -1723,6 +1820,13 @@ export function compileShotPlanFrameForShotIndex(
       t: q(ht, 0.05),
     });
   }
+  const flickerAtFrame = (frameIdx: number, salt: number): number => {
+    const raw = Math.sin(frameIdx * 1.43 + salt) * Math.cos(frameIdx * 2.71 + salt * 0.5);
+    if (raw < -0.52) return 0.22; // momentary electrical brownout
+    if (raw < -0.15) return 0.62;
+    return 1.0;
+  };
+
   if (shot.lighting === 'night' || shot.lighting === 'golden' || shot.lighting === 'memory') {
     for (let li = 0; li < (shot.sceneObjects || []).length; li++) {
       const lo = shot.sceneObjects![li];
@@ -1734,6 +1838,16 @@ export function compileShotPlanFrameForShotIndex(
           pos: [lo.x, ly, lo.z],
           size: 2.8 * (lo.scale ?? 1),
           alpha: shot.lighting === 'night' ? 0.55 : 0.36,
+        });
+      } else if (lo.kind === 'streetlight') {
+        const gain = lo.flicker ? flickerAtFrame(f, li * 17 + 3) : 1.0;
+        const ly = (lo.y ?? groundAt(lo.x, lo.z, terrP, biome)) + 4.35 * (lo.scale ?? 1);
+        fx.push({
+          id: `streetlight_glow_${li}`,
+          kind: 'glow',
+          pos: [lo.x, ly, lo.z],
+          size: 4.4 * (lo.scale ?? 1),
+          alpha: (shot.lighting === 'night' ? 0.72 : 0.35) * gain,
         });
       }
     }
@@ -1775,12 +1889,31 @@ export function compileShotPlanFrameForShotIndex(
   const shadowCenter: [number, number, number] = [center[0], cy, center[1]];
 
   const sceneObjects: SceneObjectPlacement[] = (shot.sceneObjects || []).map((obj, idx) => {
+    const objId = obj.id || `${obj.kind}_${shot.index}_${idx}`;
     const isWaterObj = obj.kind === 'warship' || obj.kind === 'boat';
-    const y = obj.y ?? (isWaterObj ? 0.05 : groundAt(obj.x, obj.z, terrP, biome));
+    const cartOv = cartTransformById.get(objId) || cartTransformById.get(obj.id || '');
+    const nextX = cartOv ? cartOv.x : obj.x;
+    const nextZ = cartOv ? cartOv.z : obj.z;
+    const nextRotY = cartOv ? cartOv.rotY : obj.rotY;
+    const y = obj.y ?? (isWaterObj ? 0.05 : groundAt(nextX, nextZ, terrP, biome));
+    let carriedByActorId: string | undefined;
+    for (const [actorId, oid] of carriedObjectByActor) {
+      if (oid === objId || oid === obj.id) {
+        carriedByActorId = actorId;
+        break;
+      }
+    }
+    const flickerGain = obj.kind === 'streetlight' && obj.flicker ? flickerAtFrame(f, idx * 17 + 3) : undefined;
+    const openProgress = flickerGain ?? doorOpenById.get(objId) ?? doorOpenById.get(obj.id || '') ?? obj.openProgress;
     return {
       ...obj,
-      id: obj.id || `${obj.kind}_${shot.index}_${idx}`,
+      id: objId,
+      x: nextX,
+      z: nextZ,
+      rotY: nextRotY,
       y,
+      openProgress,
+      carriedByActorId,
     };
   });
 
@@ -1793,6 +1926,7 @@ export function compileShotPlanFrameForShotIndex(
     cam,
     light: adaptedLight,
     actors,
+    instancedCrowds: instancedCrowds.length ? instancedCrowds : undefined,
     sceneObjects,
     fx,
     world: {

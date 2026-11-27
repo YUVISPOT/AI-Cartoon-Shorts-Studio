@@ -25,6 +25,9 @@ const BIOMES: { id: EnvironmentBiome; label: string; desc: string }[] = [
   { id: 'desert_dunes', label: 'Desert Dunes & Oasis', desc: 'Rolling dunes, sandstone pillars & date palms' },
   { id: 'lab_workshop', label: 'Inventor Workshop', desc: 'Timber bench, copper coils, wall gears & warm lamp' },
   { id: 'island_coast', label: 'Island Coastline & Sea', desc: 'Coastal grass island, sandy beach, open sea & ships' },
+  { id: 'supermarket', label: '3D Supermarket Interior', desc: 'Tiled aisles, stocked grocery shelves, carts & checkout counter' },
+  { id: 'highway_gas_station', label: '1994 Roadside Gas Station', desc: 'Night highway station canopy, fuel pumps, parked sedan & flickering streetlight' },
+  { id: 'historic_street', label: 'Historic City Boulevard', desc: 'Wide cobblestone road, raised stone sidewalks, period facades & marching crowds' },
 ];
 
 const GEMINI_VOICES = [

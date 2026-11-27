@@ -161,6 +161,16 @@ export function resolveDefaultEnvironmentArtSpec(biome: EnvironmentBiome): Envir
         propRichness: 'dense',
         stagingNotes: 'Clear coastal horizon, crisp sea separation, and compact central island staging.',
       };
+    case 'supermarket':
+      return {
+        biome,
+        atmosphere: 'crisp',
+        fogDensity: 0.48,
+        skySaturation: 0.95,
+        cloudDensity: 0.0,
+        propRichness: 'dense',
+        stagingNotes: 'Bright interior supermarket aisles with stocked 3D gondola shelves, checkout counter, and interactive 3D props.',
+      };
     case 'lab_workshop':
       return {
         biome,
@@ -210,6 +220,26 @@ export function resolveDefaultEnvironmentArtSpec(biome: EnvironmentBiome): Envir
         cloudDensity: 1.0,
         propRichness: 'balanced',
         stagingNotes: 'Carved mountain pass, terraced village roofs, and open ridgeline sky.',
+      };
+    case 'highway_gas_station':
+      return {
+        biome,
+        atmosphere: 'nocturne',
+        fogDensity: 0.78,
+        skySaturation: 0.88,
+        cloudDensity: 0.45,
+        propRichness: 'dense',
+        stagingNotes: '1994 isolated roadside service station under night sky, sodium streetlight glow pools, fuel canopy, and parked sedans.',
+      };
+    case 'historic_street':
+      return {
+        biome,
+        atmosphere: 'crisp',
+        fogDensity: 0.9,
+        skySaturation: 1.05,
+        cloudDensity: 0.9,
+        propRichness: 'dense',
+        stagingNotes: 'Wide cobblestone avenue framed by multi-story historic facades, raised stone sidewalks, streetlamps, and banners.',
       };
     case 'town_square':
     default:

@@ -767,6 +767,25 @@ export const faceFront = (
   if (expr === 'nervous' || expr === 'worried' || expr === 'strain' || expr === 'afraid' || expr === 'scared') {
     p.ell(cx + 40 * u * (facing || 1), cy - 22 * u, 3.4 * u, 5.4 * u, '#9fd4ff', 2 * u);
   }
+  if (o?.glasses && o.glasses !== 'none' && (!sp || sp === 'human')) {
+    const col = '#1e2430';
+    if (o.glasses === 'round') {
+      for (const s of [-1, 1]) {
+        p.ell(fx + s * ex, ey, 11.5 * u, 11.5 * u, null, 2.2 * u);
+      }
+      p.stroke([[fx - ex + 11 * u, ey], [fx + ex - 11 * u, ey]], 2 * u, col);
+    } else if (o.glasses === 'aviator' || o.glasses === 'square') {
+      for (const s of [-1, 1]) {
+        const gx = fx + s * ex;
+        p.poly(
+          [[gx - 12 * u, ey - 8 * u], [gx + 12 * u, ey - 8 * u], [gx + 10 * u, ey + 9 * u], [gx - 10 * u, ey + 9 * u]],
+          o.glasses === 'aviator' ? 'rgba(20, 28, 42, 0.72)' : null,
+          2.2 * u
+        );
+      }
+      p.stroke([[fx - ex + 12 * u, ey - 5 * u], [fx + ex - 12 * u, ey - 5 * u]], 2 * u, col);
+    }
+  }
 };
 
 export const faceSide = (
@@ -809,6 +828,10 @@ export const faceSide = (
   }
   if (expr === 'nervous' || expr === 'worried' || expr === 'strain' || expr === 'afraid' || expr === 'scared') {
     p.ell(hx - 30 * u, hy - 24 * u, 3.4 * u, 5.4 * u, '#9fd4ff', 2 * u);
+  }
+  if (o?.glasses && o.glasses !== 'none' && (!sp || sp === 'human')) {
+    p.ell(ex, ey, 10 * u, 10 * u, o.glasses === 'aviator' ? 'rgba(20, 28, 42, 0.72)' : null, 2.2 * u);
+    p.stroke([[ex - 10 * u, ey], [hx - 8 * u, ey - 1 * u]], 2 * u, INK);
   }
 };
 
@@ -988,9 +1011,27 @@ const hatBehind = (p: Pen, o: CharacterOutfit, H: BlobSpec, cx: number, hc: numb
     p.inkRing(bb, ow * 0.85, thick);
   } else if (o.hat === 'long_hair') {
     const col = o.hair || o.hairCol || '#33221c';
-    const bb = blobPts(cx - (side ? 15 : 0) * (H.a / 50), hc + 0.14 * 2 * H.b, { ...H, a: H.a * 1.18, b: H.b * 1.32, asym: 0, egg: 0.25, seed: H.seed + 5 });
-    p.shadedFill(bb, col, mul(col, SH_FELT), light, H.a * 1.18);
-    p.inkRing(bb, ow * 0.85, thick);
+    const W = 2 * H.a;
+    const u = W / 100;
+    if (side) {
+      const bb = blobPts(cx - 24 * u, hc + 0.55 * H.b, { ...H, a: H.a * 0.65, b: H.b * 1.28, asym: -0.1, egg: -0.15, seed: H.seed + 5 });
+      p.shadedFill(bb, col, mul(col, SH_FELT), light, H.a * 0.65);
+      p.inkRing(bb, ow * 0.85, thick);
+    } else {
+      // Smooth left & right hair curtains draping past cheeks/ears toward shoulders without covering the chin
+      for (const s of [-1, 1]) {
+        const lock: Pt[] = [
+          [cx + s * 0.42 * H.a, hc - 0.72 * H.b],
+          [cx + s * 1.12 * H.a, hc - 0.25 * H.b],
+          [cx + s * 1.24 * H.a, hc + 1.05 * H.b],
+          [cx + s * 1.14 * H.a, hc + 1.68 * H.b],
+          [cx + s * 0.62 * H.a, hc + 1.62 * H.b],
+          [cx + s * 0.58 * H.a, hc + 0.55 * H.b],
+        ];
+        p.shadedFill(lock, col, mul(col, SH_FELT), light, H.a * 0.55);
+        p.inkRing(lock, ow * 0.85, thick);
+      }
+    }
   }
 };
 
@@ -1036,7 +1077,7 @@ const hatOn = (p: Pen, o: CharacterOutfit, hp: Pt[], H: BlobSpec, cx: number, hc
     }
   } else if (o.hat === 'cap' || o.hat === 'hair' || o.hat === 'long_hair') {
     const isHair = o.hat === 'hair' || o.hat === 'long_hair';
-    const cut = crown + (o.hat === 'cap' ? 0.3 : 0.42) * HH;
+    const cut = crown + (o.hat === 'cap' ? 0.3 : 0.31) * HH;
     const keep = (x: number, y: number) => y < cut || (side && isHair && x < cx - 6 * u && y < hc + 0.42 * H.b);
     const n = hp.length;
     const startIdx = Math.max(0, hp.findIndex(([x, y], i) => keep(x, y) && !keep(hp[(i + n - 1) % n][0], hp[(i + n - 1) % n][1])));
@@ -1047,7 +1088,7 @@ const hatOn = (p: Pen, o: CharacterOutfit, hp: Pt[], H: BlobSpec, cx: number, hc
     if (isHair) {
       const [x0, y0] = arc[arc.length - 1];
       const [x1, y1] = arc[0];
-      for (let i = 1; i < 6; i++) arc.push([x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6 + (i % 2 ? 4 * u : 0)]);
+      for (let i = 1; i < 6; i++) arc.push([x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6 + (i % 2 ? 2 * u : 0)]);
     }
     const col = (o.hat === 'cap' ? o.cap : o.hair || o.hairCol) || '#33221c';
     p.shadedFill(arc, col, mul(col, SH_FELT), light, H.a, 0.35);
@@ -1119,6 +1160,60 @@ const hatOn = (p: Pen, o: CharacterOutfit, hp: Pt[], H: BlobSpec, cx: number, hc
     p.arc(bx, by, 0.5 * W + 3.5 * u, 0.2 * HH + 3.5 * u, 200, 340, 1.2 * u);
     const cy = hc + H.b * 0.98;
     p.stroke([[cx - 14 * u, cy - 4 * u], [cx, cy + 2 * u], [cx + 14 * u, cy - 4 * u]], 2 * u, BONNET_BRIM);
+  } else if (o.hat === 'stetson' || o.hat === 'fedora' || o.hat === 'straw_hat') {
+    const yb = crown + 0.24 * HH;
+    const ht = o.hat === 'stetson' ? 0.54 * HH : 0.42 * HH;
+    const wb = 0.44 * W;
+    const wt = o.hat === 'stetson' ? 0.31 * W : 0.34 * W;
+    const col = o.cap || (o.hat === 'stetson' ? '#7c6244' : o.hat === 'straw_hat' ? '#e6cb7a' : '#262936');
+    const brimW = o.hat === 'stetson' ? 0.72 * W : o.hat === 'straw_hat' ? 0.68 * W : 0.56 * W;
+    const hatBody = R([
+      ...sag(yb, wb).reverse(),
+      [cx - wt, yb - ht * 0.88],
+      [cx - wt * 0.42, yb - ht * 1.04],
+      [cx, yb - ht * 0.86],
+      [cx + wt * 0.42, yb - ht * 1.04],
+      [cx + wt, yb - ht * 0.88],
+    ]);
+    p.shadedFill(hatBody, col, mul(col, SH_FELT), light, wb, 0.35);
+    p.clip(hatBody, () => p.band(R([[cx - wb - 5 * u, yb - 5 * u], [cx + wb + 5 * u, yb - 5 * u]]), shade(col, 0.55), 8 * u, 1.2 * u));
+    p.poly(hatBody, null, ow);
+    const [bx, by] = R([[cx + (side ? 6 * u : 0), yb + 2 * u]])[0];
+    p.ell(bx, by, brimW, 0.085 * HH, shade(col, 0.84), ow, 0, 360, (a * 180) / Math.PI);
+  } else if (o.hat === 'kepi' || o.hat === 'flat_cap') {
+    const yb = crown + 0.28 * HH;
+    const ht = 0.32 * HH;
+    const wb = 0.48 * W;
+    const wt = 0.42 * W;
+    const col = o.cap || (o.hat === 'kepi' ? '#253c6b' : '#57534e');
+    const hatBody = R([...sag(yb, wb).reverse(), [cx - wt, yb - ht], [cx + wt, yb - ht * 0.92]]);
+    p.shadedFill(hatBody, col, mul(col, SH_FELT), light, wb, 0.35);
+    p.poly(hatBody, null, ow);
+    const deg = (a * 180) / Math.PI;
+    if (side) {
+      p.poly(R([[cx + 38 * u, yb - 1 * u], [cx + 72 * u, yb + 5 * u], [cx + 36 * u, yb + 6 * u]]), '#16171b', ow * 0.8);
+    } else {
+      const [px, py] = R([[cx + 3 * u * facing, yb + 2 * u]])[0];
+      p.ell(px, py, 34 * u, 0.055 * HH, '#16171b', ow * 0.8, 0, 180, deg);
+    }
+  } else if (o.hat === 'helmet' || o.hat === 'pickelhaube') {
+    const cut = crown + 0.32 * HH;
+    const n = hp.length;
+    const keep = (_x: number, y: number) => y < cut;
+    const startIdx = Math.max(0, hp.findIndex(([x, y], i) => keep(x, y) && !keep(hp[(i + n - 1) % n][0], hp[(i + n - 1) % n][1])));
+    const arc = [...hp.slice(startIdx), ...hp.slice(0, startIdx)]
+      .filter(([x, y]) => keep(x, y))
+      .map(([x, y]): Pt => [cx + (x - cx) * 1.12, hc + (y - hc) * 1.12 - 3 * u]);
+    if (arc.length > 2) {
+      const col = o.hat === 'pickelhaube' ? '#27272a' : o.cap || '#4b5563';
+      p.shadedFill(arc, col, mul(col, SH_FELT), light, H.a * 1.1, 0.4);
+      p.poly(arc, null, ow);
+      if (o.hat === 'pickelhaube') {
+        const sx = cx + (side ? -2 * u : 0);
+        const sy = crown - 6 * u;
+        p.poly([[sx - 10 * u, sy + 6 * u], [sx, sy - 30 * u], [sx + 10 * u, sy + 6 * u]], '#eab308', 2.4 * u);
+      }
+    }
   }
 };
 
@@ -1161,6 +1256,7 @@ export interface BodyFrontOpts {
   faceTint?: string;
   steamEars?: boolean;
   sweatDrop?: boolean;
+  hasCarriedObject?: boolean;
 }
 
 const drawPigLeg = (
@@ -1543,7 +1639,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
       : isWalky
       ? 0.02 * tall * Math.cos(2 * two * phase)
       : 0) + extraBob;
-  const torsoBot = mode === 'sit' ? sole - 0.2 * HH + extraBob * 0.4 : sole - Bd.legs * HH + bob;
+  const torsoBot = mode === 'sit' ? sole - 0.92 * HH + extraBob * 0.4 : sole - Bd.legs * HH + bob;
   const chin = torsoBot - Bd.torso * HH;
   const hc = chin - H.b;
   const crown = hc - H.b;
@@ -1562,11 +1658,11 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
   p.rot = null;
   if (mode === 'sit') {
     for (const side of [-1, 1]) {
-      const h: Pt = [300 + side * 15 * u, hipY];
-      const k: Pt = [300 + side * 36 * u, hipY + 0.2 * HH];
-      const f: Pt = [300 + side * 44 * u, sole - 8 * u];
+      const h: Pt = [300 + side * 14 * u, hipY];
+      const k: Pt = [300 + side * 28 * u, hipY + 0.18 * HH];
+      const f: Pt = [300 + side * 32 * u, sole - 8 * u];
       p.stroke(curve(h, k, f), legW, legCol);
-      footStroke(p, [f[0] - side * 2 * u, f[1]], [f[0] + side * 12 * u, f[1] - 5 * u], footW, footCol);
+      footStroke(p, [f[0] - side * 2 * u, f[1]], [f[0] + side * 12 * u, f[1] - 3 * u], footW, footCol);
     }
   } else if (mode === 'fall') {
     const legs: [Pt, Pt, Pt][] = [
@@ -1652,6 +1748,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
       case 'shoulder': return { pts: [S, [X(1.22 * T.a + 12 * u), S[1] + 0.34 * HH], [X(0.8 * T.a), S[1] + 0.02 * HH]], front: true };
       case 'chin': return { pts: [S, [X(1.15 * T.a + 6 * u), S[1] + 0.36 * HH], [300 + side * 0.35 * H.a, chin + 0.02 * HH]], front: true };
       case 'knee': return { pts: [S, [X(1.1 * T.a + 8 * u), S[1] + 0.34 * HH], [X(1.3 * T.a + 10 * u), torsoBot + 0.02 * HH]], front: false };
+      case 'reach': return { pts: [S, [X(1.18 * T.a + 14 * u), S[1] + 0.22 * HH], [X(1.05 * T.a + 28 * u), S[1] + 0.24 * HH]], front: true };
       default: return { pts: hang(side, side < 0 ? -sw : sw), front: false };
     }
   };
@@ -1662,6 +1759,17 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
         front: false,
       });
     }
+  } else if (mode === 'push') {
+    for (const side of [-1, 1]) {
+      const S = sh(side);
+      arms.push({
+        pts: [S, [tcx + side * (1.06 * T.a + 10 * u), S[1] + 0.32 * HH], [tcx + side * (0.78 * T.a), S[1] + 0.48 * HH]],
+        front: true,
+      });
+    }
+  } else if (opts.hasCarriedObject) {
+    arms.push({ pts: hang(-1, -sw), front: false });
+    arms.push(poseArm('reach', 1));
   } else if (mode === 'fall') {
     for (const side of [-1, 1]) {
       arms.push({
@@ -1686,7 +1794,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     } else if (wave !== undefined) {
       const S = sh(1);
       arms.push({ pts: [S, [tcx + 1.1 * T.a + 10 * u + 3 * u * wave, S[1] - 0.22 * HH], [tcx + 1.18 * T.a + 16 * u + 12 * u * wave, S[1] - 0.6 * HH]], front: false });
-    } else if (prop === 'icecream') {
+    } else if (prop === 'icecream' || prop === 'groceries') {
       const S = sh(1);
       arms.push({ pts: [S, [tcx + 1.05 * T.a + 4 * u, S[1] + 0.45 * HH], [tcx + 0.5 * T.a, S[1] + 0.4 * HH]], front: true });
     } else if (Array.isArray(prop)) {
@@ -1747,6 +1855,19 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     p.inkRing(sp, ow * 0.9, thick);
   } else {
     p.gradFill(tp, jacket, mul(jacket, SH_CLOTH), light);
+    if (o.coat) {
+      // Trenchcoat / overcoat tails extending past hip toward knees
+      const coatBottom = hipY + (sole - hipY) * 0.54;
+      const coatPoly: Pt[] = [
+        [tcx - 0.88 * T.a, torsoBot - 0.15 * HH],
+        [tcx + 0.88 * T.a, torsoBot - 0.15 * HH],
+        [tcx + 1.08 * T.a, coatBottom],
+        [tcx - 1.08 * T.a, coatBottom],
+      ];
+      p.gradFill(coatPoly, jacket, mul(jacket, SH_CLOTH), light);
+      p.poly(coatPoly, null, ow * 0.9);
+      p.stroke([[tcx + 4 * u * facing, torsoBot - 0.12 * HH], [tcx + 4 * u * facing, coatBottom]], 2.2 * u, INK);
+    }
     p.clip(tp, () => {
       if (o.species && o.species !== 'human' && !o.belt && !o.sash && !o.buttons) {
         if (o.species === 'robot') {
@@ -1778,6 +1899,26 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
       p.poly([[tcx + s * 0.55 * T.a, torsoBot - 0.3 * HH], [tcx + s * 0.75 * T.a, torsoBot + 0.05 * HH], [tcx + s * 0.45 * T.a, torsoBot + 0.02 * HH]], o.sash, 1.6 * u);
     }
     p.inkRing(tp, ow, thick);
+    if (o.collarUp) {
+      for (const s of [-1, 1]) {
+        p.poly(
+          [[tcx + s * 0.14 * T.a, chin + 0.1 * HH], [tcx + s * 0.62 * T.a, chin - 0.14 * HH], [tcx + s * 0.72 * T.a, chin + 0.16 * HH]],
+          shade(jacket, 0.85),
+          2.4 * u
+        );
+      }
+    }
+    if (o.badge) {
+      const bx = tcx - 0.42 * T.a + facing * 3 * u;
+      const by = chin + 0.36 * HH;
+      const starPts: Pt[] = [];
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const r = (i % 2 === 0 ? 7.5 : 3.8) * u;
+        starPts.push([bx + Math.cos(ang) * r, by + Math.sin(ang) * r]);
+      }
+      p.poly(starPts, o.badge, 1.8 * u);
+    }
   }
 
   for (const a of arms) {
@@ -1912,6 +2053,7 @@ export interface BodySideOpts {
   faceTint?: string;
   steamEars?: boolean;
   sweatDrop?: boolean;
+  hasCarriedObject?: boolean;
 }
 
 const drawMuzzleFlash = (p: Pen, B0: Pt, B1: Pt, u: number) => {
@@ -2041,9 +2183,36 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     legs.push({ ank: [300 + 38 * u, ankY], pitch: 0, near: false }, { ank: [300 + 46 * u, ankY], pitch: 0, near: true });
     lean += -2;
   } else if (mode === 'push') {
-    hipY = ankY - 0.87 * legLen;
-    legs.push({ ank: [300 - 0.5 * legLen, ankY], pitch: rad(-8), near: false }, { ank: [300 + 0.32 * legLen, ankY], pitch: 0, near: true });
-    lean += 14 * pose;
+    if (opts.phase !== undefined) {
+      const S = 0.72 * legLen;
+      const step = (ph: number) => {
+        const c = (((ph % 1) + 1) % 1);
+        const stanceFrac = 0.5;
+        if (c < stanceFrac) {
+          const s = c / stanceFrac;
+          return { x: S / 2 - S * s, h: 0, stance: true, s };
+        }
+        const s = (c - stanceFrac) / (1 - stanceFrac);
+        return { x: -S / 2 + S * s - (S / Math.PI) * Math.sin(2 * Math.PI * s), h: 20 * Math.sin(Math.PI * s), stance: false, s };
+      };
+      const nL = step(phase);
+      const fL = step(phase + 0.5);
+      const stance = nL.stance ? nL : fL;
+      const Leff = 0.94 * legLen;
+      hipY = ankY - Math.sqrt(Math.max(1, Leff * Leff - stance.x * stance.x)) + (2.5 * u * Math.sin(4 * Math.PI * phase));
+      for (const [L, near] of [
+        [fL, false],
+        [nL, true],
+      ] as const) {
+        legs.push({ ank: [300 + L.x * 0.92, ankY - L.h * 0.88], pitch: L.stance ? 0 : rad(20 * Math.sin(Math.PI * L.s)), near });
+      }
+      lean += 11 * pose;
+      nearFwd = nL.x / (S / 2);
+    } else {
+      hipY = ankY - 0.87 * legLen;
+      legs.push({ ank: [300 - 0.5 * legLen, ankY], pitch: rad(-8), near: false }, { ank: [300 + 0.32 * legLen, ankY], pitch: 0, near: true });
+      lean += 14 * pose;
+    }
   } else if (mode === 'swing') {
     hipY = SWING_HIP;
     const a = rad(60 * pose);
@@ -2172,6 +2341,9 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   } else if (armR === 'temple') {
     near = [S, [S[0] + 16 * u, S[1] + 0.02 * HH], [tcx + 0.9 * T.a, hc - 0.06 * HH]];
     far = null;
+  } else if (opts.hasCarriedObject || armR === 'reach') {
+    near = [S, [S[0] + 0.28 * HH, S[1] + 0.22 * HH], [S[0] + 0.58 * HH, S[1] + 0.26 * HH]];
+    far = null;
   } else if (mode === 'sit') {
     near = [S, [S[0] + 14 * u, S[1] + 0.38 * HH], [S[0] + 34 * u, torsoBot + 0.02 * HH]];
     far = [S, [S[0] + 10 * u, S[1] + 0.34 * HH], [S[0] + 28 * u, torsoBot + 0.04 * HH]];
@@ -2193,6 +2365,17 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
   }
   animalTail(p, o, hipY, tcx, T, u, HH, true, phase);
   p.gradFill(tp, jacket, mul(jacket, SH_CLOTH), light);
+  if (o.coat) {
+    const coatBottom = hipY + (sole - hipY) * 0.54;
+    const coatPoly: Pt[] = [
+      [tcx - 0.75 * T.a, torsoBot - 0.14 * HH],
+      [tcx + 0.8 * T.a, torsoBot - 0.14 * HH],
+      [tcx + 0.95 * T.a, coatBottom],
+      [tcx - 0.95 * T.a, coatBottom],
+    ];
+    p.gradFill(coatPoly, jacket, mul(jacket, SH_CLOTH), light);
+    p.poly(coatPoly, null, ow * 0.9);
+  }
   p.clip(tp, () => {
     if (o.species && o.species !== 'human' && !o.belt && !o.sash && !o.buttons) {
       if (o.species === 'robot') {
@@ -2213,6 +2396,12 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     }
   });
   p.inkRing(tp, ow, thick);
+  if (o.collarUp) {
+    p.poly([[tcx - 0.1 * T.a, chin + 0.08 * HH], [tcx + 0.35 * T.a, chin - 0.16 * HH], [tcx + 0.55 * T.a, chin + 0.12 * HH]], shade(jacket, 0.85), 2.2 * u);
+  }
+  if (o.badge) {
+    p.ell(tcx + 0.58 * T.a, chin + 0.34 * HH, 6.2 * u, 6.2 * u, o.badge, 1.8 * u);
+  }
   if (rifle) {
     p.band([B0, B1], '#7a4b2a', isAiming ? 5.6 * u : 5 * u, 1.5 * u, 'round');
     p.band([lerp2(B0, B1, isAiming ? 0.45 : 0.6), B1], '#64748b', isAiming ? 2.9 * u : 2.4 * u, 1.2 * u, 'round');

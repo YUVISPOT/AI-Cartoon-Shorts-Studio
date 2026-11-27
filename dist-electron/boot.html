@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Cartoon Shorts Studio — Starting</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #0B0D12;
+        color: #F3F4F6;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .panel {
+        width: 100%;
+        max-width: 460px;
+        background: #13161E;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 12px;
+        padding: 28px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 20px;
+      }
+      .badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #FBBF24;
+        font-weight: 700;
+        font-size: 16px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        color: #fff;
+      }
+      .sub {
+        margin: 3px 0 0;
+        font-size: 12px;
+        color: #94A3B8;
+      }
+      .status-box {
+        background: #0B0D12;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 14px;
+        margin-bottom: 16px;
+      }
+      .status-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        color: #E2E8F0;
+      }
+      .spinner {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 2px solid rgba(245, 158, 11, 0.25);
+        border-top-color: #F59E0B;
+        animation: spin 0.9s linear infinite;
+        flex-shrink: 0;
+      }
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+      .steps {
+        display: grid;
+        gap: 8px;
+        font-size: 12px;
+        color: #94A3B8;
+      }
+      .step {
+        display: flex;
+        justify-content: space-between;
+        font-family: ui-monospace, Consolas, monospace;
+      }
+      .step .ok { color: #34D399; }
+      .step .wait { color: #FBBF24; }
+      .step .err { color: #FB7185; }
+      .actions {
+        display: none;
+        margin-top: 16px;
+        gap: 8px;
+      }
+      .actions.visible { display: flex; }
+      button {
+        padding: 8px 14px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: #1C212E;
+        color: #F8FAFC;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.primary {
+        background: #F59E0B;
+        border-color: #F59E0B;
+        color: #090D16;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="panel">
+      <div class="brand">
+        <div class="badge">3D</div>
+        <div>
+          <h1>AI Cartoon Shorts Studio</h1>
+          <p class="sub">Initializing local desktop production services</p>
+        </div>
+      </div>
+
+      <div class="status-box">
+        <div class="status-line">
+          <div id="spinner" class="spinner"></div>
+          <span id="statusText">Starting local studio workspace...</span>
+        </div>
+      </div>
+
+      <div class="steps">
+        <div class="step"><span>1. Studio Backend</span><span id="sBackend" class="wait">STARTING</span></div>
+        <div class="step"><span>2. Dependencies (Blender / FFmpeg)</span><span id="sDeps" class="wait">PENDING</span></div>
+        <div class="step"><span>3. Local Blender Bridge</span><span id="sBridge" class="wait">PENDING</span></div>
+        <div class="step"><span>4. Internal Auto-Pairing</span><span id="sPair" class="wait">PENDING</span></div>
+      </div>
+
+      <div id="actions" class="actions">
+        <button id="retryBtn" class="primary" type="button">Retry Startup</button>
+        <button id="openBtn" type="button">Open Studio Anyway</button>
+      </div>
+    </main>
+
+    <script>
+      function renderState(st) {
+        if (!st) return;
+        document.getElementById('statusText').textContent = st.statusLabel || 'Starting...';
+        const setBadge = (id, text, cls) => {
+          const el = document.getElementById(id);
+          el.textContent = text;
+          el.className = cls;
+        };
+        if (st.backend && st.backend.running) setBadge('sBackend', 'READY :' + st.backend.port, 'ok');
+        else if (st.backend && st.backend.error) setBadge('sBackend', 'FAILED', 'err');
+
+        if (st.dependencies) {
+          const b = st.dependencies.items.find((i) => i.id === 'blender');
+          setBadge('sDeps', b && b.found ? 'BLENDER OK' : 'WEBGL FALLBACK', b && b.found ? 'ok' : 'wait');
+        }
+
+        if (st.bridge && st.bridge.running) setBadge('sBridge', 'READY :' + st.bridge.port, 'ok');
+        else if (st.phase === 'degraded') setBadge('sBridge', 'INACTIVE', 'wait');
+
+        if (st.bridge && st.bridge.paired) setBadge('sPair', 'PAIRED', 'ok');
+        else if (st.phase === 'degraded') setBadge('sPair', 'SKIPPED', 'wait');
+
+        if (st.phase === 'error') {
+          document.getElementById('spinner').style.display = 'none';
+          document.getElementById('actions').classList.add('visible');
+        }
+      }
+
+      if (window.desktopStudio) {
+        window.desktopStudio.getStartupState().then(renderState).catch(() => {});
+        window.desktopStudio.onStartupState(renderState);
+        document.getElementById('retryBtn').addEventListener('click', () => {
+          document.getElementById('actions').classList.remove('visible');
+          document.getElementById('spinner').style.display = 'block';
+          window.desktopStudio.restartServices();
+        });
+        document.getElementById('openBtn').addEventListener('click', () => {
+          window.desktopStudio.openBackendWindow?.();
+        });
+      }
+    </script>
+  </body>
+</html>

@@ -1,5 +1,4 @@
 import { GoogleGenAI, ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
-import { RICKY_CLIPS_STYLE_RULES } from '../src/shared/cinematicDirector';
 import { CHARACTER_CATALOG, hydrateCharacterFromAi, type AiCharacterAppearance } from '../src/engine/cast';
 import { globalAssetLibrary } from '../src/engine/assetLibrary';
 import {
@@ -31,18 +30,44 @@ import type {
   TimingSummary,
 } from '../src/shared/types';
 
+export function sanitizeApiKey(raw?: string): string {
+  if (typeof raw !== 'string') return '';
+  let key = raw.replace(/[\0\r\n]/g, '').trim();
+  const stripMatchingQuotes = (value: string): string => {
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      return value.slice(1, -1).trim();
+    }
+    return value;
+  };
+  key = stripMatchingQuotes(key);
+  if (/^GEMINI_API_KEY\s*=/i.test(key)) {
+    key = stripMatchingQuotes(key.replace(/^GEMINI_API_KEY\s*=/i, '').trim());
+  }
+  if (/^Bearer\s+/i.test(key)) {
+    key = stripMatchingQuotes(key.replace(/^Bearer\s+/i, '').trim());
+  }
+  return key;
+}
+
 export function getAiClient(apiVersion = 'v1beta'): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = sanitizeApiKey(process.env.GEMINI_API_KEY);
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error(
+    const err = new Error(
       'GEMINI_API_KEY is not configured. Add your Gemini API key in the Settings > Secrets panel (or .env) to run AI generation.'
-    );
+    ) as Error & { status?: number };
+    err.status = 400;
+    throw err;
   }
   return new GoogleGenAI({
     apiKey,
     apiVersion,
     httpOptions: {
       apiVersion,
+      timeout: 22000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -103,13 +128,93 @@ export function parseJsonFromGeminiResponse<T>(response: GenerateContentResponse
   }
 }
 
-function isFatalGeminiError(err: unknown): boolean {
+export function isAuthError(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  if (status === 401 || status === 403) return true;
   const msg = err instanceof Error ? err.message : String(err);
+  const lower = msg.toLowerCase();
   return (
-    msg.includes('GEMINI_API_KEY is not configured') ||
+    msg.includes('UNAUTHENTICATED') ||
+    msg.includes('ACCESS_TOKEN_TYPE_UNSUPPORTED') ||
     msg.includes('API_KEY_INVALID') ||
     msg.includes('PERMISSION_DENIED') ||
+    lower.includes('api key not valid') ||
+    lower.includes('api key expired') ||
+    lower.includes('invalid authentication credentials')
+  );
+}
+
+export function formatGeminiAuthError(err: unknown): Error & { status?: number } {
+  const msg = err instanceof Error ? err.message : String(err);
+  const lower = msg.toLowerCase();
+  const rawStatus = (err as { status?: number } | null)?.status;
+
+  if (
+    msg.includes('ACCESS_TOKEN_TYPE_UNSUPPORTED') ||
+    (lower.includes('api key not valid') && msg.includes('UNAUTHENTICATED'))
+  ) {
+    const out = new Error(
+      'Gemini API authentication failed (401 ACCESS_TOKEN_TYPE_UNSUPPORTED): generativelanguage.googleapis.com rejected the active GEMINI_API_KEY. If your key starts with "AQ.", change its Google Cloud API restriction from "Gemini API" to "Generative Language API", or replace it with a valid Gemini Developer API key in Settings > Secrets (not a Vertex-only Express key or OAuth token).'
+    ) as Error & { status?: number };
+    out.status = 401;
+    return out;
+  }
+
+  if (
+    rawStatus === 401 ||
+    msg.includes('UNAUTHENTICATED') ||
+    msg.includes('API_KEY_INVALID') ||
+    lower.includes('api key not valid') ||
+    lower.includes('api key expired') ||
+    lower.includes('invalid authentication credentials')
+  ) {
+    const out = new Error(
+      'Gemini API key is invalid or unauthorized. Verify GEMINI_API_KEY in Settings > Secrets is an active Gemini Developer API key enabled for Generative Language API.'
+    ) as Error & { status?: number };
+    out.status = 401;
+    return out;
+  }
+
+  if (rawStatus === 403 || msg.includes('PERMISSION_DENIED')) {
+    const out = new Error(
+      'Gemini API permission denied (403). Ensure the Generative Language API is enabled for your API key in Settings > Secrets.'
+    ) as Error & { status?: number };
+    out.status = 403;
+    return out;
+  }
+
+  const out = new Error(msg || 'Gemini API authentication error.') as Error & { status?: number };
+  out.status = rawStatus || 401;
+  return out;
+}
+
+function isFatalGeminiError(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    isAuthError(err) ||
+    status === 404 ||
+    msg.includes('GEMINI_API_KEY is not configured') ||
     msg.includes('NOT_FOUND')
+  );
+}
+
+export function isTransientUnavailableError(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  if (status === 502 || status === 503 || status === 504 || status === 408) return true;
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes('503') ||
+    msg.includes('"status":"unavailable"') ||
+    msg.includes('status": "unavailable"') ||
+    msg.includes('currently experiencing high demand') ||
+    msg.includes('service unavailable') ||
+    msg.includes('overloaded') ||
+    msg.includes('temporarily unavailable') ||
+    msg.includes('timed out') ||
+    msg.includes('timeout') ||
+    msg.includes('etimedout') ||
+    msg.includes('econnreset')
   );
 }
 
@@ -187,6 +292,8 @@ export interface GeminiRetryOptions {
   pacing?: boolean;
 }
 
+const unavailableModelUntil = new Map<string, number>();
+
 export async function withGeminiRetry<T>(
   operationName: string,
   fn: (attempt: number, model: string) => Promise<T>,
@@ -194,8 +301,11 @@ export async function withGeminiRetry<T>(
 ): Promise<T> {
   const opts: GeminiRetryOptions =
     typeof options === 'number' ? { maxAttempts: options, maxNonRateLimitAttempts: options } : options;
-  const models = opts.models?.length ? opts.models : DEFAULT_TEXT_RETRY_MODELS;
-  const maxAttempts = opts.maxAttempts ?? models.length;
+  const rawModels = opts.models?.length ? opts.models : DEFAULT_TEXT_RETRY_MODELS;
+  const now = Date.now();
+  const readyModels = rawModels.filter((m) => (unavailableModelUntil.get(m) ?? 0) <= now);
+  const models = readyModels.length > 0 ? readyModels : Array.from(new Set(rawModels));
+  const maxAttempts = Math.min(opts.maxAttempts ?? models.length, models.length);
   const maxNonRateLimitAttempts = opts.maxNonRateLimitAttempts ?? Math.min(2, maxAttempts);
   const usePacing = opts.pacing !== false;
 
@@ -204,24 +314,37 @@ export async function withGeminiRetry<T>(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const model = models[Math.min(attempt - 1, models.length - 1)];
+    if (attempt > 1 && (unavailableModelUntil.get(model) ?? 0) > Date.now() && readyModels.length > 0) {
+      continue;
+    }
     try {
-      return await (usePacing ? scheduleGeminiCall(() => fn(attempt, model)) : fn(attempt, model));
+      const result = await (usePacing ? scheduleGeminiCall(() => fn(attempt, model)) : fn(attempt, model));
+      unavailableModelUntil.delete(model);
+      return result;
     } catch (err) {
       lastErr = err;
       if (isFatalGeminiError(err)) {
         break;
       }
       const rateLimited = isRateLimitError(err);
+      const transientUnavailable = isTransientUnavailableError(err);
+      if (transientUnavailable) {
+        unavailableModelUntil.set(model, Date.now() + 90_000);
+      }
+      const hasNextDistinctModel = models.slice(attempt).some((m) => m !== model);
       if (rateLimited && isZeroQuotaError(err)) {
-        const nextDistinctModel = models.slice(attempt).find((m) => m !== model);
-        if (!nextDistinctModel) {
+        if (!hasNextDistinctModel) {
           break;
         }
       }
       if (!rateLimited) {
-        nonRateLimitFailures++;
-        if (nonRateLimitFailures >= maxNonRateLimitAttempts) {
-          break;
+        if (transientUnavailable && hasNextDistinctModel) {
+          // Jump immediately to backup models without counting duplicate attempts against nonRateLimitFailures
+        } else {
+          nonRateLimitFailures++;
+          if (nonRateLimitFailures >= maxNonRateLimitAttempts) {
+            break;
+          }
         }
       }
       if (attempt === maxAttempts) {
@@ -230,13 +353,19 @@ export async function withGeminiRetry<T>(
       const hintedMs = rateLimited ? parseRetryDelayMs(err) : null;
       const backoffMs = rateLimited
         ? hintedMs ?? Math.min(12000, 2200 * Math.pow(2, attempt - 1) + Math.round(Math.random() * 450))
-        : 900 * attempt;
+        : transientUnavailable
+          ? 250
+          : 900 * attempt;
       if (rateLimited) {
         geminiNextAllowedAt = Math.max(geminiNextAllowedAt, Date.now() + backoffMs);
       } else {
         await delay(backoffMs);
       }
     }
+  }
+
+  if (isAuthError(lastErr)) {
+    throw formatGeminiAuthError(lastErr);
   }
 
   if (isZeroQuotaError(lastErr)) {
@@ -257,7 +386,12 @@ export async function withGeminiRetry<T>(
   }
 
   const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
-  throw new Error(msg || `${operationName} failed after ${maxAttempts} attempts.`);
+  const out = new Error(msg || `${operationName} failed after ${maxAttempts} attempts.`) as Error & { status?: number };
+  const lastStatus = (lastErr as { status?: number } | null)?.status;
+  if (typeof lastStatus === 'number' && lastStatus >= 400 && lastStatus < 600) {
+    out.status = lastStatus;
+  }
+  throw out;
 }
 
 export async function generateIdeas(params: {
@@ -368,7 +502,7 @@ Requirements:
   4. Pivot / Twist ("You see..." or surprising truth)
   5. Payoff & Satisfying Closing Line${scriptDirective}
 - Also return a concise visualPlanSummary (2-3 sentences describing visual progression) and pick the best matching 3D environment biome from:
-  mountain_village, town_square, bridge_river, castle_cliff, desert_dunes, lab_workshop, island_coast`,
+  mountain_village, town_square, bridge_river, castle_cliff, desert_dunes, lab_workshop, island_coast, supermarket, highway_gas_station, historic_street`,
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
@@ -387,6 +521,9 @@ Requirements:
                 'desert_dunes',
                 'lab_workshop',
                 'island_coast',
+                'supermarket',
+                'highway_gas_station',
+                'historic_street',
               ],
             },
           },
@@ -512,6 +649,12 @@ const BIOME_ANCHORS: Record<EnvironmentBiome, string> = {
     'Enclosed workshop interior with back wall at z=-12, side walls at x=±16, wooden workbench obstacle at x=-3.8..3.8, z=-3.8..-1.2 (coil at (-2,-2.5), glowing orb at (2,-2.5)). Place actors in front of bench (z=-0.5..14, x=-9..9) and keep ALL cameras strictly INSIDE the room: x=-13..13, z=-10..21, y=1.2..9.0.',
   island_coast:
     'Grassy green coastal island centered at (0, 8) spanning x=-22..22, z=-14..28 surrounded by sandy beach and open sea water at z<-24 and |x|>26. Place land actors, armies, camps, tents, and potato patches compactly on dry central land (x=-5..5, z=4..12) so everything fits inside vertical 9:16 framing. Place warships and boats in open deep water (x=-9.5..9.5, z=-34..-58, staggered >=15m apart, scale ~0.95) rotated broadside (rotY ~ ±0.88).',
+  supermarket:
+    'Enclosed bright 3D supermarket interior with back refrigerated wall at z=-12.5, side walls at x=±14.2, stocked gondola aisle shelves along x=±6.2 (z=-2.5..8.5). Keep actors in open central aisles (x=-4.5..4.5, z=-8..16) and keep cameras strictly inside the store (x=-12..12, z=-10..20, y=1.1..5.2). Stage shopping_cart, shelf, checkout_counter, door, chair, and pickup_item props for interactive scenes.',
+  highway_gas_station:
+    'Isolated 1990s roadside highway gas station at night. Two-lane asphalt road along z=4..12, station building & convenience storefront around x=-3.2, z=-7.5, canopy island with fuel_pump around x=-2.2..0.4, z=-2.6, old parked car_sedan around (-4.2, 0.2), sheriff police_car near (1.6, 6.2), flickering streetlight (flicker:true) around (5.8, -0.4). Keep actors at z=-1..5 and cameras at z=5..14 looking toward the station, parked car, or streetlight.',
+  historic_street:
+    'Wide historic European/colonial cobblestone boulevard (road x=-4.65..4.65, raised 0.18m cut-stone sidewalks at |x|=5.0..9.2, multi-story historic_building facades at |x|>=9.0). Stage marching soldier crowds down the central road (x=-3.5..3.5, count 80..180, mode:"march") and watching civilian crowds along BOTH sidewalks (left x~-5.9, right x~+5.9). Keep ALL cameras strictly INSIDE the boulevard corridor (x=-2.8..2.8, y=3.0..5.6, z=11..19) looking down the cobblestone street toward (0, 1.4, -6).',
 };
 
 export interface RawShotPlanResponse {
@@ -607,6 +750,12 @@ function buildBaseShotPlan(params: {
         ? 16
         : chosenBiome === 'lab_workshop'
         ? 3
+        : chosenBiome === 'supermarket'
+        ? 6
+        : chosenBiome === 'highway_gas_station'
+        ? 4
+        : chosenBiome === 'historic_street'
+        ? 2
         : chosenBiome === 'mountain_village'
         ? 38
         : chosenBiome === 'island_coast'
@@ -638,9 +787,13 @@ function buildBaseShotPlan(params: {
           id: c.id || `crowd_${idx}_${cIdx}`,
           label: c.label || 'Soldier Formation',
           faction: c.faction,
+          role: c.role,
+          formation: c.formation,
+          side: c.side,
+          scaleCategory: c.scaleCategory,
           presetId: c.presetId,
           outfit: c.outfit,
-          count: Math.max(1, Math.min(24, Math.round(c.count || 5))),
+          count: Math.max(1, Math.min(400, Math.round(c.count || 5))),
           originX: typeof c.originX === 'number' && Number.isFinite(c.originX) ? c.originX : 0,
           originZ: typeof c.originZ === 'number' && Number.isFinite(c.originZ) ? c.originZ : defaultZ,
           dirX: typeof c.dirX === 'number' && Number.isFinite(c.dirX) ? c.dirX : undefined,
@@ -669,6 +822,7 @@ function buildBaseShotPlan(params: {
             label: o.label,
             assetId: o.assetId,
             imageUrl: o.imageUrl,
+            ...(typeof o.flicker === 'boolean' ? { flicker: o.flicker } : {}),
           }))
         : undefined;
 
@@ -819,6 +973,10 @@ const SHOT_ITEM_SCHEMA = {
         properties: {
           label: { type: Type.STRING },
           faction: { type: Type.STRING, enum: ['american', 'british', 'german', 'neutral'] },
+          role: { type: Type.STRING, enum: ['soldier', 'civilian', 'noble', 'worker'] },
+          formation: { type: Type.STRING, enum: ['march_column', 'ranks', 'line_sidewalk', 'scatter'] },
+          side: { type: Type.STRING, enum: ['center', 'left_sidewalk', 'right_sidewalk'] },
+          scaleCategory: { type: Type.STRING, enum: ['single', 'pair', 'small_group', 'crowd', 'army', 'massive_gathering'] },
           count: { type: Type.NUMBER },
           originX: { type: Type.NUMBER },
           originZ: { type: Type.NUMBER },
@@ -840,7 +998,14 @@ const SHOT_ITEM_SCHEMA = {
         properties: {
           kind: {
             type: Type.STRING,
-            enum: ['warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document', 'flag', 'cannon', 'tree', 'crate', 'lantern', 'boulder', 'table', 'newspaper', 'sign', 'thermometer', 'train_track'],
+            enum: [
+              'warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document',
+              'flag', 'cannon', 'tree', 'crate', 'lantern', 'boulder', 'table', 'newspaper',
+              'sign', 'thermometer', 'train_track', 'shopping_cart', 'shelf', 'checkout_counter',
+              'door', 'chair', 'bench', 'pickup_item', 'gas_station', 'fuel_pump', 'car_sedan',
+              'police_car', 'streetlight', 'historic_building', 'payphone', 'trash_bin',
+              'barricade', 'banner', 'stone_wall', 'gate_arch', 'pagoda_roof', 'arrow_cart', 'torch',
+            ],
           },
           x: { type: Type.NUMBER },
           z: { type: Type.NUMBER },
@@ -848,6 +1013,7 @@ const SHOT_ITEM_SCHEMA = {
           rotY: { type: Type.NUMBER },
           faction: { type: Type.STRING, enum: ['american', 'british', 'german', 'neutral'] },
           label: { type: Type.STRING },
+          flicker: { type: Type.BOOLEAN },
         },
         required: ['kind', 'x', 'z'],
       },
@@ -909,7 +1075,7 @@ const CHARACTER_ITEM_SCHEMA = {
         skinColor: { type: Type.STRING },
         hairColor: { type: Type.STRING },
         beardColor: { type: Type.STRING },
-        hat: { type: Type.STRING, enum: ['shako', 'shako_tall', 'cap', 'hair', 'long_hair', 'tophat', 'bonnet', 'crown', 'chef', 'none'] },
+        hat: { type: Type.STRING, enum: ['shako', 'shako_tall', 'cap', 'hair', 'long_hair', 'tophat', 'bonnet', 'crown', 'chef', 'stetson', 'fedora', 'kepi', 'pickelhaube', 'helmet', 'flat_cap', 'straw_hat', 'none'] },
         build: { type: Type.STRING, enum: ['adult', 'stout', 'kid'] },
         hasMoustache: { type: Type.BOOLEAN },
       },
@@ -920,6 +1086,16 @@ const CHARACTER_ITEM_SCHEMA = {
   },
   required: ['id', 'name', 'role', 'presetId', 'visualDescription', 'identityType'],
 };
+
+const REFERENCE_STYLE_PROMPT = `
+REFERENCE STYLE (ink explainer — overrides any conflicting shot-scale guidance below):
+- Cut like a viral explainer: a new composition every ~2-3 seconds; the camera is ALWAYS moving (push_in, dolly_smooth, pan_orbit, tracking), never static.
+- Favor tight shots: character close-ups (camera 2.2-4m, fov 32-36) on faces reacting, and MACRO PROP INSERTS (camera 1.3-2m, fov 28-32) on the mechanism, weapon, document or object the narration is explaining. Use wide establishing shots sparingly, mainly to open a new place.
+- Open on a close-up of the main character with the key prop; escalate each beat a little bigger than the last; land the climax on a macro insert or reveal.
+- Let lighting follow the story (day -> night/rain -> morning) and use transition 'dissolve' at those changes.
+- Show scale with crowds[] of identical soldiers/workers behind the hero when the narration mentions armies or crowds.
+- Staging: stage foreground, midground and background layers in every shot.
+`;
 
 export async function generateShotPlan(params: {
   title: string;
@@ -932,9 +1108,11 @@ export async function generateShotPlan(params: {
   targetDurationSec: number;
   musicMood: ShotPlan['musicMood'];
   agentDirectives?: string;
+  visualStyle?: 'default' | 'ink_explainer_3d';
 }): Promise<ShotPlan> {
   const ai = getAiClient();
   const fps = 30;
+  const referenceStyleBlock = params.visualStyle === 'ink_explainer_3d' ? REFERENCE_STYLE_PROMPT : '';
 
   let phraseWindows: PhraseWindow[] = [];
   if (params.timing?.phrases?.length) {
@@ -1052,7 +1230,7 @@ ${params.script}
 ${activeBiomePrompt}
 Total Frames: ${totalFrames} at ${fps} FPS.
 Cast Guidance: ${lockedCastPrompt}
-${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${repairBlock}
+${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${referenceStyleBlock}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${repairBlock}
 Phrase Windows & Sentence-Level Visual Requirements (produce EXACTLY 1 shot for EACH index listed below; keep each index number exact):
 ${formatSentenceRequirements(batchWindows, deterministicAnalyses)}
 
@@ -1077,8 +1255,7 @@ Strict Visual Completeness & Framing Rules:
    - VIRAL SHORTS VISUAL PUNCH: Use Dutch-angle rollDeg (±5..12) on dramatic/shock/climax beats, 'whip' transitions for rapid location jumps, actor faceTint ('purple'|'red') + steamEars:true for extreme anger/rage, sweatDrop:true for tension/worry, readable 'newspaper'/'sign' sceneObjects with bold label text when headlines or signs appear, and fxHints 'explosion' or 'heat' for fiery/thermal climaxes.
    - Wide fleet/army/camp scenes: elevated 3/4 crane/overlook (distance 26m..45m, camera height 9m..13.5m, fov 44..48) looking slightly down across shore troops toward separated broadside warships in open sea.
    - Medium action/shooting/confrontation scenes: 3/4 diagonal angle (cam X offset ±0.8m..±1.5m, distance 10m..14m, fov 40..42, look Y ~1.05m for humans, ~0.62m for low animals) keeping shooter + target + props framed above the bottom 15% caption band.
-   - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk or face (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.
-9. ${RICKY_CLIPS_STYLE_RULES}`,
+   - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk or face (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.`,
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             responseMimeType: 'application/json',
@@ -1096,6 +1273,9 @@ Strict Visual Completeness & Framing Rules:
                         'desert_dunes',
                         'lab_workshop',
                         'island_coast',
+                        'supermarket',
+                        'highway_gas_station',
+                        'historic_street',
                       ],
                     },
                     twistFrame: { type: Type.NUMBER },
@@ -1144,8 +1324,13 @@ Strict Visual Completeness & Framing Rules:
     try {
       return await runBatch(batchWindows, options);
     } catch (err) {
-      // Never split on fatal or rate-limit errors (splitting multiplies API calls and worsens 429s)
-      if (isFatalGeminiError(err) || isRateLimitError(err) || batchWindows.length <= 3) {
+      // Never split on fatal, rate-limit, or upstream 503 unavailability errors
+      if (
+        isFatalGeminiError(err) ||
+        isRateLimitError(err) ||
+        isTransientUnavailableError(err) ||
+        batchWindows.length <= 3
+      ) {
         throw err;
       }
       const mid = Math.ceil(batchWindows.length / 2);
@@ -1326,8 +1511,7 @@ Target Scene to Regenerate:
 - Next Scene Summary: ${nextShot ? `Shot ${shotIndex + 2} ("${nextShot.title}", angle=${nextShot.cameraAngle}, move=${nextShot.cameraMovement}, lighting=${nextShot.lighting}): ${nextShot.sceneDescription}` : 'None (this is the final payoff)'}
 - Current Staging (for reference): "${existingShot.title}" — ${existingShot.sceneDescription}
 ${params.instruction?.trim() ? `- Director's New Instruction for this Scene: "${params.instruction.trim()}"\n` : '- Make a fresh, more vivid and expressive staging/camera angle contrasting cleanly in shot scale and camera movement from its neighbors while staying 100% faithful to the narration.\n'}
-Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates, contrast scale/angle against adjacent shots (mix wide/medium/close-up, use camVia curved arcs, lookAtTargetId eye-lines, and motivated transition/energy), populate crowds[] for armies/soldiers and sceneObjects[] for ships/tents/crops/desk, and frame clearly for vertical 9:16.
-${RICKY_CLIPS_STYLE_RULES}`,
+Return a single JSON object containing { shot } with index=${shotIndex}. Respect the biome's safe stage coordinates, contrast scale/angle against adjacent shots (mix wide/medium/close-up, use camVia curved arcs, lookAtTargetId eye-lines, and motivated transition/energy), populate crowds[] for armies/soldiers and sceneObjects[] for ships/tents/crops/desk, and frame clearly for vertical 9:16.`,
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
@@ -1361,6 +1545,12 @@ ${RICKY_CLIPS_STYLE_RULES}`,
       ? 16
       : chosenBiome === 'lab_workshop'
       ? 3
+      : chosenBiome === 'supermarket'
+      ? 6
+      : chosenBiome === 'highway_gas_station'
+      ? 4
+      : chosenBiome === 'historic_street'
+      ? 2
       : chosenBiome === 'mountain_village'
       ? 38
       : chosenBiome === 'island_coast'

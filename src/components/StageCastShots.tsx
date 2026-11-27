@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Eye, Loader2, Plus, RefreshCw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
 import { CHARACTER_CATALOG } from '../engine/cast';
+import { placeObjectCollisionFree } from '../engine/worldModules';
 import type {
   AgentAssignment,
   AgentRoleId,
   ArmPoseId,
   CameraMovementType,
+  CameraShotType,
   CharacterDef,
   EnvironmentBiome,
   ExpressionId,
+  LightingEmotion,
   LightPresetId,
   ProductionArtDirection,
   Project,
+  SceneObjectKind,
   SfxCueKind,
   ShotActorPlacement,
   ShotPlan,
@@ -38,9 +42,50 @@ const BIOME_OPTIONS: { id: EnvironmentBiome; label: string }[] = [
   { id: 'desert_dunes', label: 'Desert Dunes & Oasis' },
   { id: 'lab_workshop', label: 'Inventor Workshop' },
   { id: 'island_coast', label: 'Island Coastline & Sea' },
+  { id: 'supermarket', label: '3D Supermarket Interior' },
+  { id: 'highway_gas_station', label: '1994 Roadside Gas Station' },
+  { id: 'historic_street', label: 'Historic City Boulevard' },
 ];
 
 const LIGHT_OPTIONS: LightPresetId[] = ['day', 'morning', 'golden', 'night', 'memory'];
+const SHOT_TYPE_OPTIONS: { id: CameraShotType | ''; label: string }[] = [
+  { id: '', label: 'Auto (Director)' },
+  { id: 'establishing', label: 'Establishing' },
+  { id: 'two_shot', label: 'Two-Shot' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'ots', label: 'Over-the-Shoulder' },
+  { id: 'closeup', label: 'Close-Up' },
+  { id: 'reaction', label: 'Reaction' },
+  { id: 'tracking', label: 'Tracking Follow' },
+];
+const EMOTION_OPTIONS: LightingEmotion[] = [
+  'neutral',
+  'warm_joy',
+  'suspense',
+  'tension',
+  'triumph',
+  'mystery',
+  'comedy',
+  'shock',
+];
+const FUNCTIONAL_PROP_KINDS: { kind: SceneObjectKind; label: string; flicker?: boolean }[] = [
+  { kind: 'shopping_cart', label: 'Shopping Cart' },
+  { kind: 'shelf', label: 'Grocery Shelf' },
+  { kind: 'checkout_counter', label: 'Checkout Counter' },
+  { kind: 'gas_station', label: 'Gas Station' },
+  { kind: 'fuel_pump', label: 'Fuel Pump' },
+  { kind: 'car_sedan', label: 'Old Sedan' },
+  { kind: 'police_car', label: 'Sheriff Cruiser' },
+  { kind: 'streetlight', label: 'Flickering Streetlight', flicker: true },
+  { kind: 'historic_building', label: 'Historic Building' },
+  { kind: 'banner', label: 'Banner' },
+  { kind: 'barricade', label: 'Barricade' },
+  { kind: 'cart', label: 'Wooden Cart' },
+  { kind: 'door', label: 'Door' },
+  { kind: 'chair', label: 'Chair' },
+  { kind: 'bench', label: 'Bench' },
+  { kind: 'pickup_item', label: 'Pickup Item' },
+];
 const MOVE_OPTIONS: CameraMovementType[] = [
   'push_in',
   'pull_back',
@@ -123,7 +168,12 @@ export function StageCastShots({
   onAdvanceToPreview,
 }: StageCastShotsProps) {
   const plan = project.shotPlan;
-  const [biome, setBiome] = useState<EnvironmentBiome>(plan?.biome || 'town_square');
+  const resolvedBiome: EnvironmentBiome =
+    (plan?.shots?.length ? plan.biome : undefined) ||
+    project.analysis?.recommendedBiome ||
+    plan?.biome ||
+    'town_square';
+  const [biome, setBiome] = useState<EnvironmentBiome>(resolvedBiome);
   const [selectedShotIdx, setSelectedShotIdx] = useState(0);
   const [generating, setGenerating] = useState(false);
   const [regeneratingShot, setRegeneratingShot] = useState(false);
@@ -139,8 +189,13 @@ export function StageCastShots({
   const activeShot: ShotSpec | undefined = shots[selectedShotIdx] || shots[0];
 
   useEffect(() => {
-    setBiome(plan?.biome || 'town_square');
-  }, [project.id, plan?.biome]);
+    setBiome(
+      (plan?.shots?.length ? plan.biome : undefined) ||
+        project.analysis?.recommendedBiome ||
+        plan?.biome ||
+        'town_square'
+    );
+  }, [project.id, plan?.biome, plan?.shots?.length, project.analysis?.recommendedBiome]);
 
   useEffect(() => {
     setDraftArt(plan?.artDirection);
@@ -299,6 +354,18 @@ export function StageCastShots({
                 {b.label}
               </option>
             ))}
+          </select>
+          <select
+            value={(draftArt ?? plan?.artDirection)?.visualStyle === 'ink_explainer_3d' ? 'ink_explainer_3d' : 'default'}
+            onChange={(e) => {
+              const visualStyle = e.target.value as 'default' | 'ink_explainer_3d';
+              updatePlan({ artDirection: { ...(draftArt ?? plan?.artDirection ?? {}), visualStyle } });
+            }}
+            title="Regenerate the shot plan after changing this"
+            className="rounded bg-[#13161E] border border-white/[0.12] px-3 py-2 text-xs text-white"
+          >
+            <option value="ink_explainer_3d">Reference look (tight beats, moving camera)</option>
+            <option value="default">Classic look</option>
           </select>
           <button
             type="button"
@@ -618,6 +685,58 @@ export function StageCastShots({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-[11px] text-slate-400">Shot Framing Preset</label>
+                  <select
+                    aria-label="Shot Framing Preset"
+                    value={activeShot.shotType || ''}
+                    onChange={(e) =>
+                      patchShot(selectedShotIdx, {
+                        shotType: e.target.value ? (e.target.value as CameraShotType) : undefined,
+                      })
+                    }
+                    className="w-full rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white"
+                  >
+                    {SHOT_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.id || 'auto'} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] text-slate-400">Lighting Emotion</label>
+                  <select
+                    aria-label="Lighting Emotion"
+                    value={activeShot.emotion || 'neutral'}
+                    onChange={(e) => patchShot(selectedShotIdx, { emotion: e.target.value as LightingEmotion })}
+                    className="w-full rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white"
+                  >
+                    {EMOTION_OPTIONS.map((em) => (
+                      <option key={em} value={em}>
+                        {em.replace('_', ' ')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] text-slate-400">Character Style</label>
+                  <select
+                    aria-label="Character Style"
+                    value="2d"
+                    onChange={() => {
+                      if (!plan) return;
+                      void onUpdateShotPlan({ ...plan, rigMode: '2d' });
+                    }}
+                    disabled
+                    className="w-full rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white disabled:opacity-80"
+                  >
+                    <option value="2d">2D Illustrated Character (Hybrid 2D/3D)</option>
+                  </select>
+                </div>
+              </div>
+
               {/* Camera Coordinates */}
               <div className="grid grid-cols-2 gap-3 text-[11px]">
                 <div className="rounded bg-[#0B0D12] border border-white/[0.06] p-2.5 space-y-1.5">
@@ -814,6 +933,64 @@ export function StageCastShots({
                           ))}
                         </select>
                       </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          aria-label={`Actor ${aIdx + 1} interaction`}
+                          value={act.interaction?.kind || ''}
+                          onChange={(e) => {
+                            const kind = e.target.value as NonNullable<ShotActorPlacement['interaction']>['kind'] | '';
+                            const next = activeShot.actors.map((a, i) =>
+                              i === aIdx
+                                ? {
+                                    ...a,
+                                    interaction: kind
+                                      ? {
+                                          kind,
+                                          objectId:
+                                            a.interaction?.objectId ||
+                                            activeShot.sceneObjects?.[0]?.id,
+                                        }
+                                      : undefined,
+                                  }
+                                : a
+                            );
+                            patchShot(selectedShotIdx, { actors: next });
+                          }}
+                          className="rounded bg-[#13161E] border border-white/[0.1] px-2 py-1.5 text-white"
+                        >
+                          <option value="">Interaction: None</option>
+                          <option value="pickup">Interact: Pick Up Object</option>
+                          <option value="push_cart">Interact: Push Cart</option>
+                          <option value="open_door">Interact: Open Door</option>
+                          <option value="sit_on">Interact: Sit On Seat</option>
+                          <option value="talk_to">Interact: Look / Talk To</option>
+                        </select>
+                        {act.interaction?.kind && (activeShot.sceneObjects?.length || 0) > 0 ? (
+                          <select
+                            aria-label={`Actor ${aIdx + 1} target object`}
+                            value={act.interaction.objectId || ''}
+                            onChange={(e) => {
+                              const next = activeShot.actors.map((a, i) =>
+                                i === aIdx && a.interaction
+                                  ? { ...a, interaction: { ...a.interaction, objectId: e.target.value || undefined } }
+                                  : a
+                              );
+                              patchShot(selectedShotIdx, { actors: next });
+                            }}
+                            className="rounded bg-[#13161E] border border-white/[0.1] px-2 py-1.5 text-white"
+                          >
+                            <option value="">Auto-match nearest object</option>
+                            {(activeShot.sceneObjects || []).map((obj, oIdx) => {
+                              const oid = obj.id || `${obj.kind}_${oIdx}`;
+                              return (
+                                <option key={oid} value={oid}>
+                                  Target: {obj.label || obj.kind} ({oid})
+                                </option>
+                              );
+                            })}
+                          </select>
+                        ) : null}
+                      </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
                           <label className="flex items-center gap-1.5">
@@ -875,22 +1052,100 @@ export function StageCastShots({
                 </div>
               </div>
 
-              {(activeShot.crowds?.length || activeShot.sceneObjects?.length) ? (
-                <div className="rounded bg-[#0B0D12] border border-white/[0.06] px-3 py-2 text-[11px] text-slate-300 flex flex-wrap items-center gap-3">
-                  {activeShot.crowds?.length ? (
+              <div className="rounded bg-[#0B0D12] border border-white/[0.06] px-3 py-2.5 text-[11px] text-slate-300 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {activeShot.crowds?.length ? (
+                      <span>
+                        <strong className="text-amber-300">Formations:</strong>{' '}
+                        {activeShot.crowds.map((c) => `${c.label} (${c.count})`).join(', ')}
+                      </span>
+                    ) : null}
                     <span>
-                      <strong className="text-amber-300">Formations:</strong>{' '}
-                      {activeShot.crowds.map((c) => `${c.label} (${c.count})`).join(', ')}
+                      <strong className="text-amber-300">Scene Props & Landmarks ({activeShot.sceneObjects?.length || 0})</strong>
                     </span>
-                  ) : null}
-                  {activeShot.sceneObjects?.length ? (
-                    <span>
-                      <strong className="text-amber-300">Scene Assets:</strong>{' '}
-                      {activeShot.sceneObjects.map((o) => o.label || o.kind).join(', ')}
-                    </span>
-                  ) : null}
+                  </div>
                 </div>
-              ) : null}
+                {(activeShot.sceneObjects?.length || 0) > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeShot.sceneObjects!.map((obj, oIdx) => (
+                      <div
+                        key={obj.id || `${obj.kind}_${oIdx}`}
+                        className="flex items-center gap-1.5 rounded border border-white/[0.1] bg-[#13161E] px-2 py-1 text-[10px] text-slate-200"
+                      >
+                        <span>{obj.label || obj.kind}</span>
+                        {obj.kind === 'streetlight' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = activeShot.sceneObjects!.map((o, idx) =>
+                                idx === oIdx ? { ...o, flicker: !o.flicker } : o
+                              );
+                              patchShot(selectedShotIdx, { sceneObjects: next });
+                            }}
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono ${
+                              obj.flicker
+                                ? 'bg-amber-500/25 text-amber-300 border border-amber-400/40'
+                                : 'bg-white/[0.06] text-slate-400'
+                            }`}
+                          >
+                            {obj.flicker ? 'Flicker ON' : 'Steady'}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = activeShot.sceneObjects!.filter((_, idx) => idx !== oIdx);
+                            patchShot(selectedShotIdx, { sceneObjects: next });
+                          }}
+                          className="text-slate-500 hover:text-rose-400 ml-0.5"
+                          aria-label={`Remove prop ${obj.label || obj.kind}`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-slate-500 font-mono">Add Prop:</span>
+                  {FUNCTIONAL_PROP_KINDS.map((fp) => (
+                    <button
+                      key={fp.kind}
+                      type="button"
+                      onClick={() => {
+                        const existing = activeShot.sceneObjects || [];
+                        const anchor = activeShot.actors[0];
+                        const rawCandidate = {
+                          id: `${fp.kind}_${activeShot.index}_${existing.length}`,
+                          kind: fp.kind,
+                          label: fp.label,
+                          ...(fp.flicker ? { flicker: true } : {}),
+                          x: (anchor?.x ?? activeShot.camStartLook[0]) + 1.4,
+                          z: (anchor?.z ?? activeShot.camStartLook[2]) + 0.6,
+                        };
+                        const actorBlockers = activeShot.actors.map((a, idx) => ({
+                          id: `__actor_blocker_${idx}`,
+                          kind: 'crate' as SceneObjectKind,
+                          x: a.x,
+                          z: a.z,
+                        }));
+                        const placed = placeObjectCollisionFree(
+                          rawCandidate,
+                          [...existing, ...actorBlockers],
+                          activeShot.environment,
+                          activeShot.terrainProgress ?? 0
+                        );
+                        patchShot(selectedShotIdx, { sceneObjects: [...existing, placed] });
+                      }}
+                      className="px-2 py-1 rounded border border-white/[0.1] bg-[#13161E] hover:border-amber-400/50 text-[10px] text-slate-200 flex items-center gap-1"
+                    >
+                      <Plus className="w-2.5 h-2.5 text-amber-400" />
+                      {fp.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {/* SFX Cues */}
               <div className="space-y-2">

@@ -30,6 +30,9 @@ const BIOME_CHOICES: { id: EnvironmentBiome | 'auto'; label: string }[] = [
   { id: 'desert_dunes', label: 'Desert Dunes & Oasis' },
   { id: 'lab_workshop', label: 'Inventor Workshop' },
   { id: 'island_coast', label: 'Island Coastline & Sea' },
+  { id: 'supermarket', label: '3D Supermarket Interior' },
+  { id: 'highway_gas_station', label: '1994 Roadside Gas Station' },
+  { id: 'historic_street', label: 'Historic City Boulevard' },
 ];
 
 const MOODS: { id: ShotPlan['musicMood']; label: string }[] = [

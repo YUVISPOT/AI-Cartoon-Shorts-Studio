@@ -1,6 +1,5 @@
+import { applyReferenceStyle } from '../src/engine/referenceStyle';
 import { ThinkingLevel, Type } from '@google/genai';
-import { RICKY_CLIPS_STYLE_RULES } from '../src/shared/cinematicDirector';
-import { applyCinematicDirectorToPlan } from './cinematicDirector';
 import { CHARACTER_CATALOG, hydrateCharacterFromAi, type AiCharacterAppearance } from '../src/engine/cast';
 import { globalAssetLibrary } from '../src/engine/assetLibrary';
 import { resolveActorCharacterId, sanitizeShotSpec } from '../src/engine/sceneSanitizer';
@@ -53,6 +52,9 @@ const VALID_BIOMES: EnvironmentBiome[] = [
   'desert_dunes',
   'lab_workshop',
   'island_coast',
+  'supermarket',
+  'highway_gas_station',
+  'historic_street',
 ];
 
 const VALID_LIGHTS: LightPresetId[] = ['day', 'morning', 'golden', 'night', 'memory'];
@@ -126,6 +128,7 @@ export function applyEnvironmentSpecToPlan(
               label: o.label,
               assetId: o.assetId,
               imageUrl: o.imageUrl,
+              ...(typeof o.flicker === 'boolean' ? { flicker: o.flicker } : {}),
             })),
           }
         : {}),
@@ -135,9 +138,13 @@ export function applyEnvironmentSpecToPlan(
               id: c.id || `crowd_${shot.index}_${cIdx}`,
               label: c.label || 'Background Crowd',
               faction: c.faction,
+              role: c.role,
+              formation: c.formation,
+              side: c.side,
+              scaleCategory: c.scaleCategory,
               presetId: c.presetId,
               outfit: c.outfit,
-              count: Math.max(1, Math.min(24, Math.round(c.count || 5))),
+              count: Math.max(1, Math.min(400, Math.round(c.count || 5))),
               originX: typeof c.originX === 'number' && Number.isFinite(c.originX) ? c.originX : 0,
               originZ: typeof c.originZ === 'number' && Number.isFinite(c.originZ) ? c.originZ : 10,
               dirX: c.dirX,
@@ -513,6 +520,7 @@ export async function orchestrateShotPlanAgents(params: {
     targetDurationSec: project.audio.voiceDurationSec || project.targetDurationSec,
     musicMood: params.musicMood,
     agentDirectives: directives,
+    visualStyle: project.shotPlan?.artDirection?.visualStyle,
   });
 
   // Preserve locked art direction from disabled specialists if any exist
@@ -523,6 +531,8 @@ export async function orchestrateShotPlanAgents(params: {
       environment: resolveDefaultEnvironmentArtSpec(shotPlan.biome),
       texture: resolveDefaultTextureLightingSpec('crisp_hd_toon'),
       cinematography: clampCinematographySpec(prevArt?.cinematography),
+      visualStyle: prevArt?.visualStyle,
+      captionStyle: prevArt?.captionStyle,
     },
   };
 
@@ -549,6 +559,11 @@ export async function orchestrateShotPlanAgents(params: {
     } else if (!agents.cinematography.enabled && prevArt?.cinematography) {
       shotPlan = applyCinematographySpecToPlan(shotPlan, prevArt.cinematography);
     }
+  }
+
+  if (shotPlan.artDirection?.visualStyle === 'ink_explainer_3d') {
+    await params.onStage?.('Re-cutting shots in the reference style (tight beats, constant camera motion)...');
+    shotPlan = applyReferenceStyle(shotPlan, { timing: project.timing, fps: shotPlan.fps });
   }
 
   let charSummary = `${shotPlan.characters.length} cast character(s) staged.`;
@@ -797,7 +812,14 @@ Select the best biome (or keep ${plan.biome} if optimal), configure atmospheric 
                       properties: {
                         kind: {
                           type: Type.STRING,
-                          enum: ['warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document', 'flag', 'cannon', 'tree', 'crate', 'lantern', 'boulder', 'table', 'newspaper', 'sign', 'thermometer', 'train_track'],
+                          enum: [
+                            'warship', 'boat', 'tent', 'camp', 'potato_patch', 'crops', 'desk', 'document',
+                            'flag', 'cannon', 'tree', 'crate', 'lantern', 'boulder', 'table', 'newspaper',
+                            'sign', 'thermometer', 'train_track', 'shopping_cart', 'shelf', 'checkout_counter',
+                            'door', 'chair', 'bench', 'pickup_item', 'gas_station', 'fuel_pump', 'car_sedan',
+                            'police_car', 'streetlight', 'historic_building', 'payphone', 'trash_bin',
+                            'barricade', 'banner', 'stone_wall', 'gate_arch', 'pagoda_roof', 'arrow_cart', 'torch',
+                          ],
                         },
                         x: { type: Type.NUMBER },
                         z: { type: Type.NUMBER },
@@ -805,6 +827,7 @@ Select the best biome (or keep ${plan.biome} if optimal), configure atmospheric 
                         rotY: { type: Type.NUMBER },
                         faction: { type: Type.STRING, enum: ['american', 'british', 'german', 'neutral'] },
                         label: { type: Type.STRING },
+                        flicker: { type: Type.BOOLEAN },
                       },
                       required: ['kind', 'x', 'z'],
                     },
@@ -906,7 +929,7 @@ Return refined character definitions with vivid visualDescription strings.`,
                       skinColor: { type: Type.STRING },
                       hairColor: { type: Type.STRING },
                       beardColor: { type: Type.STRING },
-                      hat: { type: Type.STRING, enum: ['shako', 'shako_tall', 'cap', 'hair', 'long_hair', 'tophat', 'bonnet', 'crown', 'chef', 'none'] },
+                      hat: { type: Type.STRING, enum: ['shako', 'shako_tall', 'cap', 'hair', 'long_hair', 'tophat', 'bonnet', 'crown', 'chef', 'stetson', 'fedora', 'kepi', 'pickelhaube', 'helmet', 'flat_cap', 'straw_hat', 'none'] },
                       build: { type: Type.STRING, enum: ['adult', 'stout', 'kid'] },
                       hasMoustache: { type: Type.BOOLEAN },
                     },
@@ -988,8 +1011,6 @@ async function runCinematographySpecialist(project: Project, focusNote: string):
       model,
       contents: `You are the CAMERA & CHOREOGRAPHY SPECIALIST AGENT for a vertical 9:16 3D cartoon short.
 Your sole responsibility is shot-scale variety, curved camera trajectories (camVia), FOV pacing, Dutch-angle drama (rollDeg), transitions, lookAtTargetId eye-lines, and expressive actor poses. Do NOT change biome, narration, or timing.
-
-${RICKY_CLIPS_STYLE_RULES}
 
 Specialist Focus Directive: "${focusNote}"
 Biome: ${plan.biome}

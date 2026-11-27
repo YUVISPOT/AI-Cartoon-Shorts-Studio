@@ -1,6 +1,6 @@
 import { CartoonEngine } from './engine/CartoonEngine';
 import { drawSubtitleOverlay } from './engine/subtitles';
-import { buildSubtitleChunks, getSubtitleAtFrame } from './shared/timing';
+import { buildSubtitleChunks, captionStyleForPlan, getSubtitleAtFrame } from './shared/timing';
 import type { Project } from './shared/types';
 
 declare global {
@@ -45,7 +45,8 @@ async function boot() {
     }
 
     const fps = project.shotPlan.fps || 30;
-    const chunks = buildSubtitleChunks(project.timing, project.shotPlan.shots, fps);
+    const captionStyle = captionStyleForPlan(project.shotPlan);
+    const chunks = buildSubtitleChunks(project.timing, project.shotPlan.shots, fps, captionStyle);
     const engine = new CartoonEngine(webglCanvas, project.shotPlan, w, h, project.timing ?? null);
     await engine.prepareCharacterImages();
 
@@ -57,7 +58,7 @@ async function boot() {
       }
       engine.renderFrame(f, false);
       compCtx.drawImage(webglCanvas, 0, 0);
-      drawSubtitleOverlay(compCtx, sub, w, h);
+      drawSubtitleOverlay(compCtx, sub, w, h, captionStyle);
       return compCanvas.toDataURL('image/jpeg', 0.93);
     };
     window.sampleFrameStats = () => engine.sampleCanvasLumaStats();

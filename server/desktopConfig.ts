@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { sanitizeApiKey } from './gemini';
 
 const execFileAsync = promisify(execFile);
 
@@ -98,6 +99,7 @@ export function redactSensitiveText(input: string): string {
   if (!input) return '';
   return input
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, 'AIza[REDACTED]')
+    .replace(/AQ\.[0-9A-Za-z_-]{10,}/g, 'AQ.[REDACTED]')
     .replace(/\b(sk_[0-9A-Za-z_-]{16,}|lbb_[0-9A-Za-z_-]{10,}|blb_[0-9A-Za-z_-]{10,})\b/g, '[REDACTED_TOKEN]')
     .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]');
 }
@@ -114,7 +116,7 @@ function normalizeOptionalPath(raw: unknown): string | undefined {
 
 function normalizeOptionalSecret(raw: unknown, label: string): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const cleaned = raw.replace(/[\0\r\n]/g, '').trim();
+  const cleaned = sanitizeApiKey(raw);
   if (!cleaned) return undefined;
   if (cleaned.length < 10 || cleaned.length > 300) {
     throw new Error(`${label} looks invalid (must be between 10 and 300 characters).`);
@@ -164,17 +166,18 @@ let baselineElevenlabsEnv: string | undefined;
 function captureBaselineEnvOnce(): void {
   if (baselineEnvCaptured) return;
   baselineEnvCaptured = true;
-  const g = process.env.GEMINI_API_KEY?.trim();
+  const g = sanitizeApiKey(process.env.GEMINI_API_KEY);
   baselineGeminiEnv = g && g !== 'MY_GEMINI_API_KEY' ? g : undefined;
-  const el = process.env.ELEVENLABS_API_KEY?.trim();
+  const el = sanitizeApiKey(process.env.ELEVENLABS_API_KEY);
   baselineElevenlabsEnv = el && el !== 'MY_ELEVENLABS_API_KEY' ? el : undefined;
 }
 
 export function applyDesktopSettingsToEnv(settings: StoredDesktopSettings): void {
   captureBaselineEnvOnce();
 
-  if (settings.geminiApiKey?.trim()) {
-    process.env.GEMINI_API_KEY = settings.geminiApiKey.trim();
+  const sanitizedGemini = sanitizeApiKey(settings.geminiApiKey);
+  if (sanitizedGemini) {
+    process.env.GEMINI_API_KEY = sanitizedGemini;
   } else if (baselineGeminiEnv) {
     process.env.GEMINI_API_KEY = baselineGeminiEnv;
   } else {
@@ -270,8 +273,8 @@ export async function initDesktopConfig(): Promise<SafeDesktopSettingsView> {
 
 export async function getSafeDesktopSettings(): Promise<SafeDesktopSettingsView> {
   const stored = await loadStoredDesktopSettings();
-  const activeGemini = process.env.GEMINI_API_KEY?.trim();
-  const activeElevenlabs = process.env.ELEVENLABS_API_KEY?.trim();
+  const activeGemini = sanitizeApiKey(process.env.GEMINI_API_KEY);
+  const activeElevenlabs = sanitizeApiKey(process.env.ELEVENLABS_API_KEY);
 
   const geminiMask = maskSecretValue(activeGemini);
   const elevenlabsMask = maskSecretValue(activeElevenlabs);

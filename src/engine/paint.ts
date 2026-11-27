@@ -1274,3 +1274,43 @@ export const haloTex = (): HTMLCanvasElement => {
   g.putImageData(im, 0, 0);
   return c;
 };
+
+/** Clean polished supermarket terrazzo/ceramic floor tiles with subtle grout lines and flecks */
+export const supermarketTileTex = (seed = 81, S = 1024): HTMLCanvasElement => {
+  const c = cv(S, S);
+  const g = c.getContext('2d')!;
+  const r = rng(seed);
+  const sc = S / 1024;
+  const n = 8;
+  const ts = S / n;
+  g.fillStyle = '#e7e4dc';
+  g.fillRect(0, 0, S, S);
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const checker = (row + col) % 2 === 0;
+      const base = checker ? '#f1efe8' : '#dedbd2';
+      g.fillStyle = jit(r, base, 0.03, 2, 0.05);
+      g.fillRect(col * ts + 2 * sc, row * ts + 2 * sc, ts - 4 * sc, ts - 4 * sc);
+      // Subtle top-left sheen highlight
+      g.fillStyle = 'rgba(255,255,255,0.22)';
+      g.fillRect(col * ts + 3 * sc, row * ts + 3 * sc, ts - 6 * sc, 4 * sc);
+    }
+  }
+  // Terrazzo flecks
+  const flecks = ['#c8c3b8', '#b7b2a8', '#ffffff', '#d8cfbe'];
+  for (let i = 0; i < 650; i++) {
+    g.fillStyle = flecks[(r() * flecks.length) | 0];
+    const fx = r() * S;
+    const fy = r() * S;
+    const rad = (1.2 + r() * 2.4) * sc;
+    g.fillRect(fx, fy, rad, rad);
+  }
+  // Clean grout grid
+  g.fillStyle = 'rgba(135,132,126,0.52)';
+  for (let i = 0; i <= n; i++) {
+    g.fillRect(0, i * ts - 1.5 * sc, S, 3 * sc);
+    g.fillRect(i * ts - 1.5 * sc, 0, 3 * sc, S);
+  }
+  return c;
+};
+

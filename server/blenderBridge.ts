@@ -8,7 +8,7 @@ import JSZip from 'jszip';
 import { compileShotPlanFrameState } from '../src/engine/storyCompiler';
 import { groundAt } from '../src/engine/terrain';
 import { resolvePresetSettings } from '../src/shared/blenderPresets';
-import { buildSubtitleChunks, generateSrt } from '../src/shared/timing';
+import { buildSubtitleChunks, captionStyleForPlan, generateSrt } from '../src/shared/timing';
 import type {
   BlenderEngine,
   BlenderQualityPreset,
@@ -377,7 +377,7 @@ export function buildBlenderSceneManifest(
     );
   }
 
-  const subtitles = buildSubtitleChunks(project.timing, plan.shots, fps);
+  const subtitles = buildSubtitleChunks(project.timing, plan.shots, fps, captionStyleForPlan(plan));
 
   return {
     version: 1,
@@ -421,7 +421,9 @@ export async function buildOfflineBlenderKitZip(
   const resolution = options?.resolution || project.render.resolution || '1080x1920';
   const manifest = buildBlenderSceneManifest(project, { ...options, resolution });
   const fps = project.shotPlan?.fps || 30;
-  const srt = generateSrt(buildSubtitleChunks(project.timing, project.shotPlan?.shots || [], fps));
+  const srt = generateSrt(
+    buildSubtitleChunks(project.timing, project.shotPlan?.shots || [], fps, captionStyleForPlan(project.shotPlan))
+  );
   const paths = projectPaths(project.id);
 
   const zip = new JSZip();

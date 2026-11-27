@@ -10,7 +10,10 @@ import type {
   ShotPlan,
   ShotSpec,
 } from '../shared/types';
+import { computeDirectedCameraForShot, resolveStoryShotType } from './cameraDirector';
+import { buildHistoricMarchCrowds } from './crowdSystem';
 import { getBiomeStageAnchor, sanitizeActorPosition, sanitizeShotSpec } from './sceneSanitizer';
+import { placeObjectCollisionFree } from './worldModules';
 import { groundAt } from './terrain';
 
 export interface ShotValidationResult {
@@ -97,6 +100,12 @@ function matchCharactersInText(text: string, characters: CharacterDef[]): string
 
 export function recommendBiomeFromScript(script: string): EnvironmentBiome {
   const text = script.toLowerCase();
+  if (/\b(gas\s*station|fuel\s*pump|filling\s*station|petrol\s*station|motel|sheriff.*roadside|isolated.*station|1994.*sheriff)\b/i.test(text)) {
+    return 'highway_gas_station';
+  }
+  if (/\b(historic\s*city|thousands\s+of\s+soldiers|soldiers\s+marched|marched\s+through\s+the\s+streets|both\s+sides\s+of\s+the\s+road|boulevard|parade)\b/i.test(text)) {
+    return 'historic_street';
+  }
   if (/\b(island|warships?|fleet|navy|naval|coast|ocean|harbor|sea)\b/i.test(text)) {
     return 'island_coast';
   }
@@ -108,6 +117,9 @@ export function recommendBiomeFromScript(script: string): EnvironmentBiome {
   }
   if (/\b(desert|dune|oasis|camel|sahara|caravan|sand)\b/i.test(text)) {
     return 'desert_dunes';
+  }
+  if (/\b(supermarket|grocery|aisle|shopping\s*cart|checkout|cashier|store|mall|market)\b/i.test(text)) {
+    return 'supermarket';
   }
   if (/\b(lab|workshop|inventor|scientist|machine|gears|coil)\b/i.test(text)) {
     return 'lab_workshop';
@@ -199,26 +211,35 @@ export function analyzeSentenceVisuals(
 
   if (TWO_ARMIES_RE.test(narration)) {
     quantity = 'army';
-    minActorCount = Math.max(minActorCount, 10);
+    minActorCount = Math.max(minActorCount, 24);
     requiredVisuals.push('crowd:two_armies');
+  } else if (/\bthousands\s+of\s+soldiers|soldiers\s+marched|historic\s+city.*soldiers|marched.*streets\b/i.test(narration)) {
+    quantity = 'army';
+    minActorCount = Math.max(minActorCount, 80);
+    requiredVisuals.push('crowd:marching_army');
   } else if (ARMY_RE.test(narration)) {
     quantity = 'army';
-    minActorCount = Math.max(minActorCount, 6);
+    minActorCount = Math.max(minActorCount, 24);
     requiredVisuals.push('crowd:army');
   } else if (/\bmore\s+soldiers\b/i.test(narration) || /\b(crowd|mob|horde|regiments?|legions?)\b/i.test(narration)) {
     quantity = 'crowd';
-    minActorCount = Math.max(minActorCount, 6);
+    minActorCount = Math.max(minActorCount, 18);
     requiredVisuals.push('crowd:soldiers_large');
   } else if (SOLDIER_PLURAL_RE.test(narration)) {
     quantity = 'crowd';
-    minActorCount = Math.max(minActorCount, 5);
+    minActorCount = Math.max(minActorCount, 12);
     requiredVisuals.push('crowd:soldiers');
   } else if (SOLDIER_SINGULAR_RE.test(narration)) {
     quantity = 'single';
     minActorCount = Math.max(minActorCount, 1);
   }
+  if (/\b(civilians|onlookers|citizens|spectators).*(watched|both\s+sides|sidewalk|street)\b/i.test(narration)) {
+    quantity = 'army';
+    minActorCount = Math.max(minActorCount, 80);
+    requiredVisuals.push('crowd:sidewalk_civilians');
+  }
 
-  // Vehicles & ships
+  // Vehicles & ships & period cars
   if (/\b(warships|battleships|ships|vessels|frigates|fleet|armada)\b/i.test(narration)) {
     vehicles.push('warship');
     minVehicleCount = /\b(fleet|armada|warships)\b/i.test(narration) ? 3 : 2;
@@ -232,6 +253,15 @@ export function analyzeSentenceVisuals(
     vehicles.push('boat');
     minVehicleCount = /\bboats\b/i.test(narration) ? 2 : 1;
     requiredVisuals.push(`vehicle:boat>=${minVehicleCount}`);
+  }
+  if (/\b(old\s+car|parked\s+car|car\s+parked|sedan|car\s+near\s+the\s+entrance)\b/i.test(narration)) {
+    vehicles.push('car_sedan');
+    minVehicleCount = Math.max(minVehicleCount, 1);
+    requiredVisuals.push('vehicle:car_sedan');
+  }
+  if (/\b(sheriff|patrol\s+car|cruiser)\b/i.test(narration)) {
+    vehicles.push('police_car');
+    requiredVisuals.push('vehicle:police_car');
   }
 
   // Structures & environment props
@@ -376,9 +406,24 @@ export function analyzeSentenceVisuals(
     requiredVisuals.push('structure:tree');
   }
 
+  if (/\bgas\s*station|isolated\s*station|filling\s*station\b/i.test(narration)) {
+    structures.push('gas_station', 'fuel_pump');
+    minStructureCount += 2;
+    requiredVisuals.push('structure:gas_station', 'structure:fuel_pump');
+  }
+  if (/\bstreetlight|street\s*lamp|flickering\b/i.test(narration)) {
+    structures.push('streetlight');
+    minStructureCount += 1;
+    requiredVisuals.push('structure:streetlight');
+  }
+
   // Environment hint
   let environmentHint: EnvironmentBiome | null = null;
-  if (/\b(island|coast|ocean|sea|warships?|navy|fleet)\b/i.test(narration)) {
+  if (/\b(gas\s*station|fuel\s*pump|highway.*station)\b/i.test(narration)) {
+    environmentHint = 'highway_gas_station';
+  } else if (/\b(historic\s*city|thousands\s+of\s+soldiers|both\s+sides\s+of\s+the\s+road)\b/i.test(narration)) {
+    environmentHint = 'historic_street';
+  } else if (/\b(island|coast|ocean|sea|warships?|navy|fleet)\b/i.test(narration)) {
     environmentHint = 'island_coast';
   } else if (/\b(signature|desk|study|palace|office|chamber)\b/i.test(narration)) {
     environmentHint = null; // keep story's primary biome or allow desk prop cleanly in any biome
@@ -557,8 +602,9 @@ export function validateShotVisualCompleteness(
     }
   }
 
-  // 6. Vehicles (warships / boats)
-  if (analysis.minVehicleCount > 0) {
+  // 6. Vehicles (warships / boats only — land cars handled per-biome)
+  const wantsMarineShips = analysis.vehicles.includes('warship') || analysis.vehicles.includes('boat');
+  if (wantsMarineShips && analysis.minVehicleCount > 0) {
     const vehicleObjs = (shot.sceneObjects || []).filter((o) => o.kind === 'warship' || o.kind === 'boat');
     if (vehicleObjs.length < analysis.minVehicleCount) {
       missing.push(`Expected >= ${analysis.minVehicleCount} ship/boat objects, found ${vehicleObjs.length}`);
@@ -767,8 +813,9 @@ export function repairShotWithVisualAnalysis(
     }
   }
 
-  // 5. Repair vehicles (warships / boats) with separated echelon 3/4 broadside angles in open water
-  if (analysis.minVehicleCount > 0) {
+  // 5. Repair marine vehicles (warships / boats) with separated echelon 3/4 broadside angles in open water
+  const wantsMarineShips = analysis.vehicles.includes('warship') || analysis.vehicles.includes('boat');
+  if (wantsMarineShips && analysis.minVehicleCount > 0) {
     const existingShips = sceneObjects.filter((o) => o.kind === 'warship' || o.kind === 'boat');
     const kind: SceneObjectKind = analysis.vehicles.includes('boat') && !analysis.vehicles.includes('warship') ? 'boat' : 'warship';
     const slots: [number, number, number, number][] = [
@@ -792,9 +839,60 @@ export function repairShotWithVisualAnalysis(
     }
   }
 
-  // 6. Repair crowds / armies compactly inside 9:16 portrait bounds
+  // 5b. Repair highway gas station / historic vehicles / streetlights
+  if (biome === 'highway_gas_station') {
+    if (!sceneObjects.some((o) => o.kind === 'gas_station')) {
+      sceneObjects.push({ id: `gas_station_${shot.index}`, kind: 'gas_station', x: -3.2, z: -7.5, scale: 1.0, rotY: 0 });
+    }
+    if (!sceneObjects.some((o) => o.kind === 'fuel_pump')) {
+      sceneObjects.push(
+        { id: `pump_1_${shot.index}`, kind: 'fuel_pump', x: -2.2, z: -2.6, scale: 1.0 },
+        { id: `pump_2_${shot.index}`, kind: 'fuel_pump', x: 0.4, z: -2.6, scale: 1.0 }
+      );
+    }
+    if (!sceneObjects.some((o) => o.kind === 'car_sedan')) {
+      sceneObjects.push({ id: `old_sedan_${shot.index}`, kind: 'car_sedan', x: -4.2, z: 0.2, scale: 1.0, rotY: 0.28, label: 'Old 1980s Parked Car' });
+    }
+    if (!sceneObjects.some((o) => o.kind === 'police_car')) {
+      sceneObjects.push({ id: `sheriff_cruiser_${shot.index}`, kind: 'police_car', x: 1.6, z: 6.2, scale: 1.0, rotY: -0.42, label: '1994 Sheriff Patrol Car' });
+    }
+    if (!sceneObjects.some((o) => o.kind === 'streetlight')) {
+      sceneObjects.push({ id: `flicker_light_${shot.index}`, kind: 'streetlight', x: 5.8, z: -0.4, scale: 1.05, flicker: true, label: 'Flickering Streetlight' });
+    }
+    // Keep patrol cruiser clear of the right-hand streetlight & stranger line of sight
+    const lamp = sceneObjects.find((o) => o.kind === 'streetlight');
+    const cruiser = sceneObjects.find((o) => o.kind === 'police_car');
+    if (lamp && cruiser && Math.hypot(cruiser.x - lamp.x, cruiser.z - (lamp.z + 3.5)) < 4.4) {
+      cruiser.x = 1.6;
+      cruiser.z = 6.2;
+      cruiser.rotY = -0.42;
+    }
+    // Position mysterious figure cleanly under the flickering streetlight if present
+    const strangerAct = actors.find((a) => /stranger|mysterious/i.test(a.characterId));
+    if (lamp && strangerAct) {
+      strangerAct.x = lamp.x - 0.5;
+      strangerAct.z = lamp.z + 0.65;
+    }
+  }
+
+  if (biome === 'historic_street') {
+    if (!sceneObjects.some((o) => o.kind === 'streetlight')) {
+      for (const lx of [-4.9, 4.9]) {
+        for (const lz of [-28, -8, 12]) {
+          sceneObjects.push({ id: `street_lamp_${lx}_${lz}_${shot.index}`, kind: 'streetlight', x: lx, z: lz, scale: 0.92 });
+        }
+      }
+    }
+  }
+
+  // 6. Repair crowds / armies without the legacy 24-unit cap
   const totalCrowd = crowds.reduce((s, c) => s + Math.max(0, c.count || 0), 0);
-  if (analysis.requiredVisuals.includes('crowd:two_armies')) {
+  if (biome === 'historic_street' || analysis.requiredVisuals.includes('crowd:marching_army') || analysis.requiredVisuals.includes('crowd:sidewalk_civilians')) {
+    if (totalCrowd < 60 || crowds.length < 2) {
+      crowds.length = 0;
+      crowds.push(...buildHistoricMarchCrowds(shot.index));
+    }
+  } else if (analysis.requiredVisuals.includes('crowd:two_armies')) {
     if (crowds.length < 2) {
       const f1 = (analysis.factions[0] as CrowdFormationSpec['faction']) || 'american';
       const f2 = (analysis.factions[1] as CrowdFormationSpec['faction']) || 'british';
@@ -806,13 +904,16 @@ export function repairShotWithVisualAnalysis(
           id: `army_left_${shot.index}`,
           label: `${f1} Army`,
           faction: f1,
+          role: 'soldier',
+          formation: 'ranks',
+          scaleCategory: 'crowd',
           outfit: defaultSoldierOutfitForFaction(f1),
-          count: 6,
+          count: 24,
           originX: lx,
           originZ: lz,
           dirX: 1,
           dirZ: 0,
-          rows: 3,
+          rows: 6,
           spacingX: 1.0,
           spacingZ: 1.35,
           mode: 'stand',
@@ -824,13 +925,16 @@ export function repairShotWithVisualAnalysis(
           id: `army_right_${shot.index}`,
           label: `${f2} Army`,
           faction: f2,
+          role: 'soldier',
+          formation: 'ranks',
+          scaleCategory: 'crowd',
           outfit: defaultSoldierOutfitForFaction(f2),
-          count: 6,
+          count: 24,
           originX: rx,
           originZ: rz,
           dirX: -1,
           dirZ: 0,
-          rows: 3,
+          rows: 6,
           spacingX: 1.0,
           spacingZ: 1.35,
           mode: 'stand',
@@ -841,20 +945,23 @@ export function repairShotWithVisualAnalysis(
       );
     }
   } else if (analysis.minActorCount >= 4 && totalCrowd + actors.length < analysis.minActorCount) {
-    const needed = Math.max(5, analysis.minActorCount - actors.length);
+    const needed = Math.max(8, analysis.minActorCount - actors.length);
     const faction = (analysis.factions[0] as CrowdFormationSpec['faction']) || 'american';
     const [cx, cz] = sanitizeActorPosition(anchorX, anchorZ + 2.4, biome);
     crowds.push({
       id: `crowd_${shot.index}`,
       label: 'Arriving Soldiers',
       faction,
+      role: 'soldier',
+      formation: 'march_column',
+      scaleCategory: needed >= 40 ? 'army' : 'crowd',
       outfit: defaultSoldierOutfitForFaction(faction),
       count: needed,
       originX: cx,
       originZ: cz,
       dirX: 1,
       dirZ: 0,
-      rows: 3,
+      rows: Math.max(3, Math.round(Math.sqrt(needed))),
       spacingX: 1.05,
       spacingZ: 1.4,
       mode: analysis.actions.some((a) => a.action === 'march') ? 'march' : 'stand',
@@ -956,7 +1063,16 @@ export function repairShotWithVisualAnalysis(
     camStartPos[2] - camStartLook[2]
   );
 
-  if (analysis.cameraFraming === 'wide' && (analysis.minVehicleCount > 0 || analysis.minActorCount >= 5)) {
+  if (biome === 'historic_street' && crowds.length >= 1) {
+    if (startDist < 20 || camStartPos[1] < 5.5) {
+      camStartLook = [0, 1.4, -12];
+      camEndLook = [0, 1.4, -8];
+      camStartPos = [-4.2, 8.2, 22.0];
+      camEndPos = isStatic ? [...camStartPos] : [3.8, 7.6, 19.5];
+      fovStart = Math.max(fovStart || 46, 46);
+      fovEnd = isStatic ? fovStart : 44;
+    }
+  } else if (analysis.cameraFraming === 'wide' && (analysis.minVehicleCount > 0 || analysis.minActorCount >= 5)) {
     if (startDist < 22 || (analysis.minVehicleCount > 0 && biome === 'island_coast' && camStartPos[1] < 9.5)) {
       if (analysis.minVehicleCount > 0 && biome === 'island_coast') {
         // Elevated 3/4 coastal angle looking across soldiers on shore toward separated broadside warships in open sea
@@ -966,7 +1082,7 @@ export function repairShotWithVisualAnalysis(
         camEndPos = isStatic ? [...camStartPos] : [anchorX - 2.8, 11.8, anchorZ + 24.5];
         fovStart = Math.max(fovStart || 46, 46);
         fovEnd = isStatic ? fovStart : 44;
-      } else {
+      } else if (biome !== 'highway_gas_station') {
         camStartLook = [anchorX, 1.4, anchorZ];
         camEndLook = [anchorX, 1.4, anchorZ];
         camStartPos = [anchorX - 3.2, 8.6, anchorZ + 28.0];
@@ -1017,13 +1133,20 @@ export function repairShotWithVisualAnalysis(
     }
   }
 
+  // Resolve collision-free positions on newly placed props
+  const collisionCheckedObjects: SceneObjectPlacement[] = [];
+  for (const so of sceneObjects) {
+    const safeObj = placeObjectCollisionFree(so, collisionCheckedObjects, biome, shot.terrainProgress ?? 0);
+    collisionCheckedObjects.push(safeObj);
+  }
+
   const repaired: ShotSpec = {
     ...shot,
     environment: biome,
     flashAtStart,
     actors,
     crowds: crowds.length ? crowds : undefined,
-    sceneObjects: sceneObjects.length ? sceneObjects : undefined,
+    sceneObjects: collisionCheckedObjects.length ? collisionCheckedObjects : undefined,
     visualAnalysis: analysis,
     fxHints,
     sfxCues,
@@ -1142,6 +1265,26 @@ export function diversifyPlanCameras(
     let cur = { ...shots[idx] };
     const prev = idx > 0 ? out[idx - 1] : undefined;
     const biome = cur.environment || defaultBiome || 'town_square';
+
+    const explicitShotType = cur.shotType;
+    const inferredShotType = resolveStoryShotType(cur);
+    cur.shotType = inferredShotType;
+    if (explicitShotType && (explicitShotType === 'ots' || explicitShotType === 'reaction')) {
+      const directed = computeDirectedCameraForShot({ shot: cur, defaultBiome: biome });
+      cur = sanitizeShotSpec(
+        {
+          ...cur,
+          camStartPos: directed.camStartPos,
+          camStartLook: directed.camStartLook,
+          camEndPos: directed.camEndPos,
+          camEndLook: directed.camEndLook,
+          fovStart: directed.fovStart,
+          fovEnd: directed.fovEnd,
+        },
+        characters,
+        biome
+      );
+    }
 
     // 1. Listener eye-line continuity: in 2+ actor shots, point idle listeners toward speaker or partner
     if ((cur.actors?.length || 0) >= 2) {

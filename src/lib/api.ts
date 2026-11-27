@@ -1,6 +1,7 @@
 import type {
   AgentAssignment,
   AgentRoleId,
+  ArtDirectionLock,
   BlenderBridgeStatus,
   BlenderRenderConfig,
   BlenderResolution,
@@ -9,6 +10,9 @@ import type {
   LocalBridgeHardwareInfo,
   LocalBridgeHealthResponse,
   Project,
+  ProjectVersionMeta,
+  QcValidationReport,
+  RenderHistoryEntry,
   ShotPlan,
   StoryIdea,
 } from '../shared/types';
@@ -212,6 +216,51 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  analyzeScript: (id: string, body?: { script?: string; title?: string }) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    }),
+
+  runResearch: (id: string, body?: { script?: string; title?: string; force?: boolean }) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/research`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    }),
+
+  buildBlueprint: (id: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/blueprint`, {
+      method: 'POST',
+    }),
+
+  updateArtLock: (id: string, patch: Partial<ArtDirectionLock>) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/art-lock`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+
+  toggleCharacterLock: (id: string, charId: string, locked: boolean) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/character-bible/${encodeURIComponent(charId)}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ locked }),
+    }),
+
+  regenerateCharacterBible: (id: string, charId: string, instruction?: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/character-bible/${encodeURIComponent(charId)}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(instruction ? { instruction } : {}),
+    }),
+
+  regenerateEnvironmentBlueprint: (id: string, shotIdx = 0) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/environments/${shotIdx}/regenerate`, {
+      method: 'POST',
+    }),
+
   generateShotPlan: (id: string, body: { biome: EnvironmentBiome; musicMood: ShotPlan['musicMood'] }) =>
     reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/shot-plan`, {
       method: 'POST',
@@ -368,5 +417,55 @@ export const api = {
       body: zipBytes,
     });
   },
+
+  // Version Control, Render History, Frame Listing & Automated QC
+  listVersions: (id: string) =>
+    reqJson<{ versions: ProjectVersionMeta[] }>(`/api/projects/${encodeURIComponent(id)}/versions`),
+
+  saveVersion: (
+    id: string,
+    body: { label?: string; note?: string; source?: 'manual' | 'auto_restore' | 'pre_export' | 'agent' }
+  ) =>
+    reqJson<{ meta: ProjectVersionMeta; versions: ProjectVersionMeta[] }>(
+      `/api/projects/${encodeURIComponent(id)}/versions`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
+    ),
+
+  restoreVersion: (id: string, versionId: string) =>
+    reqJson<{ project: Project; versions: ProjectVersionMeta[] }>(
+      `/api/projects/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/restore`,
+      { method: 'POST' }
+    ),
+
+  getRenderHistory: (id: string) =>
+    reqJson<{ renderHistory: RenderHistoryEntry[] }>(
+      `/api/projects/${encodeURIComponent(id)}/render-history`
+    ),
+
+  listRenderedFrames: (id: string) =>
+    reqJson<{ frames: number[]; count: number }>(`/api/projects/${encodeURIComponent(id)}/frames`),
+
+  validateQc: (id: string) =>
+    reqJson<{ report: QcValidationReport; project: Project }>(
+      `/api/projects/${encodeURIComponent(id)}/validate`,
+      { method: 'POST' }
+    ),
+
+  approveQcOverride: (
+    id: string,
+    body: { reason?: string; approvedBy?: string; issueIds?: string[] }
+  ) =>
+    reqJson<{ project: Project; allowed: boolean }>(
+      `/api/projects/${encodeURIComponent(id)}/qc/approve`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
+    ),
 };
 

@@ -119,5 +119,18 @@ export const groundAt = (x: number, z: number, p = 0, biome: EnvironmentBiome = 
     const ripple = (fbm(x * 0.04, z * 0.04, 3) - 0.45) * 0.6;
     return Math.max(0, beach * 0.45 + hill + ripple * beach);
   }
+  if (biome === 'highway_gas_station') {
+    // Flat two-lane highway & gas apron across x in [-16, 16]; gentle sandy desert verge beyond
+    const ax = Math.abs(x);
+    if (ax <= 16) return 0;
+    return sstep(16, 28, ax) * 0.42 + Math.max(0, (fbm(x * 0.04, z * 0.04, 3) - 0.5) * 0.5 * sstep(18, 30, ax));
+  }
+  if (biome === 'historic_street') {
+    // Center cobblestone road |x| <= 4.65 at y=0, curbed raised stone sidewalks on left and right at y=0.18
+    const ax = Math.abs(x);
+    if (ax <= 4.65) return 0;
+    if (ax <= 4.85) return sstep(4.65, 4.85, ax) * 0.18;
+    return 0.18;
+  }
   return 0;
 };

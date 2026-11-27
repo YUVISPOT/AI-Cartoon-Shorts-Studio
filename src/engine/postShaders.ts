@@ -814,6 +814,112 @@ export function patchCardShadeMaterial(
   return mat;
 }
 
+export function patchInstancedCrowdCardMaterial(
+  mat: THREE.MeshLambertMaterial,
+  cardUniforms: CardShadeUniforms
+): THREE.MeshLambertMaterial {
+  mat.customProgramCacheKey = () => 'instancedCrowdCardShade_cinematic';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uCharTint = cardUniforms.uCharTint;
+    sh.uniforms.uCharShade = cardUniforms.uCharShade;
+    sh.uniforms.uCharGrad = cardUniforms.uCharGrad;
+    sh.uniforms.uBodyGrad = cardUniforms.uBodyGrad;
+    sh.uniforms.uSideTint = cardUniforms.uSideTint;
+    sh.uniforms.uKeyK = cardUniforms.uKeyK;
+    sh.uniforms.uAmbientK = cardUniforms.uAmbientK;
+    sh.uniforms.uRimCol = cardUniforms.uRimCol;
+    sh.uniforms.uRimK = cardUniforms.uRimK;
+    sh.uniforms.uPointPos = cardUniforms.uPointPos;
+    sh.uniforms.uPointCol = cardUniforms.uPointCol;
+
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec4 aTileRect; attribute float aFlip; varying vec2 vCardUv; varying vec4 vTileRect; varying float vCardFlip; varying vec3 vCardWP;'
+      )
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+        float crdU = mix(uv.x, 1.0 - uv.x, aFlip);
+        #ifdef USE_MAP
+          vMapUv = vec2(aTileRect.x + crdU * aTileRect.z, aTileRect.y + uv.y * aTileRect.w);
+        #endif
+        vCardUv = vec2(uv.x, uv.y);
+        vTileRect = aTileRect;
+        vCardFlip = mix(1.0, -1.0, aFlip);`
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        {
+          vec4 wp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            wp = instanceMatrix * wp;
+          #endif
+          vCardWP = (modelMatrix * wp).xyz;
+        }`
+      );
+
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uCharTint; uniform float uCharShade; uniform float uCharGrad; uniform float uBodyGrad; uniform vec3 uSideTint;
+        uniform float uKeyK; uniform float uAmbientK; uniform vec3 uRimCol; uniform float uRimK;
+        uniform vec4 uPointPos[3]; uniform vec3 uPointCol[3];
+        varying vec2 vCardUv; varying vec4 vTileRect; varying float vCardFlip; varying vec3 vCardWP;`
+      )
+      .replace('#include <lights_fragment_begin>', getPatchedLightsBeginChunk())
+      .replace(
+        'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
+        `vec3 cardCol = diffuseColor.rgb * uCharTint;
+        #if NUM_DIR_LIGHTS > 0
+        {
+          vec3 sunV = directionalLights[ 0 ].direction;
+          float sx = abs( sunV.x ) < 0.04 ? 1.0 : sign( sunV.x );
+          float cardX = ( vCardUv.x - 0.5 ) * 2.0 * vCardFlip;
+          float side = sx * cardX;
+          float gAmt = vCardUv.y > 0.55 ? uCharGrad : uBodyGrad;
+          float skyBounce = mix( 0.88, 1.06, smoothstep( 0.05, 0.92, vCardUv.y ) );
+          float inkMask = smoothstep( 0.08, 0.30, dot( diffuseColor.rgb, vec3( 0.3, 0.55, 0.15 ) ) );
+          float sunEdgeRim = smoothstep( 0.42, 0.95, side ) * 0.12 * sunVis * uKeyK;
+          float keyGain = mix( 0.64, 1.08, clamp( uKeyK * 0.52, 0.0, 1.15 ) );
+          float shadeFloor = clamp( uCharShade * mix( 0.76, 1.04, clamp( uAmbientK, 0.4, 1.3 ) ), 0.40, 0.92 );
+          cardCol *= ( 1.0 + gAmt * side ) * skyBounce * keyGain;
+          cardCol = mix( cardCol, cardCol * uSideTint, clamp( -side, 0.0, 1.0 ) * 0.54 );
+          cardCol += diffuseColor.rgb * uCharTint * sunEdgeRim;
+          float silhouetteRim = 0.0;
+          #ifdef USE_MAP
+          {
+            float rimStepX = sx * vCardFlip * 0.004;
+            vec2 tileMin = vTileRect.xy;
+            vec2 tileMax = vTileRect.xy + vTileRect.zw;
+            float aOut1 = texture2D( map, clamp( vMapUv + vec2( rimStepX, 0.002 ), tileMin, tileMax ) ).a;
+            float edgeFactor = clamp( 1.0 - aOut1, 0.0, 1.0 );
+            silhouetteRim = smoothstep( 0.25, 0.85, edgeFactor ) * smoothstep( 0.12, 0.65, vCardUv.y );
+          }
+          #endif
+          cardCol += uRimCol * ( silhouetteRim * uRimK * 0.36 * inkMask );
+          for ( int pi = 0; pi < 3; pi++ ) {
+            float pRad = uPointPos[ pi ].w;
+            if ( pRad > 0.05 ) {
+              float dist = distance( vCardWP + vec3( 0.0, 0.3, 0.0 ), uPointPos[ pi ].xyz );
+              if ( dist < pRad ) {
+                float att = pow( 1.0 - dist / pRad, 1.7 );
+                cardCol += diffuseColor.rgb * uPointCol[ pi ] * ( att * 0.48 * inkMask );
+              }
+            }
+          }
+          cardCol *= mix( 0.84, 1.0, smoothstep( 0.0, 0.075, vCardUv.y ) );
+          cardCol *= mix( shadeFloor, 1.0, sunVis );
+        }
+        #endif
+        vec3 outgoingLight = cardCol + totalEmissiveRadiance;`
+      );
+  };
+  return mat;
+}
+
 export function createWaterMaterial(
   toneUniforms: TwoToneUniforms,
   waterUniforms: WaterUniforms

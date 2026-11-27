@@ -6,8 +6,18 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { computeContactSheetGrid, type ContactSheetGrid } from '../src/shared/contactSheet';
-import { buildSubtitleChunks } from '../src/shared/timing';
-import type { EnvironmentBiome, Project, RenderJobStatus, ShotPlan, TimingSummary } from '../src/shared/types';
+import { buildSubtitleChunks, captionStyleForPlan } from '../src/shared/timing';
+import type {
+  BlenderRenderConfig,
+  EnvironmentBiome,
+  Project,
+  QcIssue,
+  QcValidationReport,
+  QcVideoInspection,
+  RenderJobStatus,
+  ShotPlan,
+  TimingSummary,
+} from '../src/shared/types';
 import { buildProjectAudio } from './audioSynth';
 import { orchestrateShotPlanAgents } from './agents';
 import {
@@ -16,8 +26,16 @@ import {
   getLocalBlenderSettings,
   renderProjectViaServerLocalBridge,
 } from './blenderBridge';
+import { syncCharacterBibleWithPlan } from './characterModels';
 import { generateElevenLabsNarration } from './elevenlabs';
-import { generateTtsNarration } from './gemini';
+import {
+  generateTtsNarration,
+  isAuthError,
+  isRateLimitError,
+  isTransientUnavailableError,
+  isZeroQuotaError,
+} from './gemini';
+import { analyzeAndPlanProject, buildDeterministicShotPlan } from './research';
 import {
   autoRepairPlanIssues,
   formatRenderedPixelQaSummary,
@@ -25,9 +43,9 @@ import {
   type FrameReviewReport,
   type PixelLumaStats,
 } from '../src/engine/frameReview';
-import { ensureProjectDirs, findRawVoiceFile, getProject, projectPaths, saveProject } from './storage';
-import { getFfmpegExecutable, verifyFinalMp4File } from './desktopConfig';
-import type { BlenderRenderConfig } from '../src/shared/types';
+import { validateShotPlanQuality } from '../src/engine/qcValidators';
+import { appendRenderHistory, ensureProjectDirs, findRawVoiceFile, getProject, projectPaths, saveProject } from './storage';
+import { getFfmpegExecutable, getFfprobeExecutable, verifyFinalMp4File } from './desktopConfig';
 
 const execFileAsync = promisify(execFile);
 
@@ -143,7 +161,8 @@ export function computeRenderSignature(
   resolution: string
 ): RenderCacheMeta {
   const fps = shotPlan.fps || 30;
-  const chunks = buildSubtitleChunks(timing, shotPlan.shots, fps);
+  const captionStyle = captionStyleForPlan(shotPlan);
+  const chunks = buildSubtitleChunks(timing, shotPlan.shots, fps, captionStyle);
   const words = timing?.words || [];
   const segments = timing?.segments || [];
 
@@ -1016,32 +1035,55 @@ export async function startAutoProduceJob(
 
       await requireActiveProject();
 
-      // Step 2: Coordinated Specialist Agents (Environment, Texture, Character, Camera, Audio)
+      // Step 2: Script Research, Blueprint & Coordinated Specialist Agents
       await updateRenderStatus(projectId, {
         state: 'planning',
-        stageLabel: 'Coordinating specialist agents for 3D direction, textures & choreography...',
+        stageLabel: 'Analyzing script, researching period assets & coordinating 3D specialists...',
         progress: 6,
       });
 
       project = await requireActiveProject();
-      const orchestrated = await orchestrateShotPlanAgents({
-        project,
-        biome: opts.biome,
-        musicMood: opts.musicMood,
-        preserveCharacters: false,
-        onStage: async (stageLabel) => {
-          await updateRenderStatus(projectId, {
-            state: 'planning',
-            stageLabel,
-            progress: 7,
-          });
-        },
-      });
-      const shotPlan = orchestrated.shotPlan;
+      project = await analyzeAndPlanProject(project);
+      await saveProject(project);
+
+      let shotPlan: ShotPlan;
+      let nextAgents = project.agents;
+      try {
+        const orchestrated = await orchestrateShotPlanAgents({
+          project,
+          biome: opts.biome,
+          musicMood: opts.musicMood,
+          preserveCharacters: false,
+          onStage: async (stageLabel) => {
+            await updateRenderStatus(projectId, {
+              state: 'planning',
+              stageLabel,
+              progress: 7,
+            });
+          },
+        });
+        shotPlan = orchestrated.shotPlan;
+        nextAgents = orchestrated.project.agents;
+      } catch (planErr) {
+        const rawMsg = planErr instanceof Error ? planErr.message : String(planErr);
+        const canFallback =
+          isAuthError(planErr) ||
+          isRateLimitError(planErr) ||
+          isZeroQuotaError(planErr) ||
+          isTransientUnavailableError(planErr) ||
+          rawMsg.includes('GEMINI_API_KEY');
+        if (!canFallback) throw planErr;
+        shotPlan = buildDeterministicShotPlan({
+          project,
+          biome: opts.biome,
+          musicMood: opts.musicMood,
+        });
+      }
 
       project = await requireActiveProject();
       project.shotPlan = shotPlan;
-      project.agents = orchestrated.project.agents;
+      project.agents = nextAgents;
+      project.characterBible = syncCharacterBibleWithPlan(project, shotPlan);
       project.targetDurationSec = Number(audioRes.durationSec.toFixed(1));
       project.render.totalFrames = shotPlan.totalFrames;
       project.render.hasContactSheet = false;
@@ -1218,4 +1260,190 @@ async function renderFramesAndMux(
     qaSummary,
     error: undefined,
   });
+
+  // Run automated Scene / Camera / Animation / Video QC and log Render History
+  let qcPassed: boolean | undefined;
+  try {
+    const qcRes = await inspectProjectRenderAndQc(projectId);
+    qcPassed = qcRes.report.passed;
+  } catch {
+    qcPassed = undefined;
+  }
+  await appendRenderHistory(projectId, {
+    resolution,
+    engineLabel: project.render.renderEngineLabel || 'WebGL Three.js Toon Engine',
+    totalFrames,
+    durationSec: Number((totalFrames / Math.max(1, fps)).toFixed(2)),
+    videoSizeBytes: verifiedMp4.sizeBytes,
+    qcPassed,
+  }).catch(() => undefined);
 }
+
+export function isExportAllowedByQc(project: Project): boolean {
+  const report = project.qcReport;
+  if (!report) return true; // Legacy renders without an attached QC report stay exportable
+  if (report.passed) return true;
+  const override = project.qcOverrides;
+  if (!override) return false;
+  if (override.issueIds.length === 0 || override.issueIds.includes('*')) return true;
+  const blocking = report.issues.filter((i) => i.severity === 'error' && !i.cartoonExaggeration);
+  return blocking.every((i) => override.issueIds.includes(i.id));
+}
+
+export async function inspectProjectRenderAndQc(projectId: string): Promise<{
+  report: QcValidationReport;
+  project: Project;
+}> {
+  const project = await getProject(projectId);
+  if (!project) throw new Error('Project not found');
+  if (!project.shotPlan?.shots?.length) {
+    throw new Error('Project has no shotPlan to validate.');
+  }
+  const paths = await ensureProjectDirs(projectId);
+  const frameFiles = await fs.readdir(paths.framesDir).catch(() => [] as string[]);
+  const frameCountFound = frameFiles.filter((f) => /^f\d{4}\.jpg$/.test(f)).length;
+  const hasVideo = await fs.access(paths.finalMp4).then(() => true, () => false);
+
+  let width: number | undefined;
+  let height: number | undefined;
+  let durationSec: number | undefined;
+  let blackFrameSegments = 0;
+  let freezeSegments = 0;
+  const notes: string[] = [];
+  const videoIssues: QcIssue[] = [];
+
+  if (hasVideo) {
+    try {
+      const ffprobeBin = await getFfprobeExecutable();
+      const { stdout } = await execFileAsync(ffprobeBin, [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'stream=width,height,duration:format=duration',
+        '-of',
+        'json',
+        paths.finalMp4,
+      ]);
+      const parsed = JSON.parse(stdout) as {
+        streams?: { width?: number; height?: number; duration?: string }[];
+        format?: { duration?: string };
+      };
+      const st = parsed.streams?.[0];
+      if (st?.width) width = st.width;
+      if (st?.height) height = st.height;
+      const d = Number(st?.duration || parsed.format?.duration);
+      if (Number.isFinite(d) && d > 0) durationSec = Number(d.toFixed(2));
+      notes.push(`MP4 stream verified${width && height ? ` (${width}x${height})` : ''}${durationSec ? `, ${durationSec}s` : ''}.`);
+    } catch {
+      notes.push('MP4 container present (ffprobe unavailable).');
+    }
+
+    try {
+      const ffmpegBin = await getFfmpegExecutable();
+      const { stderr } = await execFileAsync(ffmpegBin, [
+        '-v',
+        'info',
+        '-i',
+        paths.finalMp4,
+        '-vf',
+        'blackdetect=d=0.25:pix_th=0.08,freezedetect=n=-60dB:d=0.8',
+        '-f',
+        'null',
+        '-',
+      ]);
+      blackFrameSegments = stderr.match(/black_start:/g)?.length || 0;
+      freezeSegments = stderr.match(/freeze_start:/g)?.length || 0;
+      if (blackFrameSegments > 0) {
+        videoIssues.push({
+          id: `video-black-${blackFrameSegments}`,
+          category: 'video',
+          severity: 'error',
+          shotIndex: 0,
+          shotId: 'final_mp4',
+          code: 'VIDEO_BLACK_FRAMES',
+          message: `Detected ${blackFrameSegments} black interval(s) in final rendered MP4.`,
+        });
+      }
+      if (freezeSegments > 0) {
+        videoIssues.push({
+          id: `video-freeze-${freezeSegments}`,
+          category: 'video',
+          severity: 'warning',
+          shotIndex: 0,
+          shotId: 'final_mp4',
+          code: 'VIDEO_FREEZE_FRAMES',
+          message: `Detected ${freezeSegments} static/low-motion interval(s) in final rendered MP4.`,
+        });
+      }
+      if (blackFrameSegments === 0 && freezeSegments === 0) {
+        notes.push('FFmpeg scan: 0 black intervals and 0 frozen segments.');
+      }
+    } catch {
+      notes.push('FFmpeg signal scan skipped.');
+    }
+  } else {
+    notes.push('No rendered final.mp4 yet; plan & geometry validators ran directly on ShotPlan.');
+  }
+
+  if (frameCountFound > 0 && frameCountFound < (project.shotPlan.totalFrames || 0) * 0.8) {
+    videoIssues.push({
+      id: `video-incomplete-frames-${frameCountFound}`,
+      category: 'video',
+      severity: 'warning',
+      shotIndex: 0,
+      shotId: 'frames_dir',
+      code: 'INCOMPLETE_FRAME_SEQUENCE',
+      message: `Found ${frameCountFound} rendered JPEG frames on disk out of ${project.shotPlan.totalFrames} expected frames.`,
+    });
+  }
+
+  const videoInspection: QcVideoInspection = {
+    checked: true,
+    hasVideo,
+    frameCountFound,
+    durationSec,
+    width,
+    height,
+    blackFrameSegments,
+    freezeSegments,
+    notes,
+  };
+
+  const report = validateShotPlanQuality(project.shotPlan, {
+    videoInspection,
+    videoIssues,
+  });
+
+  project.qcReport = report;
+  if (hasVideo || frameCountFound > 0) {
+    const summaryText = report.passed
+      ? `QC Passed (${report.warningCount} warning${report.warningCount === 1 ? '' : 's'}).`
+      : `QC Flagged ${report.blockingErrorCount} blocking error(s), ${report.warningCount} warning(s).`;
+    project.render = {
+      ...project.render,
+      qaSummary: `${summaryText} ${notes[0] || ''}`.trim(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  await saveProject(project);
+  return { report, project };
+}
+
+export async function approveProjectQcOverride(
+  projectId: string,
+  options: { reason?: string; approvedBy?: string; issueIds?: string[] }
+): Promise<Project> {
+  const project = await getProject(projectId);
+  if (!project) throw new Error('Project not found');
+  project.qcOverrides = {
+    approvedAt: new Date().toISOString(),
+    approvedBy: options.approvedBy?.trim() || 'Studio Director',
+    reason: options.reason?.trim() || 'Intentional stylistic / cartoon choice approved by director.',
+    issueIds: options.issueIds && options.issueIds.length > 0 ? options.issueIds : ['*'],
+  };
+  await saveProject(project);
+  return project;
+}
+

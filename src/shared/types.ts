@@ -7,7 +7,10 @@ export type EnvironmentBiome =
   | 'castle_cliff'
   | 'desert_dunes'
   | 'lab_workshop'
-  | 'island_coast';
+  | 'island_coast'
+  | 'supermarket'
+  | 'highway_gas_station'
+  | 'historic_street';
 
 export type CameraMovementType =
   | 'push_in'
@@ -144,7 +147,24 @@ export interface CharacterOutfit {
   pagri?: string;
   gamchha?: string;
   boots?: string;
-  hat?: 'shako' | 'shako_tall' | 'cap' | 'hair' | 'long_hair' | 'tophat' | 'bonnet' | 'crown' | 'chef' | 'none';
+  hat?:
+    | 'shako'
+    | 'shako_tall'
+    | 'cap'
+    | 'hair'
+    | 'long_hair'
+    | 'tophat'
+    | 'bonnet'
+    | 'crown'
+    | 'chef'
+    | 'stetson'
+    | 'fedora'
+    | 'kepi'
+    | 'pickelhaube'
+    | 'helmet'
+    | 'flat_cap'
+    | 'straw_hat'
+    | 'none';
   cap?: string;
   hair?: string;
   hairWhite?: string;
@@ -153,6 +173,10 @@ export interface CharacterOutfit {
   belt?: string | null;
   buttons?: string;
   sash?: string;
+  badge?: string;
+  glasses?: 'round' | 'square' | 'aviator' | 'none';
+  collarUp?: boolean;
+  coat?: boolean;
   rifle?: boolean;
   sword?: boolean;
   skin?: string;
@@ -205,7 +229,25 @@ export type ActorActionId =
   | 'glare'
   | 'march'
   | 'wander'
-  | 'fall';
+  | 'fall'
+  | 'pickup'
+  | 'drop'
+  | 'push_cart'
+  | 'open_door'
+  | 'sit_on'
+  | 'interact';
+
+export type RigRenderMode = '3d' | '2d';
+
+export interface ActorInteractionTarget {
+  kind: 'pickup' | 'push_cart' | 'open_door' | 'sit_on' | 'talk_to' | 'interact';
+  objectId?: string;
+  targetActorId?: string;
+  /** Fraction within shot (0..1) when interaction begins (default 0.15). */
+  startFrac?: number;
+  /** Fraction within shot (0..1) when interaction completes (default 0.85). */
+  endFrac?: number;
+}
 
 export interface ShotActorPlacement {
   characterId: string;
@@ -216,13 +258,15 @@ export interface ShotActorPlacement {
   dirZ?: number;
   mode: 'stand' | 'walk' | 'run' | 'march' | 'stroll' | 'hammer' | 'sit' | 'fall' | 'push';
   action?: ActorActionId;
+  interaction?: ActorInteractionTarget;
+  heldObjectId?: string;
   targetCharacterId?: string;
   lookAtTargetId?: string;
   scale?: number;
   expression: ExpressionId;
   armL?: ArmPoseId;
   armR?: ArmPoseId;
-  prop?: 'shako' | 'icecream' | 'hammer' | 'pot' | 'rifle' | 'musket' | 'shotgun' | 'pistol' | 'sword' | 'document' | 'quill' | null;
+  prop?: 'shako' | 'icecream' | 'hammer' | 'pot' | 'rifle' | 'musket' | 'shotgun' | 'pistol' | 'sword' | 'document' | 'quill' | 'groceries' | null;
   moveToX?: number;
   moveToZ?: number;
   strikeFrame?: number;
@@ -231,6 +275,7 @@ export interface ShotActorPlacement {
   wide?: boolean;
   pull?: number;
   lipSync?: boolean;
+  rigMode?: RigRenderMode;
   /** Optional face color tint for exaggerated emotion (e.g. 'purple', 'red', 'blue', or hex). */
   faceTint?: string;
   /** Emit animated cartoon steam puffs from ears (rage/overwhelm). */
@@ -295,6 +340,29 @@ export type SceneObjectKind =
   | 'sign'
   | 'thermometer'
   | 'train_track'
+  | 'cart'
+  | 'shopping_cart'
+  | 'shelf'
+  | 'checkout_counter'
+  | 'door'
+  | 'chair'
+  | 'bench'
+  | 'pickup_item'
+  | 'gas_station'
+  | 'fuel_pump'
+  | 'car_sedan'
+  | 'police_car'
+  | 'streetlight'
+  | 'historic_building'
+  | 'payphone'
+  | 'trash_bin'
+  | 'barricade'
+  | 'banner'
+  | 'stone_wall'
+  | 'gate_arch'
+  | 'pagoda_roof'
+  | 'arrow_cart'
+  | 'torch'
   | 'custom_sprite';
 
 export interface SceneObjectPlacement {
@@ -309,12 +377,28 @@ export interface SceneObjectPlacement {
   label?: string;
   assetId?: string;
   imageUrl?: string;
+  flicker?: boolean;
+  /** Dynamic interactive state resolved per-frame (door open 0..1, picked-up holder id). */
+  openProgress?: number;
+  carriedByActorId?: string;
 }
+
+export type CrowdScaleCategory =
+  | 'single'
+  | 'pair'
+  | 'small_group'
+  | 'crowd'
+  | 'army'
+  | 'massive_gathering';
 
 export interface CrowdFormationSpec {
   id?: string;
   label: string;
   faction?: 'american' | 'british' | 'german' | 'neutral';
+  role?: 'soldier' | 'civilian' | 'noble' | 'worker';
+  formation?: 'march_column' | 'ranks' | 'line_sidewalk' | 'scatter';
+  side?: 'center' | 'left_sidewalk' | 'right_sidewalk';
+  scaleCategory?: CrowdScaleCategory;
   presetId?: string;
   outfit?: Partial<CharacterOutfit>;
   count: number;
@@ -349,6 +433,25 @@ export interface DialogueSegment {
   words?: { word: string; start: number; end: number }[];
 }
 
+export type CameraShotType =
+  | 'establishing'
+  | 'medium'
+  | 'closeup'
+  | 'reaction'
+  | 'ots'
+  | 'tracking'
+  | 'two_shot';
+
+export type LightingEmotion =
+  | 'neutral'
+  | 'warm_joy'
+  | 'suspense'
+  | 'tension'
+  | 'triumph'
+  | 'mystery'
+  | 'comedy'
+  | 'shock';
+
 export interface ShotSpec {
   id: string;
   index: number;
@@ -361,7 +464,9 @@ export interface ShotSpec {
   sceneDescription: string;
   environment: EnvironmentBiome;
   lighting: LightPresetId;
+  emotion?: LightingEmotion;
   cameraAngle: string;
+  shotType?: CameraShotType;
   cameraMovement: CameraMovementType;
   camStartPos: [number, number, number];
   camStartLook: [number, number, number];
@@ -369,6 +474,7 @@ export interface ShotSpec {
   camEndLook: [number, number, number];
   camVia?: [number, number, number];
   followActorId?: string;
+  importantObjectId?: string;
   transition?: 'cut' | 'dissolve' | 'glide' | 'whip';
   energy?: 'calm' | 'balanced' | 'dynamic';
   fovStart: number;
@@ -445,10 +551,17 @@ export interface CinematographySpec {
   transitionNotes?: string;
 }
 
+export type VisualStyleId = 'default' | 'ink_explainer_3d';
+export type CaptionStyle = 'chunk' | 'word_pop';
+
 export interface ProductionArtDirection {
   environment?: EnvironmentArtSpec;
   texture?: TextureLightingSpec;
   cinematography?: CinematographySpec;
+  /** 'ink_explainer_3d' = the reference look: tight beats, constant camera motion, one-word captions. */
+  visualStyle?: VisualStyleId;
+  /** Overrides the caption style implied by visualStyle. */
+  captionStyle?: CaptionStyle;
 }
 
 export interface ShotPlan {
@@ -462,6 +575,7 @@ export interface ShotPlan {
   dialogue?: DialogueSegment[];
   visualAssets?: VisualAssetRef[];
   artDirection?: ProductionArtDirection;
+  rigMode?: RigRenderMode;
   usesMountainManDemo?: boolean;
 }
 
@@ -514,6 +628,239 @@ export interface RenderJobStatus {
   currentShotTitle?: string;
 }
 
+export type QcSeverity = 'info' | 'warning' | 'error';
+export type QcCategory = 'scene' | 'camera' | 'animation' | 'video';
+
+export interface QcIssue {
+  id: string;
+  category: QcCategory;
+  severity: QcSeverity;
+  shotIndex: number;
+  shotId: string;
+  frame?: number;
+  code: string;
+  message: string;
+  subjectId?: string;
+  cartoonExaggeration?: boolean;
+}
+
+export interface QcCategorySummary {
+  category: QcCategory;
+  passed: boolean;
+  errorCount: number;
+  warningCount: number;
+  infoCount: number;
+}
+
+export interface QcApprovalOverride {
+  approvedAt: string;
+  approvedBy: string;
+  reason: string;
+  issueIds: string[]; // empty or ['*'] means approve all current warnings/errors
+}
+
+export interface QcVideoInspection {
+  checked: boolean;
+  hasVideo: boolean;
+  frameCountFound: number;
+  durationSec?: number;
+  width?: number;
+  height?: number;
+  blackFrameSegments: number;
+  freezeSegments: number;
+  notes: string[];
+}
+
+export interface QcValidationReport {
+  generatedAt: string;
+  passed: boolean;
+  blockingErrorCount: number;
+  warningCount: number;
+  infoCount: number;
+  categories: QcCategorySummary[];
+  issues: QcIssue[];
+  videoInspection?: QcVideoInspection;
+}
+
+export interface ProjectVersionMeta {
+  versionId: string;
+  label: string;
+  note?: string;
+  createdAt: string;
+  source: 'manual' | 'auto_restore' | 'pre_export' | 'agent';
+  stage: number;
+  shotCount: number;
+}
+
+export interface RenderHistoryEntry {
+  renderId: string;
+  renderedAt: string;
+  resolution: BlenderResolution;
+  engineLabel: string;
+  totalFrames: number;
+  durationSec?: number;
+  videoSizeBytes?: number;
+  thumbnailUrl?: string;
+  qcPassed?: boolean;
+}
+
+export interface CrowdRequirement {
+  id: string;
+  label: string;
+  role: 'soldier' | 'civilian' | 'noble' | 'worker';
+  scaleCategory: CrowdScaleCategory;
+  recommendedCount: number;
+  placement: 'center_road' | 'left_sidewalk' | 'right_sidewalk' | 'courtyard';
+  movement: 'march' | 'walk' | 'stand' | 'watch';
+}
+
+export interface ScriptAnalysis {
+  analyzedAt: string;
+  eraLabel: string;
+  periodYear?: number;
+  countryRegion: string;
+  setting: string;
+  recommendedBiome: EnvironmentBiome;
+  timeOfDay: 'day' | 'morning' | 'golden' | 'night';
+  weather: 'clear' | 'misty' | 'rain' | 'overcast';
+  mood: string;
+  characters: Array<{
+    id: string;
+    name: string;
+    role: string;
+    identityType: 'named' | 'historical_figure' | 'fictional' | 'unnamed';
+    eraDetails: string;
+  }>;
+  crowdRequirements: CrowdRequirement[];
+  keyProps: string[];
+  vehicles: string[];
+  buildings: string[];
+  visualActionBeats: string[];
+}
+
+export interface ResearchSource {
+  title: string;
+  uri: string;
+}
+
+export interface CharacterReferenceSpec {
+  characterId: string;
+  name: string;
+  identityType: 'named' | 'historical_figure' | 'fictional' | 'unnamed';
+  eraAndRegion: string;
+  silhouetteNotes: string;
+  facialAndHairTraits: string;
+  clothingAndAccessories: string;
+  historicalAccuracyNotes: string;
+  artisticInterpretationNotes: string;
+}
+
+export interface ResearchReport {
+  researchedAt: string;
+  isGrounded: boolean;
+  groundingModel?: string;
+  eraSummary: string;
+  periodYear?: number;
+  countryRegion: string;
+  architectureNotes: string;
+  clothingNotes: string;
+  vehicleNotes: string;
+  propNotes: string;
+  lightingWeatherNotes: string;
+  verifiedFacts: string[];
+  artisticInterpretations: string[];
+  groundingSources: ResearchSource[];
+  characterReferences: CharacterReferenceSpec[];
+}
+
+export interface ArtDirectionLock {
+  locked: boolean;
+  artStyle: '2d_cartoon_storybook' | 'vintage_cel' | 'noir_ink_cartoon';
+  lineStyle: string;
+  outlinePx: number;
+  shadingMode: 'flat_cel' | 'two_tone_painted';
+  paletteHex: string[];
+  lightingStyle: string;
+  proportionPreset: 'storybook_3_5_head' | 'heroic_4_head' | 'classic_toon';
+  stylePrompt: string;
+}
+
+export type CharacterBiblePoseKey =
+  | 'idle'
+  | 'walk_0'
+  | 'walk_1'
+  | 'walk_2'
+  | 'run'
+  | 'talk'
+  | 'react'
+  | 'sit';
+
+export interface CharacterBibleEntry {
+  characterId: string;
+  name: string;
+  role: string;
+  locked: boolean;
+  canonicalPrompt: string;
+  referenceAssetId?: string;
+  referenceImageUrl?: string;
+  spriteSheetAssetId?: string;
+  spriteSheetUrl?: string;
+  views: ('front' | 'side' | 'three_quarter' | 'back')[];
+  expressions: string[];
+  poses: string[];
+  qcStatus: 'pending' | 'passed' | 'warning' | 'failed';
+  qcNotes: string[];
+  updatedAt: string;
+}
+
+export interface PropSpec {
+  id: string;
+  name: string;
+  representation: '2d_sprite' | '3d_object';
+  objectKind?: SceneObjectKind;
+  eraNotes: string;
+  visualDescription: string;
+  assetId?: string;
+  imageUrl?: string;
+  locked?: boolean;
+}
+
+export interface EnvironmentBlueprint {
+  id: string;
+  biome: EnvironmentBiome;
+  title: string;
+  timeOfDay: LightPresetId;
+  weather: string;
+  streetLayout: string;
+  structures: string[];
+  vehicles: string[];
+  crowdFormations: CrowdFormationSpec[];
+  keyObjects: SceneObjectPlacement[];
+  locked?: boolean;
+}
+
+export interface ProductionBlueprint {
+  generatedAt: string;
+  sceneInfo: {
+    title: string;
+    era: string;
+    location: string;
+    timeOfDay: LightPresetId;
+    weather: string;
+    mood: string;
+    recommendedBiome: EnvironmentBiome;
+  };
+  characterInfo: CharacterReferenceSpec[];
+  environmentInfo: {
+    architectureStyle: string;
+    roadAndGroundType: string;
+    practicalLights: string[];
+    vehicles: string[];
+    props: string[];
+    crowdPlan: CrowdRequirement[];
+  };
+}
+
 export interface Project {
   id: string;
   title: string;
@@ -521,7 +868,7 @@ export interface Project {
   targetDurationSec: number;
   createdAt: string;
   updatedAt: string;
-  stage: number; // 1..6
+  stage: number; // 1..6 (or extended 11-step production view)
   selectedIdea: StoryIdea | null;
   ideas: StoryIdea[];
   script: string;
@@ -530,8 +877,18 @@ export interface Project {
   audio: AudioConfig;
   timing: TimingSummary | null;
   shotPlan: ShotPlan | null;
+  analysis?: ScriptAnalysis | null;
+  research?: ResearchReport | null;
+  blueprint?: ProductionBlueprint | null;
+  artDirectionLock?: ArtDirectionLock | null;
+  characterBible?: CharacterBibleEntry[];
+  propSpecs?: PropSpec[];
+  environmentBlueprints?: EnvironmentBlueprint[];
   agents?: Partial<Record<AgentRoleId, AgentAssignment>>;
   render: RenderJobStatus;
+  qcReport?: QcValidationReport | null;
+  qcOverrides?: QcApprovalOverride | null;
+  renderHistory?: RenderHistoryEntry[];
   isDemo?: boolean;
 }
 

@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { normalizeAgentAssignments } from '../src/shared/agents';
-import { createMountainManDemoProject, createPigWarDemoProject } from '../src/shared/demoProject';
-import type { Project } from '../src/shared/types';
+import { createMountainManDemoProject, createPigWarDemoProject, createSupermarketDemoProject } from '../src/shared/demoProject';
+import type { Project, ProjectVersionMeta, RenderHistoryEntry } from '../src/shared/types';
 import { getProjectsRoot } from './desktopConfig';
 
 export const DATA_ROOT = getProjectsRoot();
@@ -22,6 +22,9 @@ export function projectPaths(id: string) {
     stillsDir: path.join(dir, 'stills'),
     framesDir: path.join(dir, 'frames'),
     outDir: path.join(dir, 'out'),
+    versionsDir: path.join(dir, 'versions'),
+    versionsIndex: path.join(dir, 'versions', 'index.json'),
+    rendersDir: path.join(dir, 'renders'),
     musicWav: path.join(dir, 'audio', 'music.wav'),
     sfxWav: path.join(dir, 'audio', 'sfx.wav'),
     mixWav: path.join(dir, 'audio', 'mix.wav'),
@@ -39,6 +42,8 @@ export async function ensureProjectDirs(id: string) {
   await fs.mkdir(p.stillsDir, { recursive: true });
   await fs.mkdir(p.framesDir, { recursive: true });
   await fs.mkdir(p.outDir, { recursive: true });
+  await fs.mkdir(p.versionsDir, { recursive: true });
+  await fs.mkdir(p.rendersDir, { recursive: true });
   return p;
 }
 
@@ -83,6 +88,14 @@ export async function initStorage(): Promise<void> {
   if (needsPigWarSeed) {
     const demoPig = createPigWarDemoProject();
     await saveProject(demoPig);
+  }
+  const marketId = 'demo-supermarket';
+  const pMarket = projectPaths(marketId);
+  try {
+    await fs.access(pMarket.json);
+  } catch {
+    const demoMarket = createSupermarketDemoProject();
+    await saveProject(demoMarket);
   }
 
   // Recover any projects left in an active render state after an unexpected server restart
@@ -204,3 +217,139 @@ export async function findRawVoiceFile(id: string): Promise<string | null> {
     return null;
   }
 }
+
+export async function listProjectVersions(id: string): Promise<ProjectVersionMeta[]> {
+  const p = projectPaths(id);
+  try {
+    const raw = await fs.readFile(p.versionsIndex, 'utf8');
+    const list = JSON.parse(raw) as ProjectVersionMeta[];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createProjectVersion(
+  id: string,
+  options?: {
+    label?: string;
+    note?: string;
+    source?: ProjectVersionMeta['source'];
+  }
+): Promise<{ meta: ProjectVersionMeta; versions: ProjectVersionMeta[] }> {
+  const proj = await getProject(id);
+  if (!proj) throw new Error('Project not found');
+  const p = await ensureProjectDirs(id);
+
+  const versionId = `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+  const meta: ProjectVersionMeta = {
+    versionId,
+    label: options?.label?.trim() || `Snapshot (${new Date().toLocaleTimeString()})`,
+    note: options?.note?.trim() || undefined,
+    createdAt: new Date().toISOString(),
+    source: options?.source || 'manual',
+    stage: proj.stage,
+    shotCount: proj.shotPlan?.shots?.length || 0,
+  };
+
+  const snapPath = path.join(p.versionsDir, `${versionId}.json`);
+  await fs.writeFile(snapPath, JSON.stringify(proj, null, 2), 'utf8');
+
+  const existing = await listProjectVersions(id);
+  const nextList = [meta, ...existing].slice(0, 40);
+  for (const stale of existing.slice(39)) {
+    await fs.unlink(path.join(p.versionsDir, `${stale.versionId}.json`)).catch(() => undefined);
+  }
+  await fs.writeFile(p.versionsIndex, JSON.stringify(nextList, null, 2), 'utf8');
+  return { meta, versions: nextList };
+}
+
+export async function restoreProjectVersion(id: string, versionId: string): Promise<Project> {
+  const current = await getProject(id);
+  if (!current) throw new Error('Project not found');
+  const p = await ensureProjectDirs(id);
+  const safeVid = versionId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const snapPath = path.join(p.versionsDir, `${safeVid}.json`);
+  let rawSnap: string;
+  try {
+    rawSnap = await fs.readFile(snapPath, 'utf8');
+  } catch {
+    throw new Error(`Version snapshot '${versionId}' not found.`);
+  }
+
+  // Save an automatic pre-restore backup before overwriting current project state
+  await createProjectVersion(id, {
+    label: `Auto-backup before restore (${safeVid})`,
+    source: 'auto_restore',
+  });
+
+  const snap = JSON.parse(rawSnap) as Project;
+  const restored: Project = {
+    ...current,
+    title: snap.title ?? current.title,
+    genre: snap.genre ?? current.genre,
+    targetDurationSec: snap.targetDurationSec ?? current.targetDurationSec,
+    stage: snap.stage ?? current.stage,
+    selectedIdea: snap.selectedIdea ?? current.selectedIdea,
+    ideas: snap.ideas ?? current.ideas,
+    script: snap.script ?? current.script,
+    scriptApproved: snap.scriptApproved ?? current.scriptApproved,
+    visualPlanSummary: snap.visualPlanSummary ?? current.visualPlanSummary,
+    audio: snap.audio ?? current.audio,
+    timing: snap.timing ?? current.timing,
+    shotPlan: snap.shotPlan ?? current.shotPlan,
+    agents: normalizeAgentAssignments(snap.agents ?? current.agents),
+    renderHistory: current.renderHistory,
+    qcReport: null,
+    qcOverrides: null,
+  };
+  await saveProject(restored);
+  return restored;
+}
+
+export async function appendRenderHistory(
+  id: string,
+  entry: Omit<RenderHistoryEntry, 'renderId' | 'renderedAt' | 'thumbnailUrl'> & {
+    renderId?: string;
+    renderedAt?: string;
+  }
+): Promise<Project> {
+  const proj = await getProject(id);
+  if (!proj) throw new Error('Project not found');
+  const p = await ensureProjectDirs(id);
+  const renderId = entry.renderId || `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+
+  let thumbnailUrl: string | undefined;
+  const thumbFile = `${renderId}.jpg`;
+  const thumbDst = path.join(p.rendersDir, thumbFile);
+  for (const srcCandidate of [
+    path.join(p.stillsDir, 'still_000.jpg'),
+    path.join(p.framesDir, 'f0000.jpg'),
+    p.contactSheet,
+  ]) {
+    try {
+      await fs.copyFile(srcCandidate, thumbDst);
+      thumbnailUrl = `/api/projects/${id}/renders/${thumbFile}`;
+      break;
+    } catch {
+      // try next candidate
+    }
+  }
+
+  const record: RenderHistoryEntry = {
+    renderId,
+    renderedAt: entry.renderedAt || new Date().toISOString(),
+    resolution: entry.resolution,
+    engineLabel: entry.engineLabel,
+    totalFrames: entry.totalFrames,
+    durationSec: entry.durationSec,
+    videoSizeBytes: entry.videoSizeBytes,
+    thumbnailUrl,
+    qcPassed: entry.qcPassed,
+  };
+
+  proj.renderHistory = [record, ...(proj.renderHistory || [])].slice(0, 20);
+  await saveProject(proj);
+  return proj;
+}
+

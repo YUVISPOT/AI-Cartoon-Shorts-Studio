@@ -40,6 +40,12 @@ export function getBiomeStageAnchor(biome: EnvironmentBiome): [number, number] {
       return [0, 4];
     case 'island_coast':
       return [0, 8];
+    case 'supermarket':
+      return [0, 6];
+    case 'highway_gas_station':
+      return [0, 4];
+    case 'historic_street':
+      return [0, 2];
     default:
       return [0, 12];
   }
@@ -84,6 +90,18 @@ export function sanitizeActorPosition(x: number, z: number, biome: EnvironmentBi
     return [Number(ax.toFixed(2)), Number(az.toFixed(2))];
   }
 
+  if (biome === 'supermarket') {
+    // Interior walls at x=±14, z=-12..20; flanking aisle shelves at x=±6.2, z in [-2.5, 8.5]
+    ax = clamp(ax, -11.8, 11.8);
+    az = clamp(az, -10.0, 18.0);
+    for (const sx of [-6.2, 6.2]) {
+      if (Math.abs(ax - sx) < 1.12 && az > -3.1 && az < 9.1) {
+        ax = ax < sx ? sx - 1.15 : sx + 1.15;
+      }
+    }
+    return [Number(ax.toFixed(2)), Number(az.toFixed(2))];
+  }
+
   if (biome === 'bridge_river') {
     // Wooden deck: x in [-2.4, 2.4], z in [-16.8, 16.8] with side rails at ±2.55.
     // Banks at |z| >= 18.2
@@ -118,6 +136,19 @@ export function sanitizeActorPosition(x: number, z: number, biome: EnvironmentBi
     // Keep land actors inside the island shoreline (radius ~25m around (0, 6))
     ax = clamp(ax, -22, 22);
     az = clamp(az, -14, 28);
+    return [Number(ax.toFixed(2)), Number(az.toFixed(2))];
+  }
+
+  if (biome === 'highway_gas_station') {
+    ax = clamp(ax, -14.5, 14.5);
+    az = clamp(az, -12, 22);
+    return [Number(ax.toFixed(2)), Number(az.toFixed(2))];
+  }
+
+  if (biome === 'historic_street') {
+    // Boulevard road & raised sidewalks inside outer facade corridor |x| <= 9.2, z in [-55..32]
+    ax = clamp(ax, -9.2, 9.2);
+    az = clamp(az, -55, 32);
     return [Number(ax.toFixed(2)), Number(az.toFixed(2))];
   }
 
@@ -223,6 +254,13 @@ function avoidCameraObstacles(
     if (Math.abs(cx) < 4.35 && cz > -4.45 && cz < -0.55 && cy < 2.6) {
       cz = cz < -2.5 ? -4.55 : -0.45;
     }
+  } else if (biome === 'supermarket') {
+    // Flanking supermarket gondola aisle shelves at x = ±6.2, halfW = 0.72, z in [-2.5..8.5]
+    for (const sx of [-6.2, 6.2]) {
+      if (Math.abs(cx - sx) < 1.15 && cz > -3.1 && cz < 9.1 && cy < 2.7) {
+        cx = cx < sx ? sx - 1.18 : sx + 1.18;
+      }
+    }
   } else if (biome === 'bridge_river') {
     // Bridge side rails at x = ±2.55 (top y = 2.53) and piers at x = ±2.3 for |z| <= 17.5
     const lookingOnBridge = targetLook ? Math.abs(targetLook[0]) < 2.35 && Math.abs(targetLook[2]) < 17.5 : true;
@@ -247,6 +285,12 @@ function avoidCameraObstacles(
         }
       }
     }
+  } else if (biome === 'historic_street') {
+    // Keep camera centered inside the open cobblestone boulevard canyon so BOTH sidewalks and facades frame cleanly
+    if (Math.abs(cx) > 2.2) {
+      cx = Math.sign(cx) * 1.9;
+    }
+    cz = clamp(cz, -48, 30);
   }
   const minY = sampleMaxGround(cx, cz, terrP, biome) + 0.78;
   if (cy < minY) cy = minY;
@@ -267,10 +311,16 @@ function clampCameraPoint(
 ): [number, number, number] {
   let [cx, cy, cz] = pos.map((n, i) => (Number.isFinite(n) ? n : i === 1 ? 2.2 : 12)) as [number, number, number];
 
-  if (biome === 'lab_workshop') {
-    cx = clamp(cx, -13.6, 13.6);
-    cz = clamp(cz, -10.2, 21.5);
-    cy = clamp(cy, 0.78, 9.5);
+  if (biome === 'lab_workshop' || biome === 'supermarket') {
+    const maxX = biome === 'supermarket' ? 12.6 : 13.6;
+    const maxY = biome === 'supermarket' ? 5.4 : 9.5;
+    cx = clamp(cx, -maxX, maxX);
+    cz = clamp(cz, -10.5, 20.5);
+    cy = clamp(cy, 0.78, maxY);
+  } else if (biome === 'historic_street') {
+    cx = clamp(cx, -4.2, 4.2);
+    cz = clamp(cz, -48, 30);
+    cy = clamp(cy, 1.4, 9.5);
   } else if (biome === 'castle_cliff') {
     cx = clamp(cx, -45, 45);
     cz = clamp(cz, -16.2, 65);
@@ -289,18 +339,29 @@ function clampCameraPoint(
   const dy = cy - targetLook[1];
   const dz = cz - targetLook[2];
   const dist = Math.hypot(dx, dy, dz);
-  const reqMinDist = Math.max(floorMin, Math.min(biome === 'lab_workshop' ? 14.5 : 54, minPortraitDist * (40 / Math.max(22, fovDeg))));
+  const isIndoorBiome = biome === 'lab_workshop' || biome === 'supermarket';
+  const isCorridorBiome = biome === 'historic_street';
+  const reqMinDist = Math.max(
+    floorMin,
+    Math.min(isIndoorBiome ? 14.5 : isCorridorBiome ? 20 : 54, minPortraitDist * (40 / Math.max(22, fovDeg)))
+  );
   if (dist < reqMinDist) {
     const ux = dist > 0.01 ? dx / dist : 0;
-    const uy = dist > 0.01 ? dy / dist : 0.22;
+    const rawUy = dist > 0.01 ? dy / dist : 0.22;
+    const uy = isCorridorBiome ? Math.min(rawUy, 0.22) : rawUy;
     const uz = dist > 0.01 ? dz / dist : 1;
     const safeDist = reqMinDist;
     cx = targetLook[0] + ux * safeDist;
     cy = targetLook[1] + uy * safeDist;
     cz = targetLook[2] + uz * safeDist;
-    if (biome === 'lab_workshop') {
-      cx = clamp(cx, -13.6, 13.6);
-      cz = clamp(cz, -10.2, 21.5);
+    if (isIndoorBiome) {
+      const maxX = biome === 'supermarket' ? 12.6 : 13.6;
+      cx = clamp(cx, -maxX, maxX);
+      cz = clamp(cz, -10.5, 20.5);
+    } else if (isCorridorBiome) {
+      cx = clamp(cx, -3.6, 3.6);
+      cy = clamp(cy, 2.2, 5.8);
+      cz = clamp(cz, -42, 24);
     }
     [cx, cy, cz] = avoidCameraObstacles(cx, cy, cz, biome, terrP, targetLook);
   } else if (dist > 72) {
@@ -309,6 +370,12 @@ function clampCameraPoint(
     cy = targetLook[1] + dy * s;
     cz = targetLook[2] + dz * s;
     [cx, cy, cz] = avoidCameraObstacles(cx, cy, cz, biome, terrP, targetLook);
+  }
+
+  if (isCorridorBiome) {
+    cx = clamp(cx, -2.2, 2.2);
+    cy = clamp(cy, 2.4, 5.8);
+    cz = clamp(cz, -42, 24);
   }
 
   return [Number(cx.toFixed(2)), Number(cy.toFixed(2)), Number(cz.toFixed(2))];
@@ -357,7 +424,7 @@ function sanitizeLookPoint(
     lz = actorCentroid[2] + (lz - actorCentroid[2]) * (keep / distToActors);
   }
   ly = clamp(ly, Math.max(0.35, actorCentroid[1] - 0.45), actorCentroid[1] + maxOffsetUp);
-  if (biome === 'lab_workshop') {
+  if (biome === 'lab_workshop' || biome === 'supermarket') {
     lx = clamp(lx, -12, 12);
     lz = clamp(lz, -10, 18);
   }
@@ -467,7 +534,16 @@ export function sanitizeShotSpec(
   const endCentroidY = groundAt(endCentroidX, endCentroidZ, terrP, biome) + targetH;
 
   const hasWarships = (shot.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
-  const maxLookOffset = hasWarships ? 24 : actors.length <= 1 && !shot.crowds?.length ? 1.8 : 4.6;
+  const isEstablishingShot =
+    shot.shotType === 'establishing' ||
+    (isWide && shot.shotType !== 'closeup' && shot.shotType !== 'medium' && shot.shotType !== 'two_shot' && shot.shotType !== 'ots' && shot.shotType !== 'reaction');
+  const maxLookOffset = hasWarships
+    ? 24
+    : biome === 'highway_gas_station'
+      ? 6.5
+      : actors.length <= 1 && !shot.crowds?.length
+        ? 1.8
+        : 4.6;
   const maxLookUp = allLowAnimals ? 0.42 : 1.35;
   const camStartLook = sanitizeLookPoint(
     shot.camStartLook,
@@ -486,7 +562,7 @@ export function sanitizeShotSpec(
 
   let fovStart = clamp(shot.fovStart || 40, 26, 56);
   let fovEnd = clamp(shot.fovEnd || 38, 26, 56);
-  const floorMin = isCloseUp ? 1.8 : isWide ? 4.2 : 2.4;
+  const floorMin = isCloseUp || shot.shotType === 'closeup' ? 1.8 : isWide ? 4.2 : 2.4;
 
   // Ensure signing scenes view from the +Z front side of the desk so signer's face + treaty stay visible
   let rawStartPos: [number, number, number] = [...shot.camStartPos];
@@ -503,7 +579,7 @@ export function sanitizeShotSpec(
     }
   }
 
-  // Check start, mid-path, and end positions so walking actors, crowds & scene objects fit cleanly inside 9:16
+  // Check start, mid-path, and end positions so walking actors, crowds & focused props fit cleanly inside 9:16
   const midCamPos: [number, number, number] = [
     (rawStartPos[0] + rawEndPos[0]) * 0.5,
     (rawStartPos[1] + rawEndPos[1]) * 0.5,
@@ -516,11 +592,20 @@ export function sanitizeShotSpec(
   ];
   const extraPts: [number, number][] = [];
   for (const cr of shot.crowds || []) {
-    const cols = Math.max(1, Math.ceil((cr.count || 1) / Math.max(1, cr.rows || 2)));
-    const halfSpan = ((cols - 1) * (cr.spacingX || 1.35)) * 0.5 + 0.55;
-    extraPts.push([cr.originX - halfSpan, cr.originZ], [cr.originX + halfSpan, cr.originZ]);
+    const isSidewalkLine =
+      cr.formation === 'line_sidewalk' || cr.side === 'left_sidewalk' || cr.side === 'right_sidewalk';
+    if (isSidewalkLine) {
+      const halfSpanX = Math.max(0.5, ((cr.rows || 2) - 1) * (cr.spacingX || 1.0) * 0.5 + 0.5);
+      extraPts.push([clamp(cr.originX - halfSpanX, -6.6, 6.6), cr.originZ], [clamp(cr.originX + halfSpanX, -6.6, 6.6), cr.originZ]);
+    } else {
+      const cols = Math.max(1, Math.ceil((cr.count || 1) / Math.max(1, cr.rows || 2)));
+      const halfSpan = Math.min(4.2, ((cols - 1) * (cr.spacingX || 1.35)) * 0.5 + 0.55);
+      extraPts.push([cr.originX - halfSpan, cr.originZ], [cr.originX + halfSpan, cr.originZ]);
+    }
   }
   for (const obj of shot.sceneObjects || []) {
+    const nearFocus = Math.hypot(obj.x - midCamLook[0], obj.z - midCamLook[2]) < 4.5;
+    if (!isEstablishingShot && !nearFocus) continue;
     const s = obj.scale || 1;
     if (obj.kind === 'tent' || obj.kind === 'camp') {
       extraPts.push([obj.x - 1.5 * s, obj.z], [obj.x + 1.5 * s, obj.z]);
@@ -530,6 +615,14 @@ export function sanitizeShotSpec(
       extraPts.push([obj.x - 1.0, obj.z], [obj.x + 1.0, obj.z]);
     } else if (obj.kind === 'desk' || obj.kind === 'cannon' || obj.kind === 'table' || obj.kind === 'crate') {
       extraPts.push([obj.x - 1.1 * s, obj.z], [obj.x + 1.1 * s, obj.z]);
+    } else if (obj.kind === 'shopping_cart' || obj.kind === 'cart') {
+      extraPts.push([obj.x - 0.8 * s, obj.z], [obj.x + 0.8 * s, obj.z]);
+    } else if (obj.kind === 'shelf') {
+      extraPts.push([obj.x - 2.15 * s, obj.z], [obj.x + 2.15 * s, obj.z]);
+    } else if (obj.kind === 'checkout_counter') {
+      extraPts.push([obj.x - 1.65 * s, obj.z], [obj.x + 1.65 * s, obj.z]);
+    } else if (obj.kind === 'chair' || obj.kind === 'door' || obj.kind === 'pickup_item') {
+      extraPts.push([obj.x - 0.7 * s, obj.z], [obj.x + 0.7 * s, obj.z]);
     } else if (obj.kind === 'tree' || obj.kind === 'boulder') {
       extraPts.push([obj.x - 1.4 * s, obj.z], [obj.x + 1.4 * s, obj.z]);
     } else if (obj.kind === 'lantern') {
@@ -537,14 +630,36 @@ export function sanitizeShotSpec(
     } else if (obj.kind === 'warship' || obj.kind === 'boat') {
       const hullHalf = (obj.kind === 'warship' ? 5.0 : 1.5) * s;
       extraPts.push([obj.x - hullHalf, obj.z], [obj.x + hullHalf, obj.z]);
+    } else if (obj.kind === 'gas_station' && isEstablishingShot) {
+      extraPts.push([obj.x - 3.6 * s, obj.z], [obj.x + 3.6 * s, obj.z]);
+    } else if (obj.kind === 'car_sedan' || obj.kind === 'police_car') {
+      extraPts.push([obj.x - 1.4 * s, obj.z], [obj.x + 1.4 * s, obj.z]);
+    } else if (obj.kind === 'fuel_pump' || obj.kind === 'streetlight') {
+      extraPts.push([obj.x - 0.6 * s, obj.z], [obj.x + 0.6 * s, obj.z]);
     }
   }
 
+  const focusedActorsStart =
+    isEstablishingShot || actors.length <= 1
+      ? actors
+      : actors.filter((a) => Math.hypot(a.x - camStartLook[0], a.z - camStartLook[2]) < 4.8);
+  const frameActorsStart = (focusedActorsStart.length ? focusedActorsStart : actors).map(
+    (a): [number, number] => [a.x, a.z]
+  );
+  const focusedActorsEnd =
+    isEstablishingShot || actors.length <= 1
+      ? actors
+      : actors.filter((a) => Math.hypot((a.moveToX ?? a.x) - camEndLook[0], (a.moveToZ ?? a.z) - camEndLook[2]) < 4.8);
+  const frameActorsEnd = (focusedActorsEnd.length ? focusedActorsEnd : actors).map(
+    (a): [number, number] => [a.moveToX ?? a.x, a.moveToZ ?? a.z]
+  );
+  const midActors = frameActorsStart.map((pt, i): [number, number] => [
+    (pt[0] + (frameActorsEnd[i]?.[0] ?? pt[0])) * 0.5,
+    (pt[1] + (frameActorsEnd[i]?.[1] ?? pt[1])) * 0.5,
+  ]);
+
   const midDistReq = requiredPortraitDist(
-    [
-      ...actors.map((a): [number, number] => [((a.x + (a.moveToX ?? a.x)) * 0.5), ((a.z + (a.moveToZ ?? a.z)) * 0.5)]),
-      ...extraPts,
-    ],
+    [...midActors, ...extraPts],
     midCamPos,
     midCamLook,
     (fovStart + fovEnd) * 0.5,
@@ -552,23 +667,11 @@ export function sanitizeShotSpec(
   );
 
   const minDStart = Math.max(
-    requiredPortraitDist(
-      [...actors.map((a): [number, number] => [a.x, a.z]), ...extraPts],
-      rawStartPos,
-      camStartLook,
-      fovStart,
-      subjectHeight
-    ),
+    requiredPortraitDist([...frameActorsStart, ...extraPts], rawStartPos, camStartLook, fovStart, subjectHeight),
     midDistReq * 0.9
   );
   const minDEnd = Math.max(
-    requiredPortraitDist(
-      [...actors.map((a): [number, number] => [a.moveToX ?? a.x, a.moveToZ ?? a.z]), ...extraPts],
-      rawEndPos,
-      camEndLook,
-      fovEnd,
-      subjectHeight
-    ),
+    requiredPortraitDist([...frameActorsEnd, ...extraPts], rawEndPos, camEndLook, fovEnd, subjectHeight),
     midDistReq * 0.9
   );
 

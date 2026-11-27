@@ -25,6 +25,7 @@ import {
   smoother,
   swapBlinkAt,
 } from './motion';
+import { sampleSteeredPath, steerAroundObstacles, type WorldObstacle } from './worldModules';
 import { groundAt } from './terrain';
 
 export type LocomotionMode = 'stand' | 'stroll' | 'walk' | 'march' | 'run';
@@ -47,6 +48,7 @@ export function classifyShotEnergy(shot: ShotSpec): ShotEnergy {
       a.action === 'fall' ||
       a.action === 'celebrate' ||
       a.action === 'laugh' ||
+      a.action === 'push_cart' ||
       a.mode === 'run' ||
       a.mode === 'fall' ||
       a.mode === 'hammer' ||
@@ -73,7 +75,7 @@ export function classifyShotEnergy(shot: ShotSpec): ShotEnergy {
     (shot.actors || []).every(
       (a) =>
         (a.mode === 'stand' || a.mode === 'sit') &&
-        (!a.action || a.action === 'idle' || a.action === 'sit' || a.action === 'look' || a.action === 'sign') &&
+        (!a.action || a.action === 'idle' || a.action === 'sit' || a.action === 'sit_on' || a.action === 'look' || a.action === 'sign') &&
         a.moveToX === undefined &&
         a.moveToZ === undefined
     );
@@ -126,11 +128,10 @@ export function gaitFor(
 /** Smooth C1 trapezoidal path easing: 10% ease-in, 80% steady stride, 10% ease-out. */
 export function strideEase(u: number): number {
   const t = clamp(u, 0, 1);
-  // Normalize integrated velocity curve over [0, 1]
   const ramp = 0.1;
   if (t <= 0) return 0;
   if (t >= 1) return 1;
-  const maxRate = 1 / (1 - ramp); // 1.1111...
+  const maxRate = 1 / (1 - ramp);
   if (t < ramp) {
     const r = t / ramp;
     return maxRate * ramp * (0.5 * r * r);
@@ -160,9 +161,8 @@ export interface ActorTravelResult {
 }
 
 /**
- * Computes eased actor ground path and ground-distance-locked foot phase.
- * Walkers that cover < 0.05m stand still instead of treadmilling; stationary
- * "stand" actors given moveToX/Z transition into a true walk or run.
+ * Computes eased actor ground path (with optional obstacle-avoidance steering)
+ * and ground-distance-locked foot phase.
  */
 export function computeActorTravel(
   act: ShotActorPlacement,
@@ -171,7 +171,8 @@ export function computeActorTravel(
   frame: number,
   fps: number,
   biome: EnvironmentBiome,
-  idx: number
+  idx: number,
+  obstacles?: ReadonlyArray<WorldObstacle>
 ): ActorTravelResult {
   const [startX, startZ] = sanitizeActorPosition(act.x, act.z, biome);
   const [targetX, targetZ] = sanitizeActorPosition(
@@ -179,30 +180,36 @@ export function computeActorTravel(
     act.moveToZ !== undefined ? act.moveToZ : startZ,
     biome
   );
-  const totalDist = Math.hypot(targetX - startX, targetZ - startZ);
-  const durSec = Math.max(0.2, (Math.max(startFrame + 1, endFrame) - startFrame) / Math.max(1, fps));
-  const avgSpeed = totalDist / durSec;
 
+  const ignoreIds = act.interaction?.objectId ? new Set([act.interaction.objectId]) : undefined;
+  const waypoints =
+    obstacles && obstacles.length > 0 && Math.hypot(targetX - startX, targetZ - startZ) >= 0.35
+      ? steerAroundObstacles(startX, startZ, targetX, targetZ, obstacles, 0.45, ignoreIds)
+      : [[startX, startZ], [targetX, targetZ]] as [number, number][];
+
+  const durSec = Math.max(0.2, (Math.max(startFrame + 1, endFrame) - startFrame) / Math.max(1, fps));
   const uRaw = lin(startFrame, Math.max(startFrame + 1, endFrame), frame);
   const uPath = act.action === 'run' || act.mode === 'run' ? smooth(uRaw) : strideEase(uRaw);
+  const sampled = sampleSteeredPath(waypoints, uPath);
+  const totalDist = sampled.totalDist;
+  const avgSpeed = totalDist / durSec;
 
-  const rawX = totalDist > 0.001 ? lerp(startX, targetX, uPath) : startX;
-  const rawZ = totalDist > 0.001 ? lerp(startZ, targetZ, uPath) : startZ;
+  const rawX = totalDist > 0.001 ? sampled.x : startX;
+  const rawZ = totalDist > 0.001 ? sampled.z : startZ;
   const [x, z] = sanitizeActorPosition(rawX, rawZ, biome);
-  const traveledDist = Math.hypot(x - startX, z - startZ);
+  const traveledDist = totalDist * uPath;
 
   const dirX =
-    totalDist > 0.01 ? (targetX - startX) / totalDist : act.dirX ?? 0;
+    totalDist > 0.01 ? sampled.dirX : act.dirX ?? 0;
   const dirZ =
-    totalDist > 0.01 ? (targetZ - startZ) / totalDist : act.dirZ ?? -1;
+    totalDist > 0.01 ? sampled.dirZ : act.dirZ ?? -1;
 
   const isLocomotionReq =
     act.mode === 'walk' || act.mode === 'stroll' || act.mode === 'run';
   const wantsRun = act.mode === 'run' || act.action === 'run';
-  const wantsWalk = act.action === 'walk' || act.action === 'wander';
+  const wantsWalk = act.action === 'walk' || act.action === 'wander' || act.action === 'push_cart';
 
   if (totalDist < 0.05) {
-    // Eliminate treadmilling when a walker has no travel distance
     if (isLocomotionReq) {
       return {
         x,
@@ -216,7 +223,7 @@ export function computeActorTravel(
         dirX,
         dirZ,
         isMoving: false,
-        effectiveMode: 'stand',
+        effectiveMode: act.action === 'push_cart' ? 'push' : 'stand',
         gait: null,
         phase: undefined,
       };
@@ -253,13 +260,12 @@ export function computeActorTravel(
       dirX,
       dirZ,
       isMoving: false,
-      effectiveMode: act.mode,
+      effectiveMode: act.action === 'push_cart' ? 'push' : act.action === 'sit_on' ? 'sit' : act.mode,
       gait: null,
       phase: undefined,
     };
   }
 
-  // Actor genuinely travels across the shot: choose proper gait & lock phase to ground distance
   const effectiveReq =
     wantsRun
       ? 'run'
@@ -272,7 +278,7 @@ export function computeActorTravel(
       : act.mode;
 
   const isStaticPose =
-    act.mode === 'sit' || act.mode === 'fall' || act.mode === 'hammer' || act.mode === 'push';
+    act.mode === 'sit' || act.mode === 'fall' || act.mode === 'hammer';
   if (isStaticPose) {
     return {
       x,
@@ -289,6 +295,28 @@ export function computeActorTravel(
       effectiveMode: act.mode,
       gait: null,
       phase: undefined,
+    };
+  }
+
+  // Push mode walks legs cleanly while holding arms on cart!
+  if (act.mode === 'push' || act.action === 'push_cart') {
+    const gait = gaitFor(Math.max(0.75, avgSpeed), 'walk', act.view || 'front');
+    const phase = q(traveledDist / gait.cycleLen + idx * 0.25, 1 / 24);
+    return {
+      x,
+      z,
+      startX,
+      startZ,
+      targetX,
+      targetZ,
+      totalDist,
+      traveledDist,
+      dirX,
+      dirZ,
+      isMoving: true,
+      effectiveMode: 'push',
+      gait,
+      phase,
     };
   }
 

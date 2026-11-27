@@ -6,24 +6,31 @@ import {
   Download,
   FileText,
   Grid,
+  History,
+  Image as ImageIcon,
   Loader2,
   Maximize2,
   Minimize2,
   Pause,
   Play,
   RotateCcw,
+  ShieldCheck,
   Wand2,
 } from 'lucide-react';
 import { CartoonEngine } from '../engine/CartoonEngine';
 import { findActiveShotForFrame } from '../engine/storyCompiler';
+import { api } from '../lib/api';
 import { computeContactSheetGrid } from '../shared/contactSheet';
-import { buildSubtitleChunks, getSubtitleAtFrame } from '../shared/timing';
+import { buildSubtitleChunks, captionStyleForPlan, getSubtitleAtFrame } from '../shared/timing';
 import type { Project, ShotSpec } from '../shared/types';
+import { QcValidationPanel } from './QcValidationPanel';
+import { VersionHistoryDrawer } from './VersionHistoryDrawer';
 
 interface StagePreviewProps {
   project: Project;
   onGenerateContactSheet: () => Promise<boolean | void>;
   onRegenerateShot?: (shotIndex: number, instruction?: string) => Promise<boolean | void>;
+  onProjectUpdate?: (updated: Project) => void;
   onAdvanceToExport: () => void;
 }
 
@@ -31,6 +38,7 @@ export function StagePreview({
   project,
   onGenerateContactSheet,
   onRegenerateShot,
+  onProjectUpdate,
   onAdvanceToExport,
 }: StagePreviewProps) {
   const plan = project.shotPlan;
@@ -55,6 +63,10 @@ export function StagePreview({
   const [sheetVersion, setSheetVersion] = useState(0);
   const [sheetLoadError, setSheetLoadError] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [qcExpanded, setQcExpanded] = useState(false);
+  const [renderedFrames, setRenderedFrames] = useState<number[]>([]);
+  const [viewMode, setViewMode] = useState<'live' | 'rendered'>('live');
 
   const isRenderActive =
     project.render.state === 'audio' ||
@@ -70,7 +82,23 @@ export function StagePreview({
     setPlaying(false);
     setFrame(0);
     setSheetLoadError(false);
+    setViewMode('live');
   }, [project.id]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .listRenderedFrames(project.id)
+      .then((res) => {
+        if (active) setRenderedFrames(res.frames || []);
+      })
+      .catch(() => {
+        if (active) setRenderedFrames([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [project.id, project.render.hasContactSheet, project.render.hasVideo, project.render.updatedAt]);
 
   useEffect(() => {
     setSheetLoadError(false);
@@ -210,9 +238,10 @@ export function StagePreview({
   const activeShot: ShotSpec | undefined = activeShotInfo?.shot;
   const activeShotIndex = activeShotInfo?.index ?? 0;
 
+  const captionStyle = captionStyleForPlan(plan);
   const subtitleChunks = useMemo(
-    () => buildSubtitleChunks(project.timing, plan?.shots || [], fps),
-    [project.timing, plan?.shots, fps]
+    () => buildSubtitleChunks(project.timing, plan?.shots || [], fps, captionStyle),
+    [project.timing, plan?.shots, fps, captionStyle]
   );
   const activeSubtitle = getSubtitleAtFrame(subtitleChunks, frame, fps);
 
@@ -245,14 +274,59 @@ export function StagePreview({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
+      <div className="flex flex-col gap-3.5 border-b border-white/[0.08] pb-5">
         <div>
           <h2 className="font-display text-xl font-semibold text-white">Stage 5: Live 3D Animation Preview</h2>
           <p className="text-xs text-slate-400 mt-1">
             Interactive Three.js cinematic toon + SSAO + bloom + volumetric + ACES + depth-of-field viewport with live lip-sync and timed subtitles.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
+          {renderedFrames.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPlaying(false);
+                setViewMode((m) => (m === 'live' ? 'rendered' : 'live'));
+              }}
+              className={`px-3 py-2 rounded border text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ${
+                viewMode === 'rendered'
+                  ? 'border-amber-400 bg-amber-500/15 text-amber-200'
+                  : 'border-white/[0.12] bg-[#13161E] hover:bg-[#1A1E28] text-slate-200'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
+              {viewMode === 'rendered' ? 'Viewing Rendered JPEG' : `Inspect Rendered (${renderedFrames.length}f)`}
+            </button>
+          ) : null}
+          {onProjectUpdate ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setQcExpanded((q) => !q)}
+                className={`px-3 py-2 rounded border text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ${
+                  qcExpanded
+                    ? 'border-amber-400 bg-amber-500/15 text-amber-200'
+                    : 'border-white/[0.12] bg-[#13161E] hover:bg-[#1A1E28] text-slate-200'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                {project.qcReport
+                  ? project.qcReport.passed
+                    ? 'QC Passed'
+                    : `QC (${project.qcReport.blockingErrorCount} Err)`
+                  : 'Technical QC'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVersionsOpen(true)}
+                className="px-3 py-2 rounded border border-white/[0.12] bg-[#13161E] hover:bg-[#1A1E28] text-xs font-medium text-slate-200 flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <History className="w-3.5 h-3.5 text-amber-400" />
+                Versions
+              </button>
+            </>
+          ) : null}
           {subtitleChunks.length > 0 ? (
             <a
               href={`/api/projects/${encodeURIComponent(project.id)}/subtitles.srt`}
@@ -283,6 +357,36 @@ export function StagePreview({
         </div>
       </div>
 
+      {qcExpanded && onProjectUpdate ? (
+        <QcValidationPanel
+          project={project}
+          onProjectUpdate={onProjectUpdate}
+          onJumpToShot={(shotIdx, targetFrame) => {
+            const s = plan?.shots[shotIdx];
+            setPlaying(false);
+            setFrame(
+              targetFrame !== undefined
+                ? targetFrame
+                : s
+                ? Math.round((s.startFrame + s.endFrame) * 0.5)
+                : 0
+            );
+          }}
+        />
+      ) : null}
+
+      {onProjectUpdate ? (
+        <VersionHistoryDrawer
+          open={versionsOpen}
+          project={project}
+          onClose={() => setVersionsOpen(false)}
+          onProjectRestored={(restored) => {
+            onProjectUpdate(restored);
+            setVersionsOpen(false);
+          }}
+        />
+      ) : null}
+
       {audioSrc ? <audio ref={audioRef} src={audioSrc} preload="auto" /> : null}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -300,10 +404,23 @@ export function StagePreview({
             ) : (
               <>
                 <canvas ref={canvasRef} className="w-full h-full block" />
-                {activeSubtitle ? (
-                  <div className="pointer-events-none absolute inset-x-4 bottom-[20%] flex justify-center">
+                {viewMode === 'rendered' && renderedFrames.includes(frame) ? (
+                  <img
+                    src={`/api/projects/${encodeURIComponent(project.id)}/frames/${frame}?v=${encodeURIComponent(project.render.updatedAt)}`}
+                    alt={`Rendered frame ${frame}`}
+                    className="absolute inset-0 w-full h-full object-cover bg-black"
+                  />
+                ) : null}
+                {!(viewMode === 'rendered' && renderedFrames.includes(frame)) && activeSubtitle ? (
+                  <div
+                    className={`pointer-events-none absolute inset-x-4 flex justify-center ${
+                      captionStyle === 'word_pop' ? 'bottom-[30%]' : 'bottom-[20%]'
+                    }`}
+                  >
                     <div
-                      className="px-2 py-1 text-center text-[15px] font-black leading-tight tracking-tight"
+                      className={`px-2 py-1 text-center font-black leading-tight tracking-tight ${
+                        captionStyle === 'word_pop' ? 'text-[22px]' : 'text-[15px]'
+                      }`}
                       style={{
                         textShadow:
                           '-1.5px -1.5px 0 #0b0d12, 1.5px -1.5px 0 #0b0d12, -1.5px 1.5px 0 #0b0d12, 1.5px 1.5px 0 #0b0d12, 0 2px 6px rgba(0,0,0,0.65)',
@@ -312,7 +429,9 @@ export function StagePreview({
                       {activeSubtitle.words.map((w, i) => (
                         <span
                           key={i}
-                          className={`inline-block ${w.active ? 'text-amber-400 -translate-y-[1px]' : 'text-white'} ${
+                          className={`inline-block ${
+                            captionStyle !== 'word_pop' && w.active ? 'text-amber-400 -translate-y-[1px]' : 'text-white'
+                          } ${
                             i < activeSubtitle.words.length - 1 ? 'mr-1.5' : ''
                           }`}
                         >
@@ -397,7 +516,10 @@ export function StagePreview({
             <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-amber-400">
                 <span>
-                  ACTIVE SHOT #{activeShot.index + 1} · {activeShot.lighting.toUpperCase()} · {activeShot.cameraMovement}
+                  ACTIVE SHOT #{activeShot.index + 1} · {activeShot.lighting.toUpperCase()}
+                  {activeShot.emotion && activeShot.emotion !== 'neutral' ? ` (${activeShot.emotion.toUpperCase()})` : ''} ·{' '}
+                  {activeShot.shotType ? activeShot.shotType.toUpperCase() : activeShot.cameraMovement} ·{' '}
+                  {plan?.usesMountainManDemo ? '2D' : 'HYBRID 2D/3D'}
                 </span>
                 <span className="tabular-nums">
                   {activeShot.startFrame}..{activeShot.endFrame}

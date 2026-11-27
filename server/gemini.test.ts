@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GenerateContentResponse } from '@google/genai';
 import {
+  formatGeminiAuthError,
   getAiClient,
+  isAuthError,
   isRateLimitError,
   isZeroQuotaError,
   normalizeBatchShots,
   parseJsonFromGeminiResponse,
   parseRetryDelayMs,
   reconcileShotPlanResult,
+  sanitizeApiKey,
   withGeminiRetry,
 } from './gemini.ts';
 
@@ -25,14 +28,57 @@ test('getAiClient defaults to v1beta so speechConfig and speechMetadata are supp
   }
 });
 
-test('getAiClient throws clear message when GEMINI_API_KEY is missing', () => {
+test('sanitizeApiKey strips quotes, Bearer prefix, and accidental GEMINI_API_KEY= prefix', () => {
+  assert.equal(sanitizeApiKey('  "AIzaSyTest123"  '), 'AIzaSyTest123');
+  assert.equal(sanitizeApiKey("'AIzaSyTest123'"), 'AIzaSyTest123');
+  assert.equal(sanitizeApiKey('Bearer AIzaSyTest123'), 'AIzaSyTest123');
+  assert.equal(sanitizeApiKey('GEMINI_API_KEY="AIzaSyTest123"'), 'AIzaSyTest123');
+  assert.equal(sanitizeApiKey(''), '');
+  assert.equal(sanitizeApiKey(undefined), '');
+});
+
+test('getAiClient throws clear 400 error when GEMINI_API_KEY is missing', () => {
   const prev = process.env.GEMINI_API_KEY;
   delete process.env.GEMINI_API_KEY;
   try {
-    assert.throws(() => getAiClient(), /GEMINI_API_KEY is not configured/);
+    assert.throws(
+      () => getAiClient(),
+      (err: Error & { status?: number }) =>
+        /GEMINI_API_KEY is not configured/.test(err.message) && err.status === 400
+    );
   } finally {
     if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
   }
+});
+
+test('isAuthError, formatGeminiAuthError, and withGeminiRetry fail fast on 401 ACCESS_TOKEN_TYPE_UNSUPPORTED without retrying', async () => {
+  const raw401 = Object.assign(
+    new Error(
+      '{"error":{"code":401,"message":"API key not valid. Please pass a valid API key.","status":"UNAUTHENTICATED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"ACCESS_TOKEN_TYPE_UNSUPPORTED"}]}}'
+    ),
+    { status: 401 }
+  );
+  assert.equal(isAuthError(raw401), true);
+  const formatted = formatGeminiAuthError(raw401);
+  assert.equal(formatted.status, 401);
+  assert.match(formatted.message, /ACCESS_TOKEN_TYPE_UNSUPPORTED/);
+  assert.match(formatted.message, /Generative Language API/);
+
+  let attempts = 0;
+  await assert.rejects(
+    () =>
+      withGeminiRetry(
+        'testAuthFailFast',
+        async () => {
+          attempts++;
+          throw raw401;
+        },
+        { maxAttempts: 4, models: ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'], pacing: false }
+      ),
+    (err: Error & { status?: number }) =>
+      err.status === 401 && /ACCESS_TOKEN_TYPE_UNSUPPORTED/.test(err.message)
+  );
+  assert.equal(attempts, 1);
 });
 
 test('isRateLimitError, isZeroQuotaError, and parseRetryDelayMs detect 429/limit:0 and extract delay', () => {

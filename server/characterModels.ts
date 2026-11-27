@@ -1,5 +1,5 @@
 import type { CharacterDef, ShotPlan } from '../src/shared/types';
-import { isRateLimitError, isZeroQuotaError } from './gemini';
+import { isAuthError, isRateLimitError, isTransientUnavailableError, isZeroQuotaError } from './gemini';
 import {
   findCachedSpriteAsset,
   generateOrReuseSpriteAsset,
@@ -103,12 +103,18 @@ export async function generateCharacterModelAssets(
       characters.push(character);
       const rawMsg = error instanceof Error ? error.message : String(error);
       const isMissingKey = rawMsg.includes('GEMINI_API_KEY is not configured');
-      if (isZeroQuotaError(error)) {
+      if (isAuthError(error)) {
+        batchHaltedReason =
+          'Gemini API authentication failed; retaining animated procedural characters.';
+      } else if (isZeroQuotaError(error)) {
         batchHaltedReason =
           'Gemini image model requires a paid-tier API key (free-tier quota limit: 0); retaining animated procedural characters.';
       } else if (isRateLimitError(error)) {
         batchHaltedReason =
           'Gemini image generation rate limit reached; retaining animated procedural characters.';
+      } else if (isTransientUnavailableError(error)) {
+        batchHaltedReason =
+          'Gemini image generation model is temporarily busy; retaining animated procedural characters.';
       } else if (isMissingKey) {
         batchHaltedReason =
           'GEMINI_API_KEY is not configured; retaining animated procedural characters.';
@@ -130,3 +136,118 @@ export async function generateCharacterModelAssets(
     ...(batchHaltedReason ? { notice: batchHaltedReason } : {}),
   };
 }
+
+import type { CharacterBibleEntry, Project } from '../src/shared/types';
+import { createDefaultArtDirectionLock, synthesizeInitialCharacterBible } from '../src/engine/scriptAnalysis';
+
+export function syncCharacterBibleWithPlan(project: Project, plan: ShotPlan): CharacterBibleEntry[] {
+  const lock = project.artDirectionLock || createDefaultArtDirectionLock(project.analysis?.eraLabel || 'Period Storyboard', project.analysis?.timeOfDay || 'day');
+  const fresh = synthesizeInitialCharacterBible(plan.characters || [], lock, project.research);
+  const prevById = new Map((project.characterBible || []).map((b) => [b.characterId, b]));
+  return fresh.map((entry) => {
+    const prev = prevById.get(entry.characterId);
+    if (!prev) return entry;
+    if (prev.locked) return prev;
+    return {
+      ...entry,
+      referenceAssetId: entry.referenceAssetId || prev.referenceAssetId,
+      referenceImageUrl: entry.referenceImageUrl || prev.referenceImageUrl,
+      spriteSheetAssetId: entry.spriteSheetAssetId || prev.spriteSheetAssetId,
+      spriteSheetUrl: entry.spriteSheetUrl || prev.spriteSheetUrl,
+      qcStatus: entry.referenceImageUrl ? 'passed' : prev.qcStatus,
+      qcNotes: entry.referenceImageUrl ? ['2D sprite attached & synced'] : prev.qcNotes,
+    };
+  });
+}
+
+export async function regenerateCharacterBibleEntry(
+  project: Project,
+  charId: string,
+  instruction?: string
+): Promise<{ project: Project; entry: CharacterBibleEntry; notice?: string }> {
+  const plan = project.shotPlan;
+  if (!plan?.characters?.length) {
+    throw new Error('Generate a Shot Plan or Character Bible before regenerating a character.');
+  }
+  const chIdx = plan.characters.findIndex((c) => c.id === charId);
+  if (chIdx < 0) {
+    throw new Error(`Character '${charId}' not found.`);
+  }
+  const targetChar = plan.characters[chIdx];
+  const lock = project.artDirectionLock || createDefaultArtDirectionLock(project.analysis?.eraLabel || 'Period Storyboard', project.analysis?.timeOfDay || 'day');
+  const existingBible = project.characterBible?.length ? project.characterBible : syncCharacterBibleWithPlan(project, plan);
+  const existingEntry = existingBible.find((b) => b.characterId === charId);
+  const nextVisualDescription = instruction?.trim()
+    ? `${targetChar.visualDescription || targetChar.role}. Refinement: ${instruction.trim()}`
+    : targetChar.visualDescription;
+
+  const updatedChar: CharacterDef = {
+    ...targetChar,
+    seed: (targetChar.seed || 3) + 11,
+    ...(nextVisualDescription ? { visualDescription: nextVisualDescription } : {}),
+  };
+
+  let assetId = updatedChar.modelAssetId;
+  let imageUrl = updatedChar.modelImageUrl;
+  let notice: string | undefined;
+
+  try {
+    const res = await generateOrReuseSpriteAsset({
+      key: buildCharacterModelAssetKey(updatedChar, project.id),
+      assetId: updatedChar.modelAssetId,
+      name: updatedChar.name,
+      category: 'character',
+      description: buildCharacterModelDescription(updatedChar),
+      tags: [updatedChar.id, updatedChar.role, ...(updatedChar.aliases || [])],
+      aspectRatio: '9:16',
+      forceRegenerate: true,
+      artLock: lock,
+    });
+    assetId = res.asset.id;
+    imageUrl = res.asset.imageUrl || `/api/assets/${encodeURIComponent(res.asset.id)}/file`;
+    updatedChar.modelAssetId = assetId;
+    updatedChar.modelImageUrl = imageUrl;
+  } catch (err) {
+    notice = err instanceof Error ? err.message : String(err);
+  }
+
+  const nextCharacters = plan.characters.map((c, i) => (i === chIdx ? updatedChar : c));
+  const nextPlan: ShotPlan = { ...plan, characters: nextCharacters };
+  const now = new Date().toISOString();
+
+  const updatedEntry: CharacterBibleEntry = {
+    characterId: updatedChar.id,
+    name: updatedChar.name,
+    role: updatedChar.role,
+    locked: existingEntry?.locked ?? false,
+    canonicalPrompt: `${lock.stylePrompt} Character: ${updatedChar.name} (${updatedChar.role}). ${updatedChar.visualDescription || updatedChar.outfitKey}`,
+    referenceAssetId: assetId,
+    referenceImageUrl: imageUrl,
+    spriteSheetAssetId: assetId ? `${assetId}_sheet` : existingEntry?.spriteSheetAssetId,
+    spriteSheetUrl: imageUrl,
+    views: existingEntry?.views || ['front', 'side', 'three_quarter', 'back'],
+    expressions: existingEntry?.expressions || ['neutral', 'stern', 'shock', 'smile'],
+    poses: existingEntry?.poses || ['idle', 'walk_0', 'walk_1', 'walk_2', 'talk', 'react'],
+    qcStatus: imageUrl ? 'passed' : 'warning',
+    qcNotes: imageUrl
+      ? ['2D character asset regenerated under Art Direction Lock']
+      : [`Procedural 2D variation seed updated (${updatedChar.seed})${notice ? ` — ${notice.slice(0, 120)}` : ''}`],
+    updatedAt: now,
+  };
+
+  const nextBible = existingBible.some((b) => b.characterId === charId)
+    ? existingBible.map((b) => (b.characterId === charId ? updatedEntry : b))
+    : [...existingBible, updatedEntry];
+
+  return {
+    project: {
+      ...project,
+      shotPlan: nextPlan,
+      characterBible: nextBible,
+      updatedAt: now,
+    },
+    entry: updatedEntry,
+    ...(notice ? { notice } : {}),
+  };
+}
+

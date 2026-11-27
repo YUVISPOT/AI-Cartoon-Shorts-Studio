@@ -135,6 +135,30 @@ export const STANDARD_ASSET_CATALOG: VisualAssetDef[] = [
     source: 'procedural',
     tags: ['emperor', 'german', 'royal', 'crown', 'arbitrator'],
   },
+  {
+    id: 'asset_shopping_cart',
+    name: 'Wireframe 3D Shopping Cart',
+    category: 'prop',
+    description: 'Chrome grocery shopping cart with red handle and spinning wheels',
+    source: 'procedural',
+    tags: ['shopping_cart', 'cart', 'supermarket', 'grocery'],
+  },
+  {
+    id: 'asset_supermarket_shelf',
+    name: 'Stocked Supermarket Gondola Shelf',
+    category: 'building',
+    description: 'Multi-tier retail grocery shelf stocked with 3D boxes, cans, and bottles',
+    source: 'procedural',
+    tags: ['shelf', 'aisle', 'supermarket', 'grocery', 'store'],
+  },
+  {
+    id: 'asset_checkout_counter',
+    name: 'Supermarket Checkout Counter',
+    category: 'building',
+    description: 'Retail checkout lane with conveyor belt and cash register',
+    source: 'procedural',
+    tags: ['checkout_counter', 'checkout', 'register', 'supermarket'],
+  },
 ];
 
 export class AssetLibraryStore {

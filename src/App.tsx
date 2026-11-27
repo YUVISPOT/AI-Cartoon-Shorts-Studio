@@ -8,6 +8,7 @@ import { StageExport } from './components/StageExport';
 import { StageIdeas } from './components/StageIdeas';
 import { StagePreview } from './components/StagePreview';
 import { StageScript } from './components/StageScript';
+import { ProductionPipelinePanel } from './components/ProductionPipelinePanel';
 import { STAGES, TopBar } from './components/TopBar';
 import { api, type AutoProducePayload, type ElevenLabsVoiceOption } from './lib/api';
 import {
@@ -561,6 +562,12 @@ export default function App() {
           />
         ) : (
           <div className="max-w-6xl mx-auto px-4 lg:px-6 py-7">
+            <ProductionPipelinePanel
+              project={activeProject}
+              onProjectUpdate={syncUpdated}
+              onSelectStage={handleSelectStage}
+              onError={setErrorMsg}
+            />
             {activeStage === 1 ? (
               <StageIdeas
                 project={activeProject}
@@ -601,6 +608,7 @@ export default function App() {
                 project={activeProject}
                 onGenerateContactSheet={handleGenerateContactSheet}
                 onRegenerateShot={handleRegenerateShot}
+                onProjectUpdate={syncUpdated}
                 onAdvanceToExport={() => handleSelectStage(6)}
               />
             ) : (

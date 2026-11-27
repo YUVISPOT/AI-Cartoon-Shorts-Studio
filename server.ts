@@ -1,3 +1,4 @@
+import { applyReferenceStyle } from './src/engine/referenceStyle';
 import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
 import fsSync from 'node:fs';
@@ -17,7 +18,7 @@ import {
 } from './src/shared/agents';
 import { createMountainManDemoProject, createPigWarDemoProject } from './src/shared/demoProject';
 import { validateBridgeTextAsset } from './src/shared/bridgeAssetValidation';
-import { buildSubtitleChunks, generateSrt } from './src/shared/timing';
+import { buildSubtitleChunks, captionStyleForPlan, generateSrt } from './src/shared/timing';
 import type {
   AgentAssignment,
   AgentRoleId,
@@ -29,6 +30,7 @@ import type {
 } from './src/shared/types';
 import { orchestrateShotPlanAgents, runAgentSpecialist } from './server/agents';
 import { analyzeVoiceTiming, buildProjectAudio } from './server/audioSynth';
+import { regenerateCharacterBibleEntry, syncCharacterBibleWithPlan } from './server/characterModels';
 import {
   ELEVENLABS_VOICES,
   generateElevenLabsNarration,
@@ -36,21 +38,39 @@ import {
   listElevenLabsVoices,
 } from './server/elevenlabs';
 import {
+  formatGeminiAuthError,
   generateIdeas,
   generateScript,
   generateTtsNarration,
+  isAuthError,
   isRateLimitError,
+  isTransientUnavailableError,
+  isZeroQuotaError,
   regenerateSingleShot,
 } from './server/gemini';
+import { analyzeAndPlanProject, buildDeterministicShotPlan, runScriptResearch } from './server/research';
+import { createDefaultArtDirectionLock, deriveEnvironmentBlueprints } from './src/engine/scriptAnalysis';
 
 function httpStatusForError(err: unknown): number {
-  return isRateLimitError(err) ? 429 : 500;
+  const explicitStatus = (err as { status?: number } | null)?.status;
+  if (typeof explicitStatus === 'number' && explicitStatus >= 400 && explicitStatus < 600) {
+    return explicitStatus;
+  }
+  if (isRateLimitError(err)) return 429;
+  if (isTransientUnavailableError(err)) return 503;
+  if (isAuthError(err)) return formatGeminiAuthError(err).status ?? 401;
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg.includes('GEMINI_API_KEY is not configured')) return 400;
+  return 500;
 }
 import {
+  approveProjectQcOverride,
   cancelAndWaitForJob,
   cancelRenderJob,
   clearProjectDeletionFlag,
   generateContactSheet,
+  inspectProjectRenderAndQc,
+  isExportAllowedByQc,
   isJobRunning,
   runProjectFrameReview,
   startAutoProduceJob,
@@ -102,13 +122,16 @@ import {
 } from './server/desktopConfig';
 import { getAiClient } from './server/gemini';
 import {
+  createProjectVersion,
   deleteProject,
   ensureProjectDirs,
   findRawVoiceFile,
   getProject,
   initStorage,
   listProjects,
+  listProjectVersions,
   projectPaths,
+  restoreProjectVersion,
   saveProject,
 } from './server/storage';
 
@@ -191,6 +214,8 @@ function createBlankProject(params: {
       artDirection: {
         environment: resolveDefaultEnvironmentArtSpec(biome),
         texture: resolveDefaultTextureLightingSpec('crisp_hd_toon'),
+        // New projects use the reference "ink explainer" look; existing projects are untouched.
+        visualStyle: 'ink_explainer_3d',
       },
     },
     agents: createDefaultAgentAssignments(),
@@ -297,13 +322,15 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     try {
       await initDesktopConfig();
       const ai = getAiClient();
-      const model = process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-2.5-flash';
+      const model = process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-4-hydrogen';
       await ai.models.get({ model });
       res.json({ ok: true, message: `Gemini API key verified (${model}).` });
     } catch (err) {
-      res.status(400).json({
+      const formatted = isAuthError(err) ? formatGeminiAuthError(err) : err;
+      const status = httpStatusForError(formatted);
+      res.status(status >= 400 && status < 500 ? status : 400).json({
         ok: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: formatted instanceof Error ? formatted.message : String(formatted),
       });
     }
   });
@@ -372,12 +399,9 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       });
       res.json(result);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const status = msg.includes('GEMINI_API_KEY is not configured')
-        ? 400
-        : isRateLimitError(err)
-          ? 429
-          : 500;
+      const formatted = isAuthError(err) ? formatGeminiAuthError(err) : err;
+      const msg = formatted instanceof Error ? formatted.message : String(formatted);
+      const status = httpStatusForError(formatted);
       res.status(status).json({ error: msg });
     }
   });
@@ -388,14 +412,9 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       const result = await regenerateSpriteAsset(rawId);
       res.json(result);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const status = msg.includes('not found')
-        ? 404
-        : msg.includes('GEMINI_API_KEY is not configured')
-          ? 400
-          : isRateLimitError(err)
-            ? 429
-            : 500;
+      const formatted = isAuthError(err) ? formatGeminiAuthError(err) : err;
+      const msg = formatted instanceof Error ? formatted.message : String(formatted);
+      const status = msg.includes('not found') ? 404 : httpStatusForError(formatted);
       res.status(status).json({ error: msg });
     }
   });
@@ -680,7 +699,148 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     res.sendFile(filePath);
   });
 
-  // Stage 4: Generate Structured Shot Plan with Coordinated Specialist Agents
+  // Production Pipeline: Script Analysis, Grounded Research, Blueprint & Art Direction Lock
+  app.post('/api/projects/:id/analyze', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const { script, title } = (req.body || {}) as { script?: string; title?: string };
+      if (typeof script === 'string') proj.script = script;
+      if (typeof title === 'string' && title.trim()) proj.title = title.trim();
+      const updated = await analyzeAndPlanProject(proj, { skipRemoteResearch: true });
+      await saveProject(updated);
+      res.json(updated);
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/research', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const { script, title, force } = (req.body || {}) as { script?: string; title?: string; force?: boolean };
+      if (typeof script === 'string') proj.script = script;
+      if (typeof title === 'string' && title.trim()) proj.title = title.trim();
+      const { analysis, research } = await runScriptResearch({
+        title: proj.title,
+        script: proj.script,
+        existingCharacters: proj.shotPlan?.characters || [],
+      });
+      proj.analysis = analysis;
+      proj.research = research;
+      const updated = await analyzeAndPlanProject(proj, {
+        skipRemoteResearch: true,
+        forceResearch: Boolean(force),
+      });
+      updated.analysis = analysis;
+      updated.research = research;
+      await saveProject(updated);
+      res.json(updated);
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/blueprint', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const updated = await analyzeAndPlanProject(proj, { skipRemoteResearch: !proj.research });
+      await saveProject(updated);
+      res.json(updated);
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.put('/api/projects/:id/art-lock', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const base =
+        proj.artDirectionLock ||
+        createDefaultArtDirectionLock(
+          proj.analysis?.eraLabel || 'Period Storyboard',
+          proj.analysis?.timeOfDay || 'day'
+        );
+      proj.artDirectionLock = {
+        ...base,
+        ...(req.body || {}),
+      };
+      if (proj.shotPlan) {
+        proj.characterBible = syncCharacterBibleWithPlan(proj, proj.shotPlan);
+      }
+      await saveProject(proj);
+      res.json(proj);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/character-bible/:charId/lock', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const charId = String(req.params.charId);
+      const { locked } = (req.body || {}) as { locked?: boolean };
+      const baseBible = proj.characterBible?.length
+        ? proj.characterBible
+        : proj.shotPlan
+          ? syncCharacterBibleWithPlan(proj, proj.shotPlan)
+          : [];
+      if (!baseBible.some((b) => b.characterId === charId)) {
+        return res.status(404).json({ error: `Character Bible entry '${charId}' not found.` });
+      }
+      proj.characterBible = baseBible.map((b) =>
+        b.characterId === charId
+          ? { ...b, locked: typeof locked === 'boolean' ? locked : !b.locked, updatedAt: new Date().toISOString() }
+          : b
+      );
+      await saveProject(proj);
+      res.json(proj);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/character-bible/:charId/regenerate', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const charId = String(req.params.charId);
+      const { instruction } = (req.body || {}) as { instruction?: string };
+      const result = await regenerateCharacterBibleEntry(proj, charId, instruction);
+      await saveProject(result.project);
+      res.json(result.project);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(msg.includes('not found') ? 404 : httpStatusForError(err)).json({ error: msg });
+    }
+  });
+
+  app.post('/api/projects/:id/environments/:shotIdx/regenerate', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const shotIdx = Number(req.params.shotIdx);
+      const analyzed = await analyzeAndPlanProject(proj, { skipRemoteResearch: true });
+      const targetShot = analyzed.shotPlan?.shots?.[shotIdx];
+      if (targetShot) {
+        analyzed.environmentBlueprints = deriveEnvironmentBlueprints(
+          analyzed.analysis!,
+          targetShot.crowds || analyzed.environmentBlueprints?.[0]?.crowdFormations || [],
+          targetShot.sceneObjects || []
+        );
+      }
+      await saveProject(analyzed);
+      res.json(analyzed);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Stage 4: Generate Structured Shot Plan with Pre-Production Research + Coordinated Specialist Agents
   app.post('/api/projects/:id/shot-plan', async (req, res) => {
     try {
       const proj = await getProject(paramId(req));
@@ -690,23 +850,66 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         musicMood?: ShotPlan['musicMood'];
         preserveCharacters?: boolean;
       };
-      const targetBiome = biome || proj.shotPlan?.biome || 'town_square';
-      const targetMood = musicMood || proj.audio.musicMood || 'folk_march';
+      const analyzedProj = await analyzeAndPlanProject(proj);
+      const targetBiome: EnvironmentBiome | 'auto' =
+        biome || analyzedProj.analysis?.recommendedBiome || analyzedProj.shotPlan?.biome || 'town_square';
+      const targetMood = musicMood || analyzedProj.audio.musicMood || 'folk_march';
 
-      const { project: orchestratedProj, shotPlan } = await orchestrateShotPlanAgents({
-        project: proj,
-        biome: targetBiome,
-        musicMood: targetMood,
-        preserveCharacters: preserveCharacters ?? Boolean(proj.shotPlan?.characters?.length),
-      });
+      let resultProj: Project;
+      let shotPlan: ShotPlan;
+      try {
+        const orchestrated = await orchestrateShotPlanAgents({
+          project: analyzedProj,
+          biome: targetBiome,
+          musicMood: targetMood,
+          preserveCharacters: preserveCharacters ?? Boolean(analyzedProj.shotPlan?.characters?.length),
+        });
+        resultProj = orchestrated.project;
+        shotPlan = orchestrated.shotPlan;
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : String(err);
+        const canFallback =
+          isAuthError(err) ||
+          isRateLimitError(err) ||
+          isZeroQuotaError(err) ||
+          isTransientUnavailableError(err) ||
+          rawMsg.includes('GEMINI_API_KEY');
+        if (!canFallback) throw err;
+        shotPlan = buildDeterministicShotPlan({
+          project: analyzedProj,
+          biome: targetBiome,
+          musicMood: targetMood,
+        });
+        const fallbackArt = analyzedProj.shotPlan?.artDirection;
+        if (fallbackArt?.visualStyle === 'ink_explainer_3d') {
+          shotPlan = applyReferenceStyle(
+            { ...shotPlan, artDirection: { ...(shotPlan.artDirection || {}), ...fallbackArt } },
+            { timing: analyzedProj.timing, fps: shotPlan.fps }
+          );
+        }
+        resultProj = {
+          ...analyzedProj,
+          agents: mergeAgentAssignmentUpdate(analyzedProj.agents, 'script', {
+            status: 'ready',
+            lastSummary: `Deterministic period staging applied (${shotPlan.shots.length} shots).`,
+            updatedAt: new Date().toISOString(),
+          }),
+        };
+      }
 
-      orchestratedProj.shotPlan = shotPlan;
-      orchestratedProj.audio.musicMood = targetMood;
-      orchestratedProj.render.totalFrames = shotPlan.totalFrames;
-      orchestratedProj.render.hasContactSheet = false;
-      orchestratedProj.stage = Math.max(orchestratedProj.stage, 4);
-      await saveProject(orchestratedProj);
-      res.json(orchestratedProj);
+      resultProj.shotPlan = shotPlan;
+      resultProj.characterBible = syncCharacterBibleWithPlan(resultProj, shotPlan);
+      resultProj.environmentBlueprints = deriveEnvironmentBlueprints(
+        resultProj.analysis!,
+        shotPlan.shots.flatMap((s) => s.crowds || []),
+        shotPlan.shots[0]?.sceneObjects || []
+      );
+      resultProj.audio.musicMood = targetMood;
+      resultProj.render.totalFrames = shotPlan.totalFrames;
+      resultProj.render.hasContactSheet = false;
+      resultProj.stage = Math.max(resultProj.stage, 4);
+      await saveProject(resultProj);
+      res.json(resultProj);
     } catch (err) {
       res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -818,7 +1021,7 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     const proj = await getProject(id);
     if (!proj) return res.status(404).json({ error: 'Project not found' });
     const fps = proj.shotPlan?.fps || 30;
-    const chunks = buildSubtitleChunks(proj.timing, proj.shotPlan?.shots || [], fps);
+    const chunks = buildSubtitleChunks(proj.timing, proj.shotPlan?.shots || [], fps, captionStyleForPlan(proj.shotPlan));
     const srt = generateSrt(chunks);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${id}.srt"`);
@@ -885,6 +1088,18 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     res.sendFile(paths.contactSheet);
   });
 
+  app.get('/api/projects/:id/frames', async (req, res) => {
+    const id = paramId(req);
+    const paths = projectPaths(id);
+    const files = await fs.readdir(paths.framesDir).catch(() => [] as string[]);
+    const frames = files
+      .map((f) => /^f(\d{4})\.jpg$/.exec(f))
+      .filter((m): m is RegExpExecArray => Boolean(m))
+      .map((m) => Number(m[1]))
+      .sort((a, b) => a - b);
+    res.json({ frames, count: frames.length });
+  });
+
   app.get('/api/projects/:id/frames/:frame', (req, res) => {
     const id = paramId(req);
     const frameIdx = Number(req.params.frame);
@@ -898,6 +1113,96 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     }
     res.setHeader('Cache-Control', 'no-store');
     res.sendFile(framePath);
+  });
+
+  // Version Control & Render History
+  app.get('/api/projects/:id/versions', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const versions = await listProjectVersions(id);
+      res.json({ versions });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/versions', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const { label, note, source } = (req.body || {}) as {
+        label?: string;
+        note?: string;
+        source?: 'manual' | 'auto_restore' | 'pre_export' | 'agent';
+      };
+      const result = await createProjectVersion(id, { label, note, source });
+      res.status(201).json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(msg === 'Project not found' ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/projects/:id/versions/:versionId/restore', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const versionId = Array.isArray(req.params.versionId) ? req.params.versionId[0] : req.params.versionId;
+      const project = await restoreProjectVersion(id, versionId);
+      const versions = await listProjectVersions(id);
+      res.json({ project, versions });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/projects/:id/render-history', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      res.json({ renderHistory: proj.renderHistory || [] });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/projects/:id/renders/:file', (req, res) => {
+    const id = paramId(req);
+    const safeFile = path.basename(String(req.params.file || ''));
+    const filePath = path.join(projectPaths(id).rendersDir, safeFile);
+    if (!fsSync.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Render thumbnail not found.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(filePath);
+  });
+
+  // Automated Scene / Camera / Animation / Video Technical QC + Human Override
+  app.post('/api/projects/:id/validate', async (req, res) => {
+    try {
+      const result = await inspectProjectRenderAndQc(paramId(req));
+      res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(msg === 'Project not found' ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/projects/:id/qc/approve', async (req, res) => {
+    try {
+      const { reason, approvedBy, issueIds } = (req.body || {}) as {
+        reason?: string;
+        approvedBy?: string;
+        issueIds?: string[];
+      };
+      const project = await approveProjectQcOverride(paramId(req), { reason, approvedBy, issueIds });
+      res.json({ project, allowed: isExportAllowedByQc(project) });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(msg === 'Project not found' ? 404 : 400).json({ error: msg });
+    }
   });
 
   // One-step Auto-Produce from Script (Voiceover -> Alignment -> Shot Plan -> 3D Render -> MP4)
@@ -1406,22 +1711,29 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     }
   );
 
-  app.get('/api/projects/:id/video', (req: Request, res: Response) => {
+  app.get('/api/projects/:id/video', async (req: Request, res: Response) => {
     const id = paramId(req);
     const paths = projectPaths(id);
     if (!fsSync.existsSync(paths.finalMp4)) {
       return res.status(404).json({ error: 'Final MP4 has not been rendered yet.' });
     }
+    if (req.query.download === '1') {
+      const proj = await getProject(id);
+      if (proj?.qcReport && !isExportAllowedByQc(proj)) {
+        return res.status(409).json({
+          error: `Final MP4 export blocked by Automated QC (${proj.qcReport.blockingErrorCount} blocking error(s)). Fix the flagged issues or approve a director override in Stage 6.`,
+          report: proj.qcReport,
+        });
+      }
+      res.setHeader('Content-Disposition', `attachment; filename="${id}.mp4"`);
+    }
+
     const stat = fsSync.statSync(paths.finalMp4);
     const fileSize = stat.size;
     const range = req.headers.range;
 
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'no-store');
-
-    if (req.query.download === '1') {
-      res.setHeader('Content-Disposition', `attachment; filename="${id}.mp4"`);
-    }
 
     if (range) {
       const parts = range.replace(/bytes=/, '').split('-');
