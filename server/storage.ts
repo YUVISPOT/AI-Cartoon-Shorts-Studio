@@ -8,7 +8,7 @@ import { getProjectsRoot } from './desktopConfig';
 export const DATA_ROOT = getProjectsRoot();
 
 export function projectDir(id: string): string {
-  const safe = id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const safe = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '');
   if (!safe) throw new Error('Invalid project id');
   return path.join(getProjectsRoot(), safe);
 }
@@ -21,6 +21,8 @@ export function projectPaths(id: string) {
     audioDir: path.join(dir, 'audio'),
     stillsDir: path.join(dir, 'stills'),
     framesDir: path.join(dir, 'frames'),
+    spritesDir: path.join(dir, 'sprites'),
+    lookDevDir: path.join(dir, 'lookdev'),
     outDir: path.join(dir, 'out'),
     versionsDir: path.join(dir, 'versions'),
     versionsIndex: path.join(dir, 'versions', 'index.json'),
@@ -31,6 +33,7 @@ export function projectPaths(id: string) {
     masterWav: path.join(dir, 'audio', 'master.wav'),
     voiceWav: path.join(dir, 'audio', 'voice_48k.wav'),
     contactSheet: path.join(dir, 'stills', 'sheet.jpg'),
+    changedContactSheet: path.join(dir, 'stills', 'sheet_changed.jpg'),
     finalMp4: path.join(dir, 'out', 'final.mp4'),
   };
 }
@@ -41,6 +44,8 @@ export async function ensureProjectDirs(id: string) {
   await fs.mkdir(p.audioDir, { recursive: true });
   await fs.mkdir(p.stillsDir, { recursive: true });
   await fs.mkdir(p.framesDir, { recursive: true });
+  await fs.mkdir(p.spritesDir, { recursive: true });
+  await fs.mkdir(p.lookDevDir, { recursive: true });
   await fs.mkdir(p.outDir, { recursive: true });
   await fs.mkdir(p.versionsDir, { recursive: true });
   await fs.mkdir(p.rendersDir, { recursive: true });
@@ -268,7 +273,7 @@ export async function restoreProjectVersion(id: string, versionId: string): Prom
   const current = await getProject(id);
   if (!current) throw new Error('Project not found');
   const p = await ensureProjectDirs(id);
-  const safeVid = versionId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeVid = String(versionId || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const snapPath = path.join(p.versionsDir, `${safeVid}.json`);
   let rawSnap: string;
   try {

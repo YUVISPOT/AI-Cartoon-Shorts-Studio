@@ -16,8 +16,15 @@ export type Pt = [number, number];
 export const rad = (d: number): number => (d * Math.PI) / 180;
 export const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 
+function parseHexRgbInt(c: unknown, fallback = 0xffffff): number {
+  if (typeof c !== 'string') return fallback;
+  const cleaned = c.trim().replace(/^#/, '');
+  const n = parseInt(cleaned, 16);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export const mul = (c: string, m: [number, number, number]): string => {
-  const n = parseInt(c.slice(1), 16);
+  const n = parseHexRgbInt(c);
   const ch = (v: number, k: number) => Math.min(255, Math.round(v * k)).toString(16).padStart(2, '0');
   return `#${ch((n >> 16) & 255, m[0])}${ch((n >> 8) & 255, m[1])}${ch(n & 255, m[2])}`;
 };
@@ -25,8 +32,8 @@ export const mul = (c: string, m: [number, number, number]): string => {
 export const shade = (c: string, k: number): string => mul(c, [k, k, k]);
 
 export const mix = (a: string, b: string, t: number): string => {
-  const A = parseInt(a.slice(1), 16);
-  const B = parseInt(b.slice(1), 16);
+  const A = parseHexRgbInt(a);
+  const B = parseHexRgbInt(b);
   const ch = (s: number) => Math.round(((A >> s) & 255) * (1 - t) + ((B >> s) & 255) * t).toString(16).padStart(2, '0');
   return `#${ch(16)}${ch(8)}${ch(0)}`;
 };

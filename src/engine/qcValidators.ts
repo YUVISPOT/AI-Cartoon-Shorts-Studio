@@ -75,8 +75,11 @@ export function validateSceneGeometry(plan: ShotPlan): QcIssue[] {
     const crowdIds = new Set(
       (shot.crowds || []).map((c, cIdx) => c.id || `crowd_${cIdx}`)
     );
-    const isCrowdActor = (actorId: string) =>
-      actorId.includes('crowd_') || crowdIds.has(actorId.replace(/_\d+$/, ''));
+    const isCrowdActor = (actorId?: string) => {
+      if (!actorId) return false;
+      const str = String(actorId);
+      return str.includes('crowd_') || crowdIds.has(str.replace(/_\d+$/, ''));
+    };
 
     // 1. Actor-to-actor minimum distance (skip crowd/regiment formations)
     const primaryActors = frameState.actors.filter((a) => !isCrowdActor(a.id));
@@ -338,18 +341,21 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
       const crowdIds = new Set(
         (shot.crowds || []).map((c, cIdx) => c.id || `crowd_${cIdx}`)
       );
-      const isCrowdActor = (actorId: string) =>
-        actorId.includes('crowd_') || crowdIds.has(actorId.replace(/_\d+$/, ''));
+      const isCrowdActor = (actorId?: string) => {
+        if (!actorId) return false;
+        const str = String(actorId);
+        return str.includes('crowd_') || crowdIds.has(str.replace(/_\d+$/, ''));
+      };
 
       // Determine focal actor (active speaker -> followActorId -> first actor)
       const primary =
         state.actors.find((x) => {
-          const base = x.id.replace(/_\d+$/, '');
+          const base = String(x?.id || '').replace(/_\d+$/, '');
           return (
             base === shot.speakerId ||
-            x.id === shot.speakerId ||
+            x?.id === shot.speakerId ||
             base === shot.followActorId ||
-            x.id === shot.followActorId
+            x?.id === shot.followActorId
           );
         }) || state.actors.find((x) => !isCrowdActor(x.id));
 
@@ -491,8 +497,11 @@ export function validateAnimationContinuity(plan: ShotPlan): QcIssue[] {
     const crowdIds = new Set(
       (shot.crowds || []).map((c, cIdx) => c.id || `crowd_${cIdx}`)
     );
-    const isCrowdActor = (actorId: string) =>
-      actorId.includes('crowd_') || crowdIds.has(actorId.replace(/_\d+$/, ''));
+    const isCrowdActor = (actorId?: string) => {
+      if (!actorId) return false;
+      const str = String(actorId);
+      return str.includes('crowd_') || crowdIds.has(str.replace(/_\d+$/, ''));
+    };
 
     for (const f of sampleFrames) {
       const state = compileShotPlanFrameForShotIndex(plan, sIdx, f);
@@ -583,7 +592,7 @@ export function validateAnimationContinuity(plan: ShotPlan): QcIssue[] {
         const disp = Math.hypot(en.x - st.x, en.z - st.z);
         const w = walkCount.get(id) || 0;
         const s = standCount.get(id) || 0;
-        const baseId = id.replace(/_\d+$/, '');
+        const baseId = String(id || '').replace(/_\d+$/, '');
         const placed = (shot.actors || []).find(
           (pa) => pa.characterId === id || pa.characterId === baseId
         );

@@ -1,8 +1,12 @@
-import { applyReferenceStyle } from '../src/engine/referenceStyle';
 import { ThinkingLevel, Type } from '@google/genai';
 import { CHARACTER_CATALOG, hydrateCharacterFromAi, type AiCharacterAppearance } from '../src/engine/cast';
 import { globalAssetLibrary } from '../src/engine/assetLibrary';
 import { resolveActorCharacterId, sanitizeShotSpec } from '../src/engine/sceneSanitizer';
+import {
+  harmonizeEnvironmentSpec,
+  harmonizeProceduralModel,
+  synthesizeCustomEnvironment,
+} from '../src/engine/procedural3d';
 import {
   AGENT_ROLES_META,
   clampCinematographySpec,
@@ -70,16 +74,20 @@ const VALID_MOODS: ShotPlan['musicMood'][] = [
 const VALID_MOVES: CameraMovementType[] = [
   'push_in',
   'pull_back',
+  'pull_out',
+  'dolly',
+  'dolly_smooth',
+  'pan',
+  'pan_smooth',
+  'pan_orbit',
+  'tilt',
   'crane_down',
   'crane_up',
-  'pan_orbit',
   'aerial_reveal',
   'track_side',
+  'tracking',
   'whip_dramatic',
   'static',
-  'pan_smooth',
-  'dolly_smooth',
-  'tracking',
 ];
 
 function sanitizeVec3(v: unknown, fallback: [number, number, number]): [number, number, number] {
@@ -520,7 +528,6 @@ export async function orchestrateShotPlanAgents(params: {
     targetDurationSec: project.audio.voiceDurationSec || project.targetDurationSec,
     musicMood: params.musicMood,
     agentDirectives: directives,
-    visualStyle: project.shotPlan?.artDirection?.visualStyle,
   });
 
   // Preserve locked art direction from disabled specialists if any exist
@@ -531,8 +538,6 @@ export async function orchestrateShotPlanAgents(params: {
       environment: resolveDefaultEnvironmentArtSpec(shotPlan.biome),
       texture: resolveDefaultTextureLightingSpec('crisp_hd_toon'),
       cinematography: clampCinematographySpec(prevArt?.cinematography),
-      visualStyle: prevArt?.visualStyle,
-      captionStyle: prevArt?.captionStyle,
     },
   };
 
@@ -561,10 +566,43 @@ export async function orchestrateShotPlanAgents(params: {
     }
   }
 
-  if (shotPlan.artDirection?.visualStyle === 'ink_explainer_3d') {
-    await params.onStage?.('Re-cutting shots in the reference style (tight beats, constant camera motion)...');
-    shotPlan = applyReferenceStyle(shotPlan, { timing: project.timing, fps: shotPlan.fps });
+  const artLock = project.artDirectionLock || null;
+  const rawCustomEnv =
+    project.environmentBlueprints?.[0]?.customEnvironment ||
+    synthesizeCustomEnvironment({
+      title: project.title,
+      script: project.script,
+      biome: shotPlan.biome,
+      analysis: project.analysis || undefined,
+      research: project.research || undefined,
+      artLock,
+    });
+  const customEnv = rawCustomEnv ? harmonizeEnvironmentSpec(rawCustomEnv, artLock) : null;
+  const modelMap = new Map<string, ReturnType<typeof harmonizeProceduralModel>>();
+  for (const p of project.propSpecs || []) {
+    if (p.modelSpec) modelMap.set(p.modelSpec.id, harmonizeProceduralModel(p.modelSpec, artLock));
   }
+  const harmonizedShots = shotPlan.shots.map((sh) => ({
+    ...sh,
+    sceneObjects: (sh.sceneObjects || []).map((so) => {
+      if (so.kind === 'custom_3d' && so.modelSpec) {
+        const hm = harmonizeProceduralModel(so.modelSpec, artLock);
+        modelMap.set(hm.id, hm);
+        return { ...so, modelSpec: hm };
+      }
+      return so;
+    }),
+  }));
+  if (customEnv) {
+    for (const lm of customEnv.landmarks) modelMap.set(lm.modelSpec.id, lm.modelSpec);
+  }
+  shotPlan = {
+    ...shotPlan,
+    shots: harmonizedShots,
+    artDirectionLock: artLock,
+    proceduralModels: Array.from(modelMap.values()),
+    customEnvironment: customEnv,
+  };
 
   let charSummary = `${shotPlan.characters.length} cast character(s) staged.`;
   if (agents.character.enabled) {
@@ -818,7 +856,7 @@ Select the best biome (or keep ${plan.biome} if optimal), configure atmospheric 
                             'sign', 'thermometer', 'train_track', 'shopping_cart', 'shelf', 'checkout_counter',
                             'door', 'chair', 'bench', 'pickup_item', 'gas_station', 'fuel_pump', 'car_sedan',
                             'police_car', 'streetlight', 'historic_building', 'payphone', 'trash_bin',
-                            'barricade', 'banner', 'stone_wall', 'gate_arch', 'pagoda_roof', 'arrow_cart', 'torch',
+                            'barricade', 'banner',
                           ],
                         },
                         x: { type: Type.NUMBER },

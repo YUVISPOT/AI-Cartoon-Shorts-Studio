@@ -612,7 +612,12 @@ export function computeShotCameraPose(params: {
           fov: shot.fovEnd,
           roll: shot.rollDeg || 0,
           path: [shot.camVia],
-          ease: mv === 'whip_dramatic' ? easeOut : mv === 'dolly_smooth' ? easeIn : smoother,
+          ease:
+            mv === 'whip_dramatic'
+              ? easeOut
+              : mv === 'dolly_smooth' || mv === 'dolly'
+              ? easeIn
+              : smoother,
         },
       ]
     : [
@@ -645,7 +650,8 @@ export function computeShotCameraPose(params: {
     }
   }
 
-  // Prevent non-static shots with identical start/end keys from looking frozen
+  // Prevent non-static shots (and boost non-static shots in the first 2s visual hook) from looking frozen
+  const isOpeningHookWindow = frame < Math.max(60, fps * 2);
   if (mv !== 'static') {
     const camTravel = Math.hypot(
       shot.camEndPos[0] - shot.camStartPos[0],
@@ -653,17 +659,23 @@ export function computeShotCameraPose(params: {
       shot.camEndPos[2] - shot.camStartPos[2]
     );
     if (camTravel < 0.08) {
-      const creepRate = resolvedEnergy === 'calm' ? 0.022 : resolvedEnergy === 'dynamic' ? 0.044 : 0.032;
+      const creepRate = isOpeningHookWindow
+        ? 0.055
+        : resolvedEnergy === 'calm'
+        ? 0.022
+        : resolvedEnergy === 'dynamic'
+        ? 0.044
+        : 0.032;
       cam.pos = pushCam(cam.pos, cam.look, frame, a, creepRate, fps);
     }
     const dur = b - a;
-    if (resolvedEnergy === 'dynamic' && dur >= 42) {
+    if ((resolvedEnergy === 'dynamic' || isOpeningHookWindow) && dur >= 42) {
       const t = clamp((frame - a) / dur, 0, 1);
       const bell = Math.sin(clamp((t - 0.12) / 0.88, 0, 1) * Math.PI);
       if (Math.abs(shot.fovEnd - shot.fovStart) < 1.5) {
-        cam.fov = Math.max(26, cam.fov - 2.2 * bell);
+        cam.fov = Math.max(26, cam.fov - (isOpeningHookWindow ? 2.6 : 2.2) * bell);
       }
-      if (!shot.rollDeg && (mv === 'whip_dramatic' || mv === 'dolly_smooth')) {
+      if (!shot.rollDeg && (mv === 'whip_dramatic' || mv === 'dolly_smooth' || mv === 'dolly')) {
         cam.roll = (cam.roll || 0) + 1.4 * Math.sin(t * Math.PI);
       }
     }

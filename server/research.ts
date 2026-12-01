@@ -16,6 +16,11 @@ import {
   ensurePlanCompleteness,
   recommendBiomeFromScript,
 } from '../src/engine/sceneValidation';
+import {
+  harmonizeEnvironmentSpec,
+  harmonizeProceduralModel,
+  synthesizeCustomEnvironment,
+} from '../src/engine/procedural3d';
 import type {
   ArtDirectionLock,
   CharacterBibleEntry,
@@ -204,12 +209,20 @@ export async function analyzeAndPlanProject(
   const blueprint = buildProductionBlueprint(project.title, analysis, research);
 
   // Merge PropSpecs while preserving locked props
-  const derivedProps = derivePropSpecs(analysis, research);
+  const derivedProps = derivePropSpecs(analysis, research, artLock);
   const existingPropById = new Map((project.propSpecs || []).map((p) => [p.id, p]));
   const propSpecs = derivedProps.map((dp) => {
     const prev = existingPropById.get(dp.id);
     if (prev?.locked) return prev;
-    return prev ? { ...dp, assetId: prev.assetId, imageUrl: prev.imageUrl, locked: prev.locked } : dp;
+    return prev
+      ? {
+          ...dp,
+          assetId: prev.assetId,
+          imageUrl: prev.imageUrl,
+          locked: prev.locked,
+          modelSpec: dp.modelSpec || (prev.modelSpec ? harmonizeProceduralModel(prev.modelSpec, artLock) : undefined),
+        }
+      : dp;
   });
 
   // Derive crowds for EnvironmentBlueprint
@@ -234,7 +247,14 @@ export async function analyzeAndPlanProject(
         }));
 
   const keyObjects = project.shotPlan?.shots?.[0]?.sceneObjects || [];
-  const environmentBlueprints = deriveEnvironmentBlueprints(analysis, blueprintCrowds, keyObjects);
+  const environmentBlueprints = deriveEnvironmentBlueprints(
+    analysis,
+    blueprintCrowds,
+    keyObjects,
+    scriptText,
+    research,
+    artLock
+  );
 
   // Build or preserve locked Character Bible entries
   const bibleSourceChars: CharacterDef[] =
@@ -282,8 +302,8 @@ function buildCastFromAnalysis(analysis: ScriptAnalysis, research?: ResearchRepo
 
   for (let i = 0; i < analysis.characters.length; i++) {
     const c = analysis.characters[i];
-    const idLower = c.id.toLowerCase();
-    const nameLower = c.name.toLowerCase();
+    const idLower = String(c?.id || '').toLowerCase();
+    const nameLower = String(c?.name || '').toLowerCase();
     if (idLower.includes('sheriff') || nameLower.includes('sheriff')) {
       add(
         hydrateCharacterFromAi(
@@ -642,6 +662,22 @@ export function buildDeterministicShotPlan(params: {
     return baseShot;
   });
 
+  const artLock: ArtDirectionLock =
+    project.artDirectionLock ||
+    createDefaultArtDirectionLock(analysis.eraLabel, analysis.timeOfDay);
+
+  const customEnv =
+    project.environmentBlueprints?.[0]?.customEnvironment
+      ? harmonizeEnvironmentSpec(project.environmentBlueprints[0].customEnvironment, artLock)
+      : synthesizeCustomEnvironment({
+          title: project.title,
+          script: scriptText,
+          biome: chosenBiome,
+          analysis,
+          research,
+          artLock,
+        });
+
   const totalFrames = windows[windows.length - 1]?.endFrame || 300;
   const rawPlan = sanitizeShotPlan({
     biome: chosenBiome,
@@ -659,8 +695,39 @@ export function buildDeterministicShotPlan(params: {
   });
 
   const completed = ensurePlanCompleteness(rawPlan);
-  return {
+  const harmonizedShots = completed.shots.map((sh) => ({
+    ...sh,
+    sceneObjects: (sh.sceneObjects || []).map((so) =>
+      so.kind === 'custom_3d' && so.modelSpec
+        ? { ...so, modelSpec: harmonizeProceduralModel(so.modelSpec, artLock) }
+        : so
+    ),
+  }));
+
+  const modelMap = new Map<string, ReturnType<typeof harmonizeProceduralModel>>();
+  for (const p of project.propSpecs || []) {
+    if (p.modelSpec) modelMap.set(p.modelSpec.id, harmonizeProceduralModel(p.modelSpec, artLock));
+  }
+  for (const sh of harmonizedShots) {
+    for (const so of sh.sceneObjects || []) {
+      if (so.kind === 'custom_3d' && so.modelSpec) modelMap.set(so.modelSpec.id, so.modelSpec);
+    }
+  }
+  if (customEnv) {
+    for (const lm of customEnv.landmarks) {
+      modelMap.set(lm.modelSpec.id, lm.modelSpec);
+    }
+  }
+
+  const finalPlan: ShotPlan = {
     ...completed,
-    visualAssets: globalAssetLibrary.collectAssetsForPlan(completed),
+    shots: harmonizedShots,
+    artDirectionLock: artLock,
+    proceduralModels: Array.from(modelMap.values()),
+    customEnvironment: customEnv || null,
+  };
+  return {
+    ...finalPlan,
+    visualAssets: globalAssetLibrary.collectAssetsForPlan(finalPlan),
   };
 }

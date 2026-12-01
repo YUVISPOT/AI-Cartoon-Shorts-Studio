@@ -164,31 +164,6 @@ export function extractSceneObjectObstacles(
         height = 0.35 * s;
         interactive = 'pickup';
         break;
-      case 'stone_wall':
-        halfW = 4.0 * s;
-        halfD = 0.5 * s;
-        height = 3.6 * s;
-        break;
-      case 'gate_arch':
-        halfW = 3.7 * s;
-        halfD = 0.7 * s;
-        height = 4.2 * s;
-        break;
-      case 'pagoda_roof':
-        halfW = 1.6 * s;
-        halfD = 1.6 * s;
-        height = 4.0 * s;
-        break;
-      case 'arrow_cart':
-        halfW = 0.9 * s;
-        halfD = 1.0 * s;
-        height = 1.8 * s;
-        break;
-      case 'torch':
-        halfW = 0.2 * s;
-        halfD = 0.2 * s;
-        height = 1.8 * s;
-        break;
       case 'cannon':
         halfW = 0.75 * s;
         halfD = 1.0 * s;
@@ -241,6 +216,19 @@ export function extractSceneObjectObstacles(
         halfW = 0.35 * s;
         halfD = 0.35 * s;
         height = 3.8 * s;
+        break;
+      case 'custom_3d':
+        if (o.modelSpec) {
+          halfW = Math.max(0.28, o.modelSpec.boundsHalfW || 0.7) * s;
+          halfD = Math.max(0.28, o.modelSpec.boundsHalfD || 0.7) * s;
+          height = Math.max(0.4, o.modelSpec.boundsHeight || 1.2) * s;
+          if (o.modelSpec.interaction && o.modelSpec.interaction !== 'none' && o.modelSpec.interaction !== 'focal') {
+            interactive = o.modelSpec.interaction;
+          }
+          if (o.modelSpec.seatY !== undefined) {
+            seatY = o.modelSpec.seatY * s;
+          }
+        }
         break;
       default:
         break;

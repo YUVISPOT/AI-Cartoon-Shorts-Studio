@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Eye, Loader2, Plus, RefreshCw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
 import { CHARACTER_CATALOG } from '../engine/cast';
+import { resolveConsistentCharacterOutfit } from '../engine/characterAppearance';
 import { placeObjectCollisionFree } from '../engine/worldModules';
 import type {
   AgentAssignment,
@@ -9,6 +10,7 @@ import type {
   CameraMovementType,
   CameraShotType,
   CharacterDef,
+  CharacterRenderMode,
   EnvironmentBiome,
   ExpressionId,
   LightingEmotion,
@@ -51,10 +53,14 @@ const LIGHT_OPTIONS: LightPresetId[] = ['day', 'morning', 'golden', 'night', 'me
 const SHOT_TYPE_OPTIONS: { id: CameraShotType | ''; label: string }[] = [
   { id: '', label: 'Auto (Director)' },
   { id: 'establishing', label: 'Establishing' },
+  { id: 'wide', label: 'Wide' },
   { id: 'two_shot', label: 'Two-Shot' },
   { id: 'medium', label: 'Medium' },
   { id: 'ots', label: 'Over-the-Shoulder' },
   { id: 'closeup', label: 'Close-Up' },
+  { id: 'extreme_closeup', label: 'Extreme Close-Up' },
+  { id: 'low_angle', label: 'Low Angle' },
+  { id: 'high_angle', label: 'High Angle' },
   { id: 'reaction', label: 'Reaction' },
   { id: 'tracking', label: 'Tracking Follow' },
 ];
@@ -89,16 +95,20 @@ const FUNCTIONAL_PROP_KINDS: { kind: SceneObjectKind; label: string; flicker?: b
 const MOVE_OPTIONS: CameraMovementType[] = [
   'push_in',
   'pull_back',
+  'pull_out',
+  'dolly',
+  'dolly_smooth',
+  'pan',
+  'pan_smooth',
+  'pan_orbit',
+  'tilt',
   'crane_down',
   'crane_up',
-  'pan_orbit',
   'aerial_reveal',
   'track_side',
+  'tracking',
   'whip_dramatic',
   'static',
-  'pan_smooth',
-  'dolly_smooth',
-  'tracking',
 ];
 const EXPR_OPTIONS: ExpressionId[] = [
   'neutral',
@@ -355,18 +365,6 @@ export function StageCastShots({
               </option>
             ))}
           </select>
-          <select
-            value={(draftArt ?? plan?.artDirection)?.visualStyle === 'ink_explainer_3d' ? 'ink_explainer_3d' : 'default'}
-            onChange={(e) => {
-              const visualStyle = e.target.value as 'default' | 'ink_explainer_3d';
-              updatePlan({ artDirection: { ...(draftArt ?? plan?.artDirection ?? {}), visualStyle } });
-            }}
-            title="Regenerate the shot plan after changing this"
-            className="rounded bg-[#13161E] border border-white/[0.12] px-3 py-2 text-xs text-white"
-          >
-            <option value="ink_explainer_3d">Reference look (tight beats, moving camera)</option>
-            <option value="default">Classic look</option>
-          </select>
           <button
             type="button"
             onClick={handleGenerate}
@@ -421,7 +419,7 @@ export function StageCastShots({
                 title="Click to view full reference sheet"
                 className="relative group rounded bg-[#0B0D12] border border-white/[0.06] p-1.5 flex items-center justify-center hover:border-amber-400/50 transition-colors"
               >
-                <CharacterPortrait outfit={ch.outfit} seed={ch.seed} expression="calm" size={56} />
+                <CharacterPortrait outfit={resolveConsistentCharacterOutfit(ch)} seed={ch.seed} expression="calm" size={56} />
                 <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity rounded">
                   <Eye className="w-4 h-4 text-amber-300" />
                 </div>
@@ -464,6 +462,25 @@ export function StageCastShots({
                     </option>
                   ))}
                 </select>
+                <select
+                  aria-label={`${ch.name} render mode`}
+                  value={ch.characterRenderMode || ''}
+                  onChange={(e) => {
+                    if (!plan) return;
+                    const val = e.target.value as CharacterRenderMode | '';
+                    const next = characters.map((c, i) =>
+                      i === idx ? { ...c, characterRenderMode: val || undefined } : c
+                    );
+                    updatePlan({ characters: next });
+                  }}
+                  className="w-full rounded bg-[#0B0D12] border border-white/[0.08] px-2 py-1 text-[10px] text-slate-300"
+                >
+                  <option value="">Renderer: Plan Default</option>
+                  <option value="vector">Renderer: Vector Toon Actor</option>
+                  <option value="sprite">
+                    {ch.modelImageUrl ? 'Renderer: Sprite Mode (Static Image)' : 'Renderer: Sprite Mode (Needs Model)'}
+                  </option>
+                </select>
               </div>
             </div>
           ))}
@@ -492,15 +509,25 @@ export function StageCastShots({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className={`grid grid-cols-1 ${referenceChar.modelImageUrl ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
                 <div className="rounded-lg bg-[#0B0D12] border border-white/[0.06] p-4 flex flex-col items-center gap-2">
                   <div className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">Front View</div>
-                  <CharacterPortrait outfit={referenceChar.outfit} seed={referenceChar.seed} expression="calm" size={110} view="front" />
+                  <CharacterPortrait outfit={resolveConsistentCharacterOutfit(referenceChar)} seed={referenceChar.seed} expression="calm" size={110} view="front" />
                 </div>
                 <div className="rounded-lg bg-[#0B0D12] border border-white/[0.06] p-4 flex flex-col items-center gap-2">
                   <div className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">Profile / Side View</div>
-                  <CharacterPortrait outfit={referenceChar.outfit} seed={referenceChar.seed} expression="calm" size={110} view="side" />
+                  <CharacterPortrait outfit={resolveConsistentCharacterOutfit(referenceChar)} seed={referenceChar.seed} expression="calm" size={110} view="side" />
                 </div>
+                {referenceChar.modelImageUrl ? (
+                  <div className="rounded-lg bg-[#0B0D12] border border-white/[0.06] p-4 flex flex-col items-center gap-2">
+                    <div className="text-[11px] font-mono text-amber-300/90 uppercase tracking-wider">AI Identity Reference</div>
+                    <img
+                      src={referenceChar.modelImageUrl}
+                      alt={`${referenceChar.name} AI identity reference`}
+                      className="h-[110px] w-auto object-contain rounded bg-white/95 p-1"
+                    />
+                  </div>
+                ) : null}
               </div>
 
               <div className="rounded-lg bg-[#0B0D12] border border-white/[0.06] p-3 text-xs space-y-2">
@@ -508,11 +535,11 @@ export function StageCastShots({
                 <div className="grid grid-cols-3 gap-2 text-[11px]">
                   <div>
                     <span className="text-slate-500">Skin/Fur: </span>
-                    <span className="font-mono text-slate-200">{referenceChar.outfit.skin || 'default'}</span>
+                    <span className="font-mono text-slate-200">{resolveConsistentCharacterOutfit(referenceChar).skin || 'default'}</span>
                   </div>
                   <div>
                     <span className="text-slate-500">Jacket/Top: </span>
-                    <span className="font-mono text-slate-200">{referenceChar.outfit.jacket || referenceChar.outfit.top || 'none'}</span>
+                    <span className="font-mono text-slate-200">{resolveConsistentCharacterOutfit(referenceChar).jacket || resolveConsistentCharacterOutfit(referenceChar).top || 'none'}</span>
                   </div>
                   <div>
                     <span className="text-slate-500">Seed: </span>
@@ -715,7 +742,7 @@ export function StageCastShots({
                   >
                     {EMOTION_OPTIONS.map((em) => (
                       <option key={em} value={em}>
-                        {em.replace('_', ' ')}
+                        {String(em || '').replace('_', ' ')}
                       </option>
                     ))}
                   </select>
@@ -724,15 +751,16 @@ export function StageCastShots({
                   <label className="block text-[11px] text-slate-400">Character Style</label>
                   <select
                     aria-label="Character Style"
-                    value="2d"
-                    onChange={() => {
+                    value={plan?.characterRenderMode || 'vector'}
+                    onChange={(e) => {
                       if (!plan) return;
-                      void onUpdateShotPlan({ ...plan, rigMode: '2d' });
+                      const characterRenderMode = e.target.value as CharacterRenderMode;
+                      void onUpdateShotPlan({ ...plan, rigMode: '2d', characterRenderMode });
                     }}
-                    disabled
-                    className="w-full rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white disabled:opacity-80"
+                    className="w-full rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white"
                   >
-                    <option value="2d">2D Illustrated Character (Hybrid 2D/3D)</option>
+                    <option value="vector">2D Vector Toon Actor (Default)</option>
+                    <option value="sprite">Static Sprite Model (Legacy)</option>
                   </select>
                 </div>
               </div>

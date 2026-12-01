@@ -120,6 +120,22 @@ export interface DesktopStatusResponse {
   bridge: LocalBridgeServerStateResponse | null;
 }
 
+export interface DesktopArtifactInfo {
+  kind: 'portable' | 'installer' | 'zip';
+  filename: string;
+  sizeBytes: number;
+  updatedAt: string;
+  downloadUrl: string;
+}
+
+export interface DesktopPackageStatus {
+  electronCompiled: boolean;
+  installer: DesktopArtifactInfo | null;
+  portable: DesktopArtifactInfo | null;
+  zip: DesktopArtifactInfo | null;
+  buildScriptAvailable: boolean;
+}
+
 export const api = {
   health: () =>
     reqJson<{
@@ -150,6 +166,7 @@ export const api = {
   }),
   getDesktopDependencies: () => reqJson<DependencyCheckReport>('/api/desktop/dependencies'),
   getDesktopStatus: () => reqJson<DesktopStatusResponse>('/api/desktop/status'),
+  getDesktopPackage: () => reqJson<DesktopPackageStatus>('/api/desktop/package'),
   elevenlabsVoices: () => reqJson<{ configured: boolean; voices: ElevenLabsVoiceOption[] }>('/api/elevenlabs/voices'),
   listProjects: () => reqJson<Project[]>('/api/projects'),
   getProject: (id: string) => reqJson<Project>(`/api/projects/${encodeURIComponent(id)}`),
@@ -256,9 +273,18 @@ export const api = {
       body: JSON.stringify(instruction ? { instruction } : {}),
     }),
 
-  regenerateEnvironmentBlueprint: (id: string, shotIdx = 0) =>
+  regeneratePropModel: (id: string, propId: string, instruction?: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/props/${encodeURIComponent(propId)}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(instruction ? { instruction } : {}),
+    }),
+
+  regenerateEnvironmentBlueprint: (id: string, shotIdx = 0, instruction?: string) =>
     reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/environments/${shotIdx}/regenerate`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(instruction ? { instruction } : {}),
     }),
 
   generateShotPlan: (id: string, body: { biome: EnvironmentBiome; musicMood: ShotPlan['musicMood'] }) =>
@@ -380,6 +406,7 @@ export const api = {
       device: cfg.device,
       resolution: cfg.resolution,
     });
+    if (cfg.frameStep) qs.set('frameStep', String(cfg.frameStep));
     return reqJson<Record<string, unknown>>(`/api/projects/${encodeURIComponent(id)}/blender/manifest?${qs.toString()}`);
   },
 
@@ -467,5 +494,140 @@ export const api = {
         body: JSON.stringify(body),
       }
     ),
+
+  runAutonomousQc: (
+    id: string,
+    body?: {
+      autoRepair?: boolean;
+      maxRounds?: number;
+      targetSceneIndices?: number[];
+      forceUnlockManual?: boolean;
+      sync?: boolean;
+    }
+  ) =>
+    reqJson<{ ok: boolean; project: Project }>(
+      `/api/projects/${encodeURIComponent(id)}/autonomous-qc/run`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      }
+    ),
+
+  inspectSceneQc: (id: string, shotIndex: number) =>
+    reqJson<Project>(
+      `/api/projects/${encodeURIComponent(id)}/autonomous-qc/inspect-scene/${shotIndex}`,
+      { method: 'POST' }
+    ),
+
+  regenerateSceneQc: (
+    id: string,
+    shotIndex: number,
+    body?: { instruction?: string; forceUnlock?: boolean }
+  ) =>
+    reqJson<Project>(
+      `/api/projects/${encodeURIComponent(id)}/autonomous-qc/regenerate-scene/${shotIndex}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      }
+    ),
+
+  lockScene: (id: string, shotIndex: number, manuallyLocked: boolean) =>
+    reqJson<Project>(
+      `/api/projects/${encodeURIComponent(id)}/scenes/${shotIndex}/lock`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ manuallyLocked }),
+      }
+    ),
+
+  manualApproveScene: (id: string, shotIndex: number) =>
+    reqJson<Project>(
+      `/api/projects/${encodeURIComponent(id)}/scenes/${shotIndex}/manual-approve`,
+      { method: 'POST' }
+    ),
+
+  analyzeStyleBible: async (
+    id: string,
+    opts: { file?: File; presetKey?: string; manualOverride?: Record<string, unknown> }
+  ): Promise<Project> => {
+    if (opts.file) {
+      const fd = new FormData();
+      fd.append('image', opts.file);
+      if (opts.presetKey) fd.append('presetKey', opts.presetKey);
+      if (opts.manualOverride) fd.append('manualOverride', JSON.stringify(opts.manualOverride));
+      return reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/style-bible/analyze`, {
+        method: 'POST',
+        body: fd,
+      });
+    }
+    return reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/style-bible/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        presetKey: opts.presetKey,
+        manualOverride: opts.manualOverride ? JSON.stringify(opts.manualOverride) : undefined,
+      }),
+    });
+  },
+
+  importTimings: (id: string, body: { timingsJson: unknown; script?: string }) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/timings/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  bakeSprites: (id: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/sprites/bake`, { method: 'POST' }),
+
+  generateLookDev: (id: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/lookdev/generate`, { method: 'POST' }),
+
+  approveLookDev: (id: string, action: 'approve' | 'reject', reason?: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/lookdev/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, reason }),
+    }),
+
+  approveScene: (id: string, sceneIdx: number, approved: boolean) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/scenes/${sceneIdx}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approved }),
+    }),
+
+  regenerateCachedScene: (id: string, sceneIdx = 0) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/scenes/${sceneIdx}/regenerate-cached`, {
+      method: 'POST',
+    }),
+
+  runPipeline: (
+    id: string,
+    body: {
+      mode?: 'auto' | 'review';
+      provider?: 'elevenlabs' | 'gemini';
+      biome?: EnvironmentBiome | 'auto';
+      musicMood?: ShotPlan['musicMood'];
+      resumeFromGate?: boolean;
+    }
+  ) =>
+    reqJson<{ ok: boolean; project: Project }>(`/api/projects/${encodeURIComponent(id)}/pipeline/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  resumeRender: (id: string, allowInstrumental = true) =>
+    reqJson<{ ok: boolean; message: string }>(`/api/projects/${encodeURIComponent(id)}/render/resume`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allowInstrumental }),
+    }),
 };
+
 

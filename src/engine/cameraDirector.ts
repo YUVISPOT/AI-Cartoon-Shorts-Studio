@@ -96,9 +96,13 @@ export function resolveStoryShotType(
   if (shot.shotType) return shot.shotType;
 
   const angle = (shot.cameraAngle || '').toLowerCase();
-  if (angle.includes('establish') || angle.includes('wide') || angle.includes('aerial')) {
+  if (angle.includes('establish') || angle.includes('aerial')) {
     return 'establishing';
   }
+  if (angle.includes('wide')) return 'wide';
+  if (angle.includes('extreme close')) return 'extreme_closeup';
+  if (angle.includes('low angle') || angle.includes('low-angle')) return 'low_angle';
+  if (angle.includes('high angle') || angle.includes('high-angle') || angle.includes('overhead')) return 'high_angle';
   if (angle.includes('over-the-shoulder') || angle.includes('ots')) return 'ots';
   if (angle.includes('reaction')) return 'reaction';
   if (angle.includes('close')) return 'closeup';
@@ -193,18 +197,26 @@ export function computeDirectedCameraForShot(params: {
   const gyStart = groundAt(baseAnchorX, baseAnchorZ, terrP, biome);
   const gyEnd = groundAt(baseEndX, baseEndZ, terrP, biome);
 
-  let lookStart: Vec3 = [baseAnchorX, gyStart + (shotType === 'closeup' ? 1.38 : 1.12), baseAnchorZ];
-  let lookEnd: Vec3 = [baseEndX, gyEnd + (shotType === 'closeup' ? 1.38 : 1.12), baseEndZ];
+  let lookStart: Vec3 = [
+    baseAnchorX,
+    gyStart + (shotType === 'extreme_closeup' ? 1.44 : shotType === 'closeup' ? 1.38 : 1.12),
+    baseAnchorZ,
+  ];
+  let lookEnd: Vec3 = [
+    baseEndX,
+    gyEnd + (shotType === 'extreme_closeup' ? 1.44 : shotType === 'closeup' ? 1.38 : 1.12),
+    baseEndZ,
+  ];
 
-  if ((shotType === 'two_shot' || shotType === 'establishing') && secondary && primary) {
+  if ((shotType === 'two_shot' || shotType === 'establishing' || shotType === 'wide') && secondary && primary) {
     lookStart = [
       (primary.x + secondary.x) * 0.5,
-      gyStart + (shotType === 'establishing' ? 1.25 : 1.15),
+      gyStart + (shotType === 'establishing' || shotType === 'wide' ? 1.25 : 1.15),
       (primary.z + secondary.z) * 0.5,
     ];
     lookEnd = [
       ((primary.moveToX ?? primary.x) + (secondary.moveToX ?? secondary.x)) * 0.5,
-      gyEnd + (shotType === 'establishing' ? 1.25 : 1.15),
+      gyEnd + (shotType === 'establishing' || shotType === 'wide' ? 1.25 : 1.15),
       ((primary.moveToZ ?? primary.z) + (secondary.moveToZ ?? secondary.z)) * 0.5,
     ];
   } else if (importantObj && primary) {
@@ -251,8 +263,10 @@ export function computeDirectedCameraForShot(params: {
     });
   } else if (shotType === 'tracking' && primary) {
     az = 1.05; // 3/4 side tracking
-  } else if (shotType === 'establishing') {
+  } else if (shotType === 'establishing' || shotType === 'wide') {
     az = 0.45;
+  } else if (shotType === 'low_angle') {
+    az = 0.22;
   }
 
   const sep =
@@ -260,15 +274,23 @@ export function computeDirectedCameraForShot(params: {
       ? Math.hypot(primary.x - secondary.x, primary.z - secondary.z)
       : 0;
   const baseDist =
-    (shotType === 'establishing' ? 10.5 : shotType === 'closeup' || shotType === 'reaction' ? 3.2 : 5.2) *
+    (shotType === 'establishing' || shotType === 'wide'
+      ? 10.5
+      : shotType === 'extreme_closeup'
+      ? 2.4
+      : shotType === 'closeup' || shotType === 'reaction'
+      ? 3.2
+      : 5.2) *
       (preset.distanceMult * 0.85) +
-    sep * (shotType === 'two_shot' || shotType === 'establishing' ? 0.85 : 0);
+    sep * (shotType === 'two_shot' || shotType === 'establishing' || shotType === 'wide' ? 0.85 : 0);
 
+  const mv = shot.cameraMovement;
+  const isOpeningHook = shot.index === 0 || shot.startFrame < 60;
   const distEnd =
-    shot.cameraMovement === 'pull_back'
+    mv === 'pull_back' || mv === 'pull_out'
       ? baseDist * 1.24
-      : shot.cameraMovement === 'push_in' || shotType === 'closeup'
-      ? Math.max(2.7, baseDist * 0.86)
+      : mv === 'push_in' || mv === 'dolly' || mv === 'dolly_smooth' || shotType === 'closeup' || shotType === 'extreme_closeup' || isOpeningHook
+      ? Math.max(2.3, baseDist * 0.86)
       : baseDist;
 
   const camStartPos: Vec3 = [
@@ -276,10 +298,16 @@ export function computeDirectedCameraForShot(params: {
     lookStart[1] + preset.heightOffset,
     lookStart[2] + Math.cos(az) * baseDist,
   ];
-  const endAz = shot.cameraMovement === 'pan_orbit' ? az + 0.25 : az;
+  const endAz =
+    mv === 'pan_orbit' || mv === 'pan' || mv === 'pan_smooth'
+      ? az + 0.28
+      : isOpeningHook && mv === 'static'
+      ? az + 0.14
+      : az;
+  const endYDelta = mv === 'crane_up' || mv === 'tilt' ? 1.4 : mv === 'crane_down' ? -0.9 : 0;
   const camEndPos: Vec3 = [
     lookEnd[0] + Math.sin(endAz) * distEnd,
-    lookEnd[1] + preset.heightOffset + (shot.cameraMovement === 'crane_up' ? 1.6 : 0),
+    lookEnd[1] + preset.heightOffset + endYDelta,
     lookEnd[2] + Math.cos(endAz) * distEnd,
   ];
 
@@ -291,7 +319,7 @@ export function computeDirectedCameraForShot(params: {
     camEndPos,
     camEndLook: lookEnd,
     fovStart: preset.fov,
-    fovEnd: shot.cameraMovement === 'push_in' ? Math.max(28, preset.fov - 3) : preset.fov,
+    fovEnd: mv === 'push_in' || isOpeningHook ? Math.max(26, preset.fov - 3) : preset.fov,
     biome,
     terrP,
     sceneObjects: shot.sceneObjects,

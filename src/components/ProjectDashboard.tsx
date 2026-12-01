@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { AlertTriangle, Clapperboard, FolderOpen, Loader2, Plus, RotateCcw, Trash2, Wand2 } from 'lucide-react';
-import type { AutoProducePayload, ElevenLabsVoiceOption } from '../lib/api';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Clapperboard, Download, FolderOpen, Loader2, Plus, RotateCcw, Trash2, Wand2 } from 'lucide-react';
+import { api, type AutoProducePayload, type DesktopArtifactInfo, type DesktopPackageStatus, type ElevenLabsVoiceOption } from '../lib/api';
+import { downloadDesktopArtifact, type DesktopDownloadProgress } from '../lib/desktopDownload';
 import { AGENT_ROLES_META, createDefaultAgentAssignments } from '../shared/agents';
 import type { AgentAssignment, AgentRoleId, EnvironmentBiome, Project, ShotPlan } from '../shared/types';
 import { STAGES } from './TopBar';
@@ -84,6 +85,30 @@ export function ProjectDashboard({
   const [autoStarting, setAutoStarting] = useState(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [desktopPkg, setDesktopPkg] = useState<DesktopPackageStatus | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<DesktopDownloadProgress | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const isElectron = typeof window !== 'undefined' && Boolean(window.desktopStudio?.isDesktop);
+
+  useEffect(() => {
+    if (isElectron) return;
+    void api.getDesktopPackage().then(setDesktopPkg).catch(() => undefined);
+  }, [isElectron]);
+
+  const primaryDesktopArtifact = desktopPkg?.installer || desktopPkg?.portable || desktopPkg?.zip || null;
+
+  const handleDownloadDesktop = async (artifact: DesktopArtifactInfo) => {
+    if (downloadProgress) return;
+    setDownloadError(null);
+    setDownloadProgress({ loadedBytes: 0, totalBytes: artifact.sizeBytes, percent: 0 });
+    try {
+      await downloadDesktopArtifact(artifact, (p) => setDownloadProgress(p));
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'Download failed');
+    } finally {
+      setDownloadProgress(null);
+    }
+  };
 
   const scriptWords = autoScript.trim() ? autoScript.trim().split(/\s+/).length : 0;
   const estRuntime = scriptWords / 3.15;
@@ -147,6 +172,31 @@ export function ProjectDashboard({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {!isElectron && primaryDesktopArtifact ? (
+            <button
+              type="button"
+              disabled={Boolean(downloadProgress)}
+              onClick={() => void handleDownloadDesktop(primaryDesktopArtifact)}
+              className="px-3.5 py-2 rounded border border-white/[0.12] bg-[#13161E] hover:border-amber-400/50 hover:bg-[#1A1E28] disabled:opacity-75 text-xs font-medium text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              title={
+                downloadError
+                  ? downloadError
+                  : 'Download standalone Windows Desktop App (auto-connects local Blender with no PowerShell setup)'
+              }
+            >
+              {downloadProgress ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" />
+                  {`Downloading ${downloadProgress.percent}% (${Math.round(downloadProgress.loadedBytes / (1024 * 1024))}/${Math.max(1, Math.round(downloadProgress.totalBytes / (1024 * 1024)))} MB)`}
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5 text-amber-400" />
+                  Desktop App ({primaryDesktopArtifact.kind === 'zip' ? '.zip' : '.exe'})
+                </>
+              )}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onResetDemo}

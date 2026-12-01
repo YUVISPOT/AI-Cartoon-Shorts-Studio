@@ -556,15 +556,227 @@ export async function decodeAudioWithFfmpeg(filePath: string): Promise<{ stereo4
   };
 }
 
+function mapWordsToTimingSummary(
+  alignedWords: { word: string; start: number; end: number }[],
+  scriptText: string,
+  durationSec: number,
+  fps: number,
+  engine: 'whisper' | 'gemini_transcribe'
+): TimingSummary | null {
+  if (!alignedWords.length) return null;
+  const scriptTokens = scriptText
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!scriptTokens.length) return null;
+
+  // Map sequential aligned words onto exact script tokens preserving exact timing anchors
+  const words: TimingSummary['words'] = [];
+  const totalAligned = alignedWords.length;
+  let totalSyl = 0;
+  for (let i = 0; i < scriptTokens.length; i++) {
+    const srcIdx = Math.min(totalAligned - 1, Math.floor((i / scriptTokens.length) * totalAligned));
+    const ref = alignedWords[srcIdx];
+    const start = Math.max(0, Number(ref.start) || 0);
+    const wordText = String(scriptTokens[i] || '');
+    totalSyl += Math.max(1, wordText.replace(/[^aeiouy]/gi, '').length);
+    words.push({
+      word: wordText,
+      start: Number(start.toFixed(3)),
+      end: Number(Math.max(start + 0.08, Number(ref.end) || start + 0.25).toFixed(3)),
+      f: Math.max(0, Math.round(start * fps)),
+    });
+  }
+
+  // Group words into phrases based on punctuation boundaries
+  const phrases: TimingSummary['phrases'] = [];
+  let phraseStartIdx = 0;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const endsSentence = /[.!?]$/.test(w.word);
+    const endsClause = /[,;:—]$/.test(w.word);
+    if (endsSentence || endsClause || i === words.length - 1) {
+      const slice = words.slice(phraseStartIdx, i + 1);
+      const start = slice[0].start;
+      const end = slice[slice.length - 1].end;
+      phrases.push({
+        text: slice.map((s) => s.word).join(' '),
+        start,
+        end,
+        f0: Math.max(0, Math.round(start * fps)),
+        f1: Math.max(1, Math.round(end * fps)),
+        segments: [phraseStartIdx, i + 1],
+      });
+      phraseStartIdx = i + 1;
+    }
+  }
+
+  const lastEnd = words.length ? words[words.length - 1].end : durationSec;
+  const effectiveDur = Math.max(durationSec, lastEnd);
+
+  return {
+    duration: Number(effectiveDur.toFixed(3)),
+    frames: Math.max(1, Math.round(effectiveDur * fps)),
+    segments: phrases.map((p) => [p.start, p.end]),
+    thresholdDb: -42,
+    rateSylPerSec: Number((totalSyl / Math.max(0.2, effectiveDur)).toFixed(2)),
+    cost: 0,
+    phrases,
+    words,
+    alignmentEngine: engine,
+  };
+}
+
+async function tryWhisperWordAlignment(
+  voicePath: string,
+  scriptText: string,
+  durationSec: number,
+  fps: number
+): Promise<TimingSummary | null> {
+  if (process.env.DISABLE_LOCAL_WHISPER === '1') return null;
+  const pyScript = [
+    'import json, sys',
+    'audio_path = sys.argv[1]',
+    'out_words = []',
+    'try:',
+    '    from faster_whisper import WhisperModel',
+    '    m = WhisperModel("tiny", device="cpu", compute_type="int8")',
+    '    segs, _ = m.transcribe(audio_path, word_timestamps=True)',
+    '    for seg in segs:',
+    '        for w in (seg.words or []):',
+    '            out_words.append({"word": w.word.strip(), "start": float(w.start), "end": float(w.end)})',
+    'except Exception:',
+    '    import whisper',
+    '    m = whisper.load_model("tiny")',
+    '    res = m.transcribe(audio_path, word_timestamps=True)',
+    '    for seg in res.get("segments", []):',
+    '        for w in seg.get("words", []):',
+    '            out_words.append({"word": w.get("word", "").strip(), "start": float(w["start"]), "end": float(w["end"])})',
+    'print(json.dumps(out_words))',
+  ].join('\n');
+
+  for (const pyBin of ['python3', 'python']) {
+    try {
+      const { stdout } = await execFileAsync(pyBin, ['-c', pyScript, voicePath], {
+        timeout: 25_000,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      const parsed = JSON.parse(stdout.trim()) as { word: string; start: number; end: number }[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return mapWordsToTimingSummary(parsed, scriptText, durationSec, fps, 'whisper');
+      }
+    } catch {
+      // whisper or faster-whisper not installed in this python environment
+    }
+  }
+  return null;
+}
+
+async function tryGeminiTranscribeAlignment(
+  voicePath: string,
+  scriptText: string,
+  durationSec: number,
+  fps: number
+): Promise<TimingSummary | null> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
+  try {
+    const audioBuf = await fs.readFile(voicePath);
+    if (audioBuf.byteLength > 12 * 1024 * 1024) return null;
+    const { GoogleGenAI, Type } = await import('@google/genai');
+    const ai = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        apiVersion: 'v1beta',
+        timeout: 22_000,
+        headers: { 'User-Agent': 'aistudio-build' },
+      },
+    });
+    const ext = voicePath.toLowerCase().endsWith('.mp3') ? 'audio/mp3' : 'audio/wav';
+    const resp = await ai.models.generateContent({
+      model: 'gemini-3.5-transcribe',
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { inlineData: { mimeType: ext, data: audioBuf.toString('base64') } },
+            {
+              text: `Align the spoken narration in this audio track with this exact script and return word-level start/end timestamps in seconds (total duration ${durationSec.toFixed(2)}s).\n\nSCRIPT:\n${scriptText}`,
+            },
+          ],
+        },
+      ],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            words: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  word: { type: Type.STRING },
+                  start: { type: Type.NUMBER },
+                  end: { type: Type.NUMBER },
+                },
+                required: ['word', 'start', 'end'],
+              },
+            },
+          },
+          required: ['words'],
+        },
+      },
+    });
+    const parsed = JSON.parse(resp.text || '{}') as { words?: { word: string; start: number; end: number }[] };
+    if (Array.isArray(parsed.words) && parsed.words.length > 0) {
+      return mapWordsToTimingSummary(parsed.words, scriptText, durationSec, fps, 'gemini_transcribe');
+    }
+  } catch {
+    // Fall back silently to deterministic RMS+DP aligner
+  }
+  return null;
+}
+
+export async function alignVoiceWithBestEngine(params: {
+  voicePath: string;
+  mono16k: Float32Array;
+  durationSec: number;
+  script: string;
+  fps: number;
+}): Promise<TimingSummary> {
+  const { voicePath, mono16k, durationSec, script, fps } = params;
+  const safeScript = String(script || '').trim();
+  if (safeScript) {
+    const whisperTiming = await tryWhisperWordAlignment(voicePath, safeScript, durationSec, fps);
+    if (whisperTiming) return whisperTiming;
+
+    const geminiTiming = await tryGeminiTranscribeAlignment(voicePath, script, durationSec, fps);
+    if (geminiTiming) return geminiTiming;
+  }
+  const { segments, thresholdDb } = detectSpeechSegments(mono16k);
+  const dpTiming = buildTimings(durationSec, segments, thresholdDb, script, fps);
+  return { ...dpTiming, alignmentEngine: 'rms_syllable_dp' };
+}
+
 export async function analyzeVoiceTiming(project: Project, voicePath: string): Promise<{ timing: TimingSummary; durationSec: number }> {
   const { mono16k, durationSec } = await decodeAudioWithFfmpeg(voicePath);
   const fps = project.shotPlan?.fps || 30;
-  const { segments, thresholdDb } = detectSpeechSegments(mono16k);
-  const timing = buildTimings(durationSec, segments, thresholdDb, project.script, fps);
+  const timing = await alignVoiceWithBestEngine({
+    voicePath,
+    mono16k,
+    durationSec,
+    script: project.script,
+    fps,
+  });
   return { timing, durationSec };
 }
 
-export async function buildProjectAudio(project: Project): Promise<{
+export async function buildProjectAudio(
+  project: Project,
+  options?: { skipVoiceAlignment?: boolean }
+): Promise<{
   timing: TimingSummary | null;
   mixReport: MixReport;
   durationSec: number;
@@ -581,9 +793,16 @@ export async function buildProjectAudio(project: Project): Promise<{
     const decoded = await decodeAudioWithFfmpeg(rawVoice);
     voiceStereo = decoded.stereo48k;
     durationSec = decoded.durationSec;
-    if (project.script.trim()) {
-      const { segments, thresholdDb } = detectSpeechSegments(decoded.mono16k);
-      timing = buildTimings(durationSec, segments, thresholdDb, project.script, project.shotPlan?.fps || 30);
+    const preserveImported = project.timing?.alignmentEngine === 'imported_json';
+    const skipAlignment = Boolean(options?.skipVoiceAlignment && project.timing);
+    if (String(project.script || '').trim() && !preserveImported && !skipAlignment) {
+      timing = await alignVoiceWithBestEngine({
+        voicePath: rawVoice,
+        mono16k: decoded.mono16k,
+        durationSec,
+        script: project.script,
+        fps: project.shotPlan?.fps || 30,
+      });
     }
     await fs.writeFile(paths.voiceWav, encodeWav24(voiceStereo, SR));
   }

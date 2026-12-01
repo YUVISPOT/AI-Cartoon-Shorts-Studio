@@ -83,7 +83,7 @@ export async function initAssetLibraryCache(): Promise<VisualAssetDef[]> {
 }
 
 export function getAssetFilePath(id: string): string {
-  const safe = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safe = String(id || 'asset').replace(/[^a-zA-Z0-9_-]/g, '_');
   return path.join(getAssetsRoot(), `${safe}.png`);
 }
 

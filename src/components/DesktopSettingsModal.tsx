@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  Download,
   FolderOpen,
   KeyRound,
   Loader2,
@@ -18,9 +19,12 @@ import {
 import {
   api,
   type DependencyCheckReport,
+  type DesktopArtifactInfo,
+  type DesktopPackageStatus,
   type DesktopSettingsView,
   type DesktopStatusResponse,
 } from '../lib/api';
+import { downloadDesktopArtifact, type DesktopDownloadProgress } from '../lib/desktopDownload';
 import type { DesktopStartupState } from '../../electron/processManager';
 
 interface DesktopSettingsModalProps {
@@ -40,6 +44,9 @@ export function DesktopSettingsModal({
   const [settings, setSettings] = useState<DesktopSettingsView | null>(null);
   const [deps, setDeps] = useState<DependencyCheckReport | null>(null);
   const [desktopStatus, setDesktopStatus] = useState<DesktopStatusResponse | null>(null);
+  const [desktopPkg, setDesktopPkg] = useState<DesktopPackageStatus | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<DesktopDownloadProgress | null>(null);
+  const [downloadKind, setDownloadKind] = useState<DesktopArtifactInfo['kind'] | null>(null);
   const [electronState, setElectronState] = useState<DesktopStartupState | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
@@ -61,12 +68,14 @@ export function DesktopSettingsModal({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [statusRes, stVer, startup] = await Promise.all([
+      const [statusRes, pkgRes, stVer, startup] = await Promise.all([
         api.getDesktopStatus(),
+        api.getDesktopPackage().catch(() => null),
         window.desktopStudio?.getAppVersion().catch(() => null) ?? Promise.resolve(null),
         window.desktopStudio?.getStartupState().catch(() => null) ?? Promise.resolve(null),
       ]);
       setDesktopStatus(statusRes);
+      setDesktopPkg(pkgRes);
       setSettings(statusRes.settings);
       setDeps(statusRes.dependencies);
       setBlenderPath(statusRes.settings.blenderPath || '');
@@ -695,6 +704,123 @@ export function DesktopSettingsModal({
                   </div>
                 </div>
               </div>
+
+              {!isElectron ? (
+                <div className="rounded border border-white/[0.08] bg-[#13161E] p-4 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-white">Windows Desktop Edition</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Standalone desktop app auto-launches the backend server and Local Blender Bridge without PowerShell scripts or pairing codes.
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {desktopPkg?.zip ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(downloadProgress)}
+                        onClick={async () => {
+                          if (!desktopPkg.zip || downloadProgress) return;
+                          setFeedback(null);
+                          setDownloadKind('zip');
+                          setDownloadProgress({ loadedBytes: 0, totalBytes: desktopPkg.zip.sizeBytes, percent: 0 });
+                          try {
+                            await downloadDesktopArtifact(desktopPkg.zip, (p) => setDownloadProgress(p));
+                            setFeedback({ kind: 'ok', text: `Downloaded ${desktopPkg.zip.filename} cleanly.` });
+                          } catch (err) {
+                            setFeedback({
+                              kind: 'err',
+                              text: err instanceof Error ? err.message : 'Failed to download desktop bundle.',
+                            });
+                          } finally {
+                            setDownloadProgress(null);
+                            setDownloadKind(null);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-75 text-slate-950 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        {downloadProgress && downloadKind === 'zip' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        {downloadProgress && downloadKind === 'zip'
+                          ? `Downloading ${downloadProgress.percent}% (${Math.round(downloadProgress.loadedBytes / (1024 * 1024))}/${Math.max(1, Math.round(downloadProgress.totalBytes / (1024 * 1024)))} MB)`
+                          : `Download Windows Desktop App (.zip · ${(desktopPkg.zip.sizeBytes / (1024 * 1024)).toFixed(0)} MB)`}
+                      </button>
+                    ) : null}
+                    {desktopPkg?.portable ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(downloadProgress)}
+                        onClick={async () => {
+                          if (!desktopPkg.portable || downloadProgress) return;
+                          setFeedback(null);
+                          setDownloadKind('portable');
+                          setDownloadProgress({ loadedBytes: 0, totalBytes: desktopPkg.portable.sizeBytes, percent: 0 });
+                          try {
+                            await downloadDesktopArtifact(desktopPkg.portable, (p) => setDownloadProgress(p));
+                          } catch (err) {
+                            setFeedback({
+                              kind: 'err',
+                              text: err instanceof Error ? err.message : 'Failed to download portable build.',
+                            });
+                          } finally {
+                            setDownloadProgress(null);
+                            setDownloadKind(null);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-75 text-amber-200 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {downloadProgress && downloadKind === 'portable'
+                          ? `Downloading ${downloadProgress.percent}%...`
+                          : 'Download Portable .exe'}
+                      </button>
+                    ) : null}
+                    {desktopPkg?.installer ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(downloadProgress)}
+                        onClick={async () => {
+                          if (!desktopPkg.installer || downloadProgress) return;
+                          setFeedback(null);
+                          setDownloadKind('installer');
+                          setDownloadProgress({ loadedBytes: 0, totalBytes: desktopPkg.installer.sizeBytes, percent: 0 });
+                          try {
+                            await downloadDesktopArtifact(desktopPkg.installer, (p) => setDownloadProgress(p));
+                          } catch (err) {
+                            setFeedback({
+                              kind: 'err',
+                              text: err instanceof Error ? err.message : 'Failed to download installer.',
+                            });
+                          } finally {
+                            setDownloadProgress(null);
+                            setDownloadKind(null);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded border border-white/[0.12] bg-[#0B0D12] hover:border-amber-400/50 disabled:opacity-75 text-slate-200 font-medium text-xs flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5 text-amber-400" />
+                        {downloadProgress && downloadKind === 'installer'
+                          ? `Downloading ${downloadProgress.percent}%...`
+                          : 'Download Installer (.exe)'}
+                      </button>
+                    ) : null}
+                    {desktopPkg?.buildScriptAvailable ? (
+                      <a
+                        href="/api/desktop/build-ps1"
+                        download="build_windows_desktop.ps1"
+                        className="px-3 py-1.5 rounded border border-white/[0.12] bg-[#0B0D12] hover:border-white/25 text-slate-200 font-medium text-xs flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5 text-slate-400" />
+                        build_windows_desktop.ps1
+                      </a>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
 
               {electronState?.logs?.length ? (
                 <div className="rounded border border-white/[0.08] bg-[#0B0D12] p-3.5 space-y-2">

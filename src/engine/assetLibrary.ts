@@ -22,7 +22,7 @@ export interface VisualAssetDef {
 }
 
 export function buildStableAssetId(category: VisualAssetDef['category'], key: string): string {
-  const slug = key
+  const slug = String(key || '')
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '_')

@@ -436,17 +436,21 @@ export function resolveActorCharacterId(
   characters: CharacterDef[],
   fallbackIdx = 0
 ): string {
-  if (!characters.length) return rawId || 'hero';
-  if (rawId) {
-    const byId = characters.find((c) => c.id === rawId);
-    if (byId) return byId.id;
-    const norm = rawId.trim().toLowerCase();
+  const safeRaw = typeof rawId === 'string' ? rawId.trim() : '';
+  if (!characters.length) return safeRaw || 'hero';
+  if (safeRaw) {
+    const byId = characters.find((c) => c?.id === safeRaw || c?.id === rawId);
+    if (byId?.id) return byId.id;
+    const norm = safeRaw.toLowerCase();
     const byName = characters.find(
-      (c) => c.name.trim().toLowerCase() === norm || c.id.trim().toLowerCase() === norm
+      (c) =>
+        String(c?.name || '').trim().toLowerCase() === norm ||
+        String(c?.id || '').trim().toLowerCase() === norm
     );
-    if (byName) return byName.id;
+    if (byName) return byName.id || byName.name || 'hero';
   }
-  return characters[fallbackIdx % characters.length].id;
+  const fb = characters[fallbackIdx % characters.length];
+  return fb?.id || fb?.name || 'hero';
 }
 
 export function sanitizeShotSpec(
@@ -482,7 +486,7 @@ export function sanitizeShotSpec(
     const [ax, az] = sanitizeActorPosition(anchor[0], anchor[1], biome);
     actors = [
       {
-        characterId: characters[0].id,
+        characterId: characters[0]?.id || characters[0]?.name || 'hero',
         view: 'front',
         x: ax,
         z: az,
@@ -636,6 +640,9 @@ export function sanitizeShotSpec(
       extraPts.push([obj.x - 1.4 * s, obj.z], [obj.x + 1.4 * s, obj.z]);
     } else if (obj.kind === 'fuel_pump' || obj.kind === 'streetlight') {
       extraPts.push([obj.x - 0.6 * s, obj.z], [obj.x + 0.6 * s, obj.z]);
+    } else if (obj.kind === 'custom_3d' && obj.modelSpec) {
+      const hw = Math.max(0.45, obj.modelSpec.boundsHalfW || 0.8) * s;
+      extraPts.push([obj.x - hw, obj.z], [obj.x + hw, obj.z]);
     }
   }
 

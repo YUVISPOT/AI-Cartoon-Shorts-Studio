@@ -480,8 +480,8 @@ export class DesktopServiceManager {
 
     if (!pythonItem?.found || !pythonItem.path || !scriptItem?.found) {
       const missingMsg = !pythonItem?.found
-        ? 'Python 3 was not found — Local Blender Bridge inactive (Cloud WebGL & Settings still available).'
-        : 'Bundled bridge script missing — Cloud WebGL fallback remains active.';
+        ? 'Python 3 not found — Secondary WebGL Preview ready (install Python 3 or Blender for Primary Blender rendering).'
+        : 'Bundled bridge script missing — Secondary WebGL Preview remains active.';
       this.appendLog('desktop', missingMsg);
       this.setState({
         phase: 'degraded',
@@ -566,7 +566,7 @@ export class DesktopServiceManager {
         ? `Ready · ${hardware?.blenderVersion || 'Blender connected'} · FFmpeg verified`
         : !ffmpegItem?.found
           ? 'FFmpeg not detected. Configure FFmpeg in Settings before exporting MP4.'
-          : 'Desktop ready (Blender not detected — Cloud WebGL fallback available, or set blender.exe in Settings).';
+          : 'Desktop ready (Blender not detected — set blender.exe in Settings for Primary Blender renders, or use Secondary WebGL Preview).';
 
     this.setState({
       phase: readyPhase,

@@ -21,8 +21,9 @@ import { CartoonEngine } from '../engine/CartoonEngine';
 import { findActiveShotForFrame } from '../engine/storyCompiler';
 import { api } from '../lib/api';
 import { computeContactSheetGrid } from '../shared/contactSheet';
-import { buildSubtitleChunks, captionStyleForPlan, getSubtitleAtFrame } from '../shared/timing';
+import { buildSubtitleChunks, getSubtitleAtFrame } from '../shared/timing';
 import type { Project, ShotSpec } from '../shared/types';
+import { AutonomousQcPanel } from './AutonomousQcPanel';
 import { QcValidationPanel } from './QcValidationPanel';
 import { VersionHistoryDrawer } from './VersionHistoryDrawer';
 
@@ -67,6 +68,36 @@ export function StagePreview({
   const [qcExpanded, setQcExpanded] = useState(false);
   const [renderedFrames, setRenderedFrames] = useState<number[]>([]);
   const [viewMode, setViewMode] = useState<'live' | 'rendered'>('live');
+  const [orbitState, setOrbitState] = useState<{ yaw: number; pitch: number; zoom: number }>({
+    yaw: 0,
+    pitch: 0,
+    zoom: 1,
+  });
+  const dragRef = useRef<{ active: boolean; x: number; y: number; yaw: number; pitch: number }>({
+    active: false,
+    x: 0,
+    y: 0,
+    yaw: 0,
+    pitch: 0,
+  });
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
+
+  const isOrbited =
+    Math.abs(orbitState.yaw) > 0.01 ||
+    Math.abs(orbitState.pitch) > 0.01 ||
+    Math.abs(orbitState.zoom - 1) > 0.02;
+
+  const resetOrbit = () => {
+    const next = { yaw: 0, pitch: 0, zoom: 1 };
+    setOrbitState(next);
+    if (engineRef.current && plan?.shots?.length) {
+      engineRef.current.setOrbitOffset(0, 0, 1);
+      engineRef.current.renderFrame(frameRef.current, false);
+    }
+  };
 
   const isRenderActive =
     project.render.state === 'audio' ||
@@ -83,6 +114,7 @@ export function StagePreview({
     setFrame(0);
     setSheetLoadError(false);
     setViewMode('live');
+    setOrbitState({ yaw: 0, pitch: 0, zoom: 1 });
   }, [project.id]);
 
   useEffect(() => {
@@ -147,6 +179,25 @@ export function StagePreview({
   }, [hasShots, plan?.biome]);
 
   useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv || !hasShots) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      if (playingRef.current || viewModeRef.current !== 'live' || !engineRef.current) return;
+      e.preventDefault();
+      setOrbitState((prev) => {
+        const zoom = Math.max(0.55, Math.min(1.85, prev.zoom + e.deltaY * 0.001));
+        engineRef.current?.setOrbitOffset(prev.yaw, prev.pitch, zoom);
+        engineRef.current?.renderFrame(frameRef.current, false);
+        return { ...prev, zoom };
+      });
+    };
+    cv.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => {
+      cv.removeEventListener('wheel', onNativeWheel);
+    };
+  }, [hasShots, plan?.biome]);
+
+  useEffect(() => {
     const engine = engineRef.current;
     if (!engine || !plan) return;
     const timing = project.timing ?? null;
@@ -187,6 +238,10 @@ export function StagePreview({
     if (!playing) {
       audioRef.current?.pause();
       return;
+    }
+    if (isOrbited) {
+      setOrbitState({ yaw: 0, pitch: 0, zoom: 1 });
+      engineRef.current?.setOrbitOffset(0, 0, 1);
     }
     let raf = 0;
     const hasAudio = project.audio.hasMixedAudio || project.audio.hasVoiceAudio;
@@ -238,10 +293,9 @@ export function StagePreview({
   const activeShot: ShotSpec | undefined = activeShotInfo?.shot;
   const activeShotIndex = activeShotInfo?.index ?? 0;
 
-  const captionStyle = captionStyleForPlan(plan);
   const subtitleChunks = useMemo(
-    () => buildSubtitleChunks(project.timing, plan?.shots || [], fps, captionStyle),
-    [project.timing, plan?.shots, fps, captionStyle]
+    () => buildSubtitleChunks(project.timing, plan?.shots || [], fps),
+    [project.timing, plan?.shots, fps]
   );
   const activeSubtitle = getSubtitleAtFrame(subtitleChunks, frame, fps);
 
@@ -311,11 +365,15 @@ export function StagePreview({
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                {project.qcReport
+                {project.autonomousQc
+                  ? project.autonomousQc.approvedForExport
+                    ? `Auto QC ${project.autonomousQc.scoreBreakdown.overallScore}/100`
+                    : `Auto QC (${project.autonomousQc.remainingCount} Open)`
+                  : project.qcReport
                   ? project.qcReport.passed
                     ? 'QC Passed'
                     : `QC (${project.qcReport.blockingErrorCount} Err)`
-                  : 'Technical QC'}
+                  : 'Autonomous QC'}
               </button>
               <button
                 type="button"
@@ -358,21 +416,31 @@ export function StagePreview({
       </div>
 
       {qcExpanded && onProjectUpdate ? (
-        <QcValidationPanel
-          project={project}
-          onProjectUpdate={onProjectUpdate}
-          onJumpToShot={(shotIdx, targetFrame) => {
-            const s = plan?.shots[shotIdx];
-            setPlaying(false);
-            setFrame(
-              targetFrame !== undefined
-                ? targetFrame
-                : s
-                ? Math.round((s.startFrame + s.endFrame) * 0.5)
-                : 0
-            );
-          }}
-        />
+        <div className="space-y-5">
+          <AutonomousQcPanel
+            project={project}
+            onProjectUpdate={onProjectUpdate}
+            onJumpToFrame={(_shotIdx, targetFrame) => {
+              setPlaying(false);
+              setFrame(targetFrame);
+            }}
+          />
+          <QcValidationPanel
+            project={project}
+            onProjectUpdate={onProjectUpdate}
+            onJumpToShot={(shotIdx, targetFrame) => {
+              const s = plan?.shots[shotIdx];
+              setPlaying(false);
+              setFrame(
+                targetFrame !== undefined
+                  ? targetFrame
+                  : s
+                  ? Math.round((s.startFrame + s.endFrame) * 0.5)
+                  : 0
+              );
+            }}
+          />
+        </div>
       ) : null}
 
       {onProjectUpdate ? (
@@ -403,7 +471,53 @@ export function StagePreview({
               </div>
             ) : (
               <>
-                <canvas ref={canvasRef} className="w-full h-full block" />
+                <canvas
+                  ref={canvasRef}
+                  className="w-full h-full block cursor-grab active:cursor-grabbing"
+                  onPointerDown={(e) => {
+                    if (playing || viewMode !== 'live') return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    dragRef.current = {
+                      active: true,
+                      x: e.clientX,
+                      y: e.clientY,
+                      yaw: orbitState.yaw,
+                      pitch: orbitState.pitch,
+                    };
+                  }}
+                  onPointerMove={(e) => {
+                    if (!dragRef.current.active || !engineRef.current) return;
+                    const dx = (e.clientX - dragRef.current.x) * 0.008;
+                    const dy = (e.clientY - dragRef.current.y) * 0.006;
+                    const yaw = Math.max(-1.4, Math.min(1.4, dragRef.current.yaw - dx));
+                    const pitch = Math.max(-0.45, Math.min(0.65, dragRef.current.pitch + dy));
+                    setOrbitState((prev) => {
+                      const next = { ...prev, yaw, pitch };
+                      engineRef.current?.setOrbitOffset(next.yaw, next.pitch, next.zoom);
+                      engineRef.current?.renderFrame(frameRef.current, false);
+                      return next;
+                    });
+                  }}
+                  onPointerUp={(e) => {
+                    dragRef.current.active = false;
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  }}
+                  onPointerCancel={() => {
+                    dragRef.current.active = false;
+                  }}
+                />
+                {viewMode === 'live' && isOrbited ? (
+                  <button
+                    type="button"
+                    onClick={resetOrbit}
+                    className="absolute top-2 right-2 z-10 px-2 py-1 rounded bg-black/75 hover:bg-black/90 border border-amber-400/50 text-[10px] font-semibold text-amber-200 flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Reset View
+                  </button>
+                ) : null}
                 {viewMode === 'rendered' && renderedFrames.includes(frame) ? (
                   <img
                     src={`/api/projects/${encodeURIComponent(project.id)}/frames/${frame}?v=${encodeURIComponent(project.render.updatedAt)}`}
@@ -412,15 +526,9 @@ export function StagePreview({
                   />
                 ) : null}
                 {!(viewMode === 'rendered' && renderedFrames.includes(frame)) && activeSubtitle ? (
-                  <div
-                    className={`pointer-events-none absolute inset-x-4 flex justify-center ${
-                      captionStyle === 'word_pop' ? 'bottom-[30%]' : 'bottom-[20%]'
-                    }`}
-                  >
+                  <div className="pointer-events-none absolute inset-x-4 bottom-[20%] flex justify-center">
                     <div
-                      className={`px-2 py-1 text-center font-black leading-tight tracking-tight ${
-                        captionStyle === 'word_pop' ? 'text-[22px]' : 'text-[15px]'
-                      }`}
+                      className="px-2 py-1 text-center text-[15px] font-black leading-tight tracking-tight"
                       style={{
                         textShadow:
                           '-1.5px -1.5px 0 #0b0d12, 1.5px -1.5px 0 #0b0d12, -1.5px 1.5px 0 #0b0d12, 1.5px 1.5px 0 #0b0d12, 0 2px 6px rgba(0,0,0,0.65)',
@@ -429,9 +537,7 @@ export function StagePreview({
                       {activeSubtitle.words.map((w, i) => (
                         <span
                           key={i}
-                          className={`inline-block ${
-                            captionStyle !== 'word_pop' && w.active ? 'text-amber-400 -translate-y-[1px]' : 'text-white'
-                          } ${
+                          className={`inline-block ${w.active ? 'text-amber-400 -translate-y-[1px]' : 'text-white'} ${
                             i < activeSubtitle.words.length - 1 ? 'mr-1.5' : ''
                           }`}
                         >

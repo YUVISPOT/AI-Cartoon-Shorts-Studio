@@ -27,7 +27,8 @@
     "qualityPreset": "draft",
     "samples": 16,
     "device": "auto",
-    "resolution": "540x960"
+    "resolution": "540x960",
+    "frameStep": 2
   },
   "localBridgeToken": null,
   "localBridgeTokenPrefix": null

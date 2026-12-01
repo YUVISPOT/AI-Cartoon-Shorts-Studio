@@ -1,4 +1,5 @@
-import type { CharacterDef, CharacterOutfit, CharacterSpecies } from '../shared/types';
+import type { CharacterDef, CharacterOutfit, CharacterRenderMode, CharacterSpecies } from '../shared/types';
+import { extractAppearanceFromText } from './characterAppearance';
 import {
   BUILD,
   DEF_LIGHT,
@@ -121,6 +122,8 @@ export interface AiCharacterAppearance {
   beardColor?: string;
   hat?: CharacterOutfit['hat'];
   build?: CharacterOutfit['build'];
+  glasses?: CharacterOutfit['glasses'];
+  ageRange?: 'child' | 'teen' | 'adult' | 'middle_aged' | 'elderly' | string;
   hasMoustache?: boolean;
 }
 
@@ -150,23 +153,28 @@ export function inferSpeciesFromText(...texts: (string | undefined)[]): Characte
 
 export function hydrateCharacterFromAi(
   rc: {
-    id: string;
-    name: string;
-    role: string;
-    presetId: string;
+    id?: string;
+    name?: string;
+    role?: string;
+    presetId?: string;
     appearance?: AiCharacterAppearance;
     visualDescription?: string;
     aliases?: string[];
     identityType?: 'named' | 'unnamed';
+    characterRenderMode?: CharacterRenderMode;
   },
   idx: number
 ): CharacterDef {
-  const detectedSpecies = rc.appearance?.species || inferSpeciesFromText(rc.name, rc.role, rc.presetId, rc.id);
+  const safeName = String(rc?.name || rc?.role || `Character ${idx + 1}`).trim();
+  const safeId = String(rc?.id || safeName).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_') || `char_${idx}`;
+  const safePreset = String(rc?.presetId || '').trim();
+  const safeRole = String(rc?.role || 'Supporting Character').trim();
+  const detectedSpecies = rc?.appearance?.species || inferSpeciesFromText(safeName, safeRole, safePreset, safeId);
   let tpl: PresetCharacterTemplate;
   if (detectedSpecies && detectedSpecies !== 'human') {
     tpl =
       CHARACTER_CATALOG.find((t) => t.presetId === detectedSpecies) ||
-      CHARACTER_CATALOG.find((t) => t.presetId === rc.presetId && t.outfit.species === detectedSpecies) ||
+      CHARACTER_CATALOG.find((t) => t.presetId === safePreset && t.outfit.species === detectedSpecies) ||
       {
         presetId: detectedSpecies,
         label: `Cartoon ${detectedSpecies}`,
@@ -175,7 +183,7 @@ export function hydrateCharacterFromAi(
         outfit: { species: detectedSpecies, skin: '#c29263', jacket: '#c29263', pants: '#9e6d42', hat: 'none' },
       };
   } else {
-    tpl = CHARACTER_CATALOG.find((t) => t.presetId === rc.presetId) || CHARACTER_CATALOG[idx % CHARACTER_CATALOG.length];
+    tpl = (safePreset ? CHARACTER_CATALOG.find((t) => t.presetId === safePreset) : null) || CHARACTER_CATALOG[idx % CHARACTER_CATALOG.length];
   }
 
   const outfit: CharacterOutfit = { ...tpl.outfit, presetId: tpl.presetId };
@@ -183,6 +191,76 @@ export function hydrateCharacterFromAi(
   const isAnimalOrRobot = outfit.species && outfit.species !== 'human';
   let useExtendedBody = isAnimalOrRobot ? false : tpl.useExtendedBody;
   const app = rc.appearance;
+
+  // First extract outfit colors, hat, hair, skin tone, glasses, and age/build from cast text
+  // so characters generated without complete structured appearance fields stay recognizable.
+  const extracted = extractAppearanceFromText({
+    name: safeName,
+    role: safeRole,
+    visualDescription: rc?.visualDescription,
+    presetId: tpl.presetId,
+  });
+
+  if (extracted.furColor && isAnimalOrRobot) {
+    outfit.skin = extracted.furColor;
+    outfit.jacket = extracted.furColor;
+    outfit.pants = extracted.furColor;
+    outfit.ear = extracted.furColor;
+  }
+  if (extracted.topColor) {
+    if (useExtendedBody) outfit.top = extracted.topColor;
+    else outfit.jacket = extracted.topColor;
+  }
+  if (extracted.pantsColor) {
+    if (outfit.dhoti) outfit.dhoti = extracted.pantsColor;
+    else if (outfit.shorts) outfit.shorts = extracted.pantsColor;
+    else outfit.pants = extracted.pantsColor;
+  }
+  if (extracted.dressColor) {
+    if (outfit.sari) outfit.sari = extracted.dressColor;
+    else outfit.dress = extracted.dressColor;
+  }
+  if (extracted.bootsColor) {
+    outfit.boots = extracted.bootsColor;
+  }
+  if (extracted.skinColor && !isAnimalOrRobot) {
+    outfit.skin = extracted.skinColor;
+  }
+  if (extracted.hairWhite && !isAnimalOrRobot) {
+    outfit.hairWhite = extracted.hairWhite;
+  }
+  if (extracted.hairColor && !isAnimalOrRobot) {
+    outfit.hair = extracted.hairColor;
+    if (outfit.hairCol) outfit.hairCol = extracted.hairColor;
+  }
+  if (extracted.cleanShaven && !isAnimalOrRobot) {
+    delete outfit.beard;
+    delete outfit.moustache;
+  } else if (!isAnimalOrRobot) {
+    if (extracted.beardColor) {
+      outfit.beard = extracted.beardColor;
+      outfit.beardSize = outfit.beardSize ?? extracted.beardSize ?? 1.0;
+      outfit.moustache = outfit.moustache || extracted.beardColor;
+    }
+    if (extracted.hasMoustache) {
+      outfit.moustache = outfit.moustache || extracted.beardColor || outfit.hair || '#2b201b';
+    }
+  }
+  if (extracted.hat && !useExtendedBody && !isAnimalOrRobot) {
+    outfit.hat = extracted.hat;
+  }
+  if (extracted.capColor && !isAnimalOrRobot) {
+    outfit.cap = extracted.capColor;
+  }
+  if (extracted.glasses && !isAnimalOrRobot) {
+    outfit.glasses = extracted.glasses;
+  }
+  if (extracted.coat && !isAnimalOrRobot) {
+    outfit.coat = true;
+  }
+  if (extracted.build) {
+    outfit.build = extracted.build;
+  }
 
   if (app) {
     // If furColor is provided for an animal/robot, tint its body base
@@ -216,7 +294,7 @@ export function hydrateCharacterFromAi(
     if (isHexColor(app.hairColor)) {
       outfit.hair = app.hairColor;
       outfit.hairCol = app.hairColor;
-      if (outfit.cap) outfit.cap = app.hairColor;
+      if (outfit.cap && !extracted.capColor) outfit.cap = app.hairColor;
     }
     if (isHexColor(app.beardColor)) {
       outfit.beard = app.beardColor;
@@ -230,8 +308,23 @@ export function hydrateCharacterFromAi(
     } else if (isAnimalOrRobot && !app.hat) {
       outfit.hat = 'none';
     }
+    if (app.glasses && !isAnimalOrRobot) {
+      outfit.glasses = app.glasses;
+    }
     if (app.build === 'kid' || app.build === 'stout' || app.build === 'adult') {
       outfit.build = app.build;
+    } else if (!outfit.build && typeof app.ageRange === 'string') {
+      const ageLow = app.ageRange.toLowerCase();
+      if (ageLow === 'child' || ageLow === 'kid') outfit.build = 'kid';
+      else if (ageLow === 'elderly' || ageLow === 'senior') {
+        outfit.hairWhite = outfit.hairWhite || '#e6e8ec';
+      }
+    }
+    if (typeof app.ageRange === 'string' && /^(elderly|senior)$/i.test(app.ageRange.trim())) {
+      outfit.hairWhite = outfit.hairWhite || '#e6e8ec';
+      if (!isHexColor(app.hairColor) && !extracted.hairColor) {
+        outfit.hair = outfit.hair || '#dce0e6';
+      }
     }
     // If non-extended outfit picked and extended flags weren't active, keep extended disabled
     if (!outfit.dhoti && !outfit.sari && !outfit.pagri && !outfit.kurta && !outfit.shorts && !outfit.barefoot) {
@@ -245,16 +338,17 @@ export function hydrateCharacterFromAi(
   }
 
   return {
-    id: rc.id,
-    name: rc.name,
-    role: rc.role,
+    id: safeId,
+    name: safeName,
+    role: safeRole,
     seed: idx * 7 + 3,
     outfitKey: tpl.presetId,
     useExtendedBody,
     outfit,
-    visualDescription: rc.visualDescription?.trim() || undefined,
-    aliases: Array.isArray(rc.aliases) ? rc.aliases.map((alias) => alias.trim()).filter(Boolean) : undefined,
-    identityType: rc.identityType === 'unnamed' ? 'unnamed' : 'named',
+    ...(rc.characterRenderMode ? { characterRenderMode: rc.characterRenderMode } : {}),
+    visualDescription: rc?.visualDescription?.trim() || undefined,
+    aliases: Array.isArray(rc?.aliases) ? rc.aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : undefined,
+    identityType: rc?.identityType === 'unnamed' ? 'unnamed' : 'named',
   };
 }
 

@@ -430,7 +430,7 @@ export interface WaterUniforms {
 }
 
 function getPatchedLightsBeginChunk(): string {
-  const raw = THREE.ShaderChunk.lights_fragment_begin;
+  const raw = String(THREE.ShaderChunk.lights_fragment_begin || '');
   const patched = raw.replace(
     /directLight\.color\s*\*=\s*\(\s*directLight\.visible\s*&&\s*receiveShadow\s*\)\s*\?\s*getShadow\(([^;]+)\)\s*:\s*1\.0\s*;/,
     'sunVis = ( directLight.visible && receiveShadow ) ? getShadow($1) : 1.0;\n\t\tdirectLight.color *= sunVis;'
@@ -630,7 +630,7 @@ export function patchTwoToneMaterial<T extends THREE.MeshLambertMaterial | THREE
     sh.uniforms.uMatProps = { value: matPropsVec };
 
     // Always inject vWP (world position) & vWN (world normal) for IBL & point lights
-    sh.vertexShader = sh.vertexShader
+    sh.vertexShader = String(sh.vertexShader || '')
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
       .replace(
         '#include <worldpos_vertex>',
@@ -653,7 +653,7 @@ export function patchTwoToneMaterial<T extends THREE.MeshLambertMaterial | THREE
       sh.uniforms.tAvg = { value: worldProj.avg };
 
       if (worldProj.mode === 'tri') {
-        sh.fragmentShader = sh.fragmentShader
+        sh.fragmentShader = String(sh.fragmentShader || '')
           .replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float triS; uniform vec3 tAvg;')
           .replace(
             '#include <map_fragment>',
@@ -684,7 +684,7 @@ export function patchTwoToneMaterial<T extends THREE.MeshLambertMaterial | THREE
             }`
           );
       } else {
-        sh.fragmentShader = sh.fragmentShader
+        sh.fragmentShader = String(sh.fragmentShader || '')
           .replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float triS; uniform vec3 tAvg;')
           .replace(
             '#include <map_fragment>',
@@ -712,7 +712,7 @@ export function patchTwoToneMaterial<T extends THREE.MeshLambertMaterial | THREE
       }
     }
 
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = String(sh.fragmentShader || '')
       .replace('#include <common>', `#include <common>\n${SHARED_CINEMATIC_UNIFORMS_DECL}`)
       .replace('#include <lights_fragment_begin>', getPatchedLightsBeginChunk())
       .replace(
@@ -745,14 +745,14 @@ export function patchCardShadeMaterial(
     sh.uniforms.uPointPos = cardUniforms.uPointPos;
     sh.uniforms.uPointCol = cardUniforms.uPointCol;
 
-    sh.vertexShader = sh.vertexShader
+    sh.vertexShader = String(sh.vertexShader || '')
       .replace('#include <common>', '#include <common>\nuniform float uPull; varying vec2 vCardUv; varying vec3 vCardWP;')
       .replace(
         '#include <project_vertex>',
         '#include <project_vertex>\nvCardUv = uv;\nvCardWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n{ float d = max(length(mvPosition.xyz), 0.001); float pull = min(uPull, max(0.0, d - 0.55)); mvPosition.xyz *= (d - pull) / d; gl_Position = projectionMatrix * mvPosition; }'
       );
 
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = String(sh.fragmentShader || '')
       .replace(
         '#include <common>',
         `#include <common>
@@ -832,7 +832,7 @@ export function patchInstancedCrowdCardMaterial(
     sh.uniforms.uPointPos = cardUniforms.uPointPos;
     sh.uniforms.uPointCol = cardUniforms.uPointCol;
 
-    sh.vertexShader = sh.vertexShader
+    sh.vertexShader = String(sh.vertexShader || '')
       .replace(
         '#include <common>',
         '#include <common>\nattribute vec4 aTileRect; attribute float aFlip; varying vec2 vCardUv; varying vec4 vTileRect; varying float vCardFlip; varying vec3 vCardWP;'
@@ -860,7 +860,7 @@ export function patchInstancedCrowdCardMaterial(
         }`
       );
 
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = String(sh.fragmentShader || '')
       .replace(
         '#include <common>',
         `#include <common>
@@ -953,14 +953,14 @@ export function createWaterMaterial(
     sh.uniforms.uScaleNear = waterUniforms.uScaleNear;
     sh.uniforms.uScaleFar = waterUniforms.uScaleFar;
 
-    sh.vertexShader = sh.vertexShader
+    sh.vertexShader = String(sh.vertexShader || '')
       .replace('#include <common>', '#include <common>\nvarying vec3 vWaterWP;')
       .replace(
         '#include <worldpos_vertex>',
         '#include <worldpos_vertex>\nvWaterWP = (modelMatrix * vec4(transformed, 1.0)).xyz;'
       );
 
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = String(sh.fragmentShader || '')
       .replace(
         '#include <common>',
         `#include <common>

@@ -382,7 +382,22 @@ export async function getFfmpegExecutable(): Promise<string> {
   if (fsSync.existsSync(bundled)) return bundled;
 
   const found = await findExecutableOnPath(isWin ? ['ffmpeg.exe', 'ffmpeg'] : ['ffmpeg']);
-  return found || 'ffmpeg';
+  if (found) return found;
+
+  if (isWin) {
+    const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    const winCandidates = [
+      path.join(localApp, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe'),
+      'C:\\ffmpeg\\bin\\ffmpeg.exe',
+      'C:\\ProgramData\\chocolatey\\bin\\ffmpeg.exe',
+      'C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe',
+    ];
+    for (const cand of winCandidates) {
+      if (fsSync.existsSync(cand)) return cand;
+    }
+  }
+
+  return 'ffmpeg';
 }
 
 export async function getFfprobeExecutable(): Promise<string> {
@@ -491,6 +506,36 @@ export async function detectBlenderCandidate(): Promise<{ path: string | null; v
   return { path: null, version: null };
 }
 
+async function findBlenderBundledPython(): Promise<string[]> {
+  const results: string[] = [];
+  const blender = await detectBlenderCandidate();
+  if (!blender.path) return results;
+  const blenderDir = path.dirname(blender.path);
+  const pyName = process.platform === 'win32' ? 'python.exe' : 'python3';
+  try {
+    const entries = await fs.readdir(blenderDir, { withFileTypes: true });
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      const cand = path.join(blenderDir, ent.name, 'python', 'bin', pyName);
+      if (fsSync.existsSync(cand)) results.push(cand);
+    }
+  } catch {
+    // ignore
+  }
+  const directMac = path.resolve(blenderDir, '..', 'Resources');
+  try {
+    const entries = await fs.readdir(directMac, { withFileTypes: true });
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      const cand = path.join(directMac, ent.name, 'python', 'bin', pyName);
+      if (fsSync.existsSync(cand)) results.push(cand);
+    }
+  } catch {
+    // ignore
+  }
+  return results;
+}
+
 export async function detectPythonCandidate(): Promise<{
   command: string | null;
   argsPrefix: string[];
@@ -508,6 +553,9 @@ export async function detectPythonCandidate(): Promise<{
   } else {
     attempts.push({ cmd: 'python3', prefix: [] });
     attempts.push({ cmd: 'python', prefix: [] });
+  }
+  for (const blenderPy of await findBlenderBundledPython()) {
+    attempts.push({ cmd: blenderPy, prefix: [] });
   }
 
   for (const a of attempts) {
@@ -551,7 +599,7 @@ export async function detectSystemDependencies(): Promise<DependencyCheckReport>
       version: blender.version,
       details: blender.path
         ? 'External Blender detected automatically for EEVEE / Cycles rendering.'
-        : 'Optional: Cloud WebGL fallback remains active if Blender is not installed.',
+        : 'Optional: Secondary WebGL Preview remains active if Blender is not installed.',
       helpHint:
         'Install Blender 5.x (e.g. Steam Blender or blender.org) or browse to blender.exe in Settings.',
     },
@@ -563,8 +611,8 @@ export async function detectSystemDependencies(): Promise<DependencyCheckReport>
       path: python.command ? `${python.command}${python.argsPrefix.length ? ` ${python.argsPrefix.join(' ')}` : ''}` : null,
       version: python.version,
       details: python.command
-        ? 'Used automatically to run the bundled Local Blender Bridge on loopback.'
-        : 'Needed only for Local Blender Bridge; Cloud WebGL renders still work without Python.',
+        ? 'Used automatically (or via Blender bundled Python) to run the Local Blender Bridge on loopback.'
+        : 'Needed only for Local Blender Bridge; Secondary WebGL Preview works without Python.',
       helpHint: 'Install Python 3.10+ from python.org with the "py" launcher enabled or set python.exe in Settings.',
     },
     {
@@ -612,3 +660,92 @@ export async function detectSystemDependencies(): Promise<DependencyCheckReport>
     items,
   };
 }
+
+export interface DesktopArtifactInfo {
+  kind: 'portable' | 'installer' | 'zip';
+  filename: string;
+  sizeBytes: number;
+  updatedAt: string;
+  downloadUrl: string;
+}
+
+export interface DesktopPackageStatus {
+  electronCompiled: boolean;
+  installer: DesktopArtifactInfo | null;
+  portable: DesktopArtifactInfo | null;
+  zip: DesktopArtifactInfo | null;
+  buildScriptAvailable: boolean;
+}
+
+export async function getDesktopPackageStatus(): Promise<DesktopPackageStatus> {
+  const releaseDir = path.resolve(process.cwd(), 'release');
+  const distElectronMain = path.resolve(process.cwd(), 'dist-electron', 'main.cjs');
+  const buildScript = path.resolve(process.cwd(), 'build_windows_desktop.ps1');
+
+  let installer: DesktopArtifactInfo | null = null;
+  let portable: DesktopArtifactInfo | null = null;
+  let zip: DesktopArtifactInfo | null = null;
+
+  try {
+    const entries = await fs.readdir(releaseDir, { withFileTypes: true });
+    for (const ent of entries) {
+      if (!ent.isFile()) continue;
+      const lower = ent.name.toLowerCase();
+      if (ent.name.startsWith('__') || lower.includes('uninstaller')) continue;
+      const fullPath = path.join(releaseDir, ent.name);
+      const stat = await fs.stat(fullPath).catch(() => null);
+      if (!stat || stat.size < 1024 * 1024) continue;
+      if (lower.endsWith('.zip')) {
+        zip = {
+          kind: 'zip',
+          filename: ent.name,
+          sizeBytes: stat.size,
+          updatedAt: stat.mtime.toISOString(),
+          downloadUrl: '/api/desktop/download/zip',
+        };
+      } else if (lower.endsWith('.exe')) {
+        if (lower.includes('portable')) {
+          portable = {
+            kind: 'portable',
+            filename: ent.name,
+            sizeBytes: stat.size,
+            updatedAt: stat.mtime.toISOString(),
+            downloadUrl: '/api/desktop/download/portable',
+          };
+        } else if (lower.includes('setup') || !installer) {
+          installer = {
+            kind: 'installer',
+            filename: ent.name,
+            sizeBytes: stat.size,
+            updatedAt: stat.mtime.toISOString(),
+            downloadUrl: '/api/desktop/download/installer',
+          };
+        }
+      }
+    }
+  } catch {
+    // release directory not created yet
+  }
+
+  return {
+    electronCompiled: fsSync.existsSync(distElectronMain),
+    installer,
+    portable,
+    zip,
+    buildScriptAvailable: fsSync.existsSync(buildScript),
+  };
+}
+
+export async function resolveDesktopArtifactPath(
+  kind: 'portable' | 'installer' | 'zip'
+): Promise<{ filePath: string; filename: string } | null> {
+  const status = await getDesktopPackageStatus();
+  const item = kind === 'portable' ? status.portable : kind === 'zip' ? status.zip : status.installer;
+  if (!item) return null;
+  const releaseDir = path.resolve(process.cwd(), 'release');
+  const candidate = path.resolve(releaseDir, path.basename(item.filename));
+  if (!candidate.startsWith(releaseDir + path.sep)) return null;
+  if (!fsSync.existsSync(candidate)) return null;
+  return { filePath: candidate, filename: item.filename };
+}
+

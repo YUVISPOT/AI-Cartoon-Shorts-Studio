@@ -29,12 +29,27 @@ const CATEGORY_META: Record<QcCategory, { label: string; icon: typeof Camera }> 
 };
 
 export function isQcExportUnlocked(project: Project): boolean {
+  const ov = project.qcOverrides;
+  if (ov && (ov.issueIds.length === 0 || ov.issueIds.includes('*'))) return true;
+
+  const autoQc = project.autonomousQc;
+  if (autoQc) {
+    if (autoQc.approvedForExport) return true;
+    const locks = project.sceneLocks || [];
+    if (
+      locks.length > 0 &&
+      autoQc.technicalSummary?.passed !== false &&
+      locks.every((l) => l.status === 'APPROVED & LOCKED' || l.status === 'MANUALLY APPROVED')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   const report = project.qcReport;
   if (!report) return false;
   if (report.passed) return true;
-  const ov = project.qcOverrides;
   if (!ov) return false;
-  if (ov.issueIds.length === 0 || ov.issueIds.includes('*')) return true;
   const blocking = report.issues.filter((i) => i.severity === 'error' && !i.cartoonExaggeration);
   return blocking.every((i) => ov.issueIds.includes(i.id));
 }
@@ -217,9 +232,22 @@ export function QcValidationPanel({ project, onProjectUpdate, onJumpToShot }: Qc
                       <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
                     )}
                     <div className="space-y-0.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono tabular-nums">
                         <span className="text-slate-400">{issue.category.toUpperCase()}</span>
-                        <span className="text-slate-300">{issue.code}</span>
+                        <span className="text-slate-200">{issue.code}</span>
+                        {issue.timestampSec !== undefined ? (
+                          <span className="text-amber-300">@ {issue.timestampSec.toFixed(2)}s</span>
+                        ) : null}
+                        {(issue.sceneIndex ?? issue.shotIndex) >= 0 ? (
+                          <span className="text-slate-400">
+                            Scene {(issue.sceneIndex ?? issue.shotIndex) + 1}
+                          </span>
+                        ) : null}
+                        {issue.autoFixable ? (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            AUTO-FIXABLE
+                          </span>
+                        ) : null}
                         {issue.cartoonExaggeration ? (
                           <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30">
                             CARTOON EXAGGERATION

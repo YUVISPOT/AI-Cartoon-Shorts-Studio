@@ -15,9 +15,13 @@ export type EnvironmentBiome =
 export type CameraMovementType =
   | 'push_in'
   | 'pull_back'
+  | 'pull_out'
   | 'crane_down'
   | 'crane_up'
   | 'pan_orbit'
+  | 'pan'
+  | 'tilt'
+  | 'dolly'
   | 'aerial_reveal'
   | 'track_side'
   | 'whip_dramatic'
@@ -118,6 +122,7 @@ export interface TimingSummary {
   cost: number;
   words: WordTiming[];
   phrases: PhraseTiming[];
+  alignmentEngine?: 'whisper' | 'gemini_transcribe' | 'rms_syllable_dp' | 'imported_json';
 }
 
 export type CharacterSpecies =
@@ -208,6 +213,8 @@ export interface CharacterDef {
   /** Persistent image asset generated once and reused by every shot containing this character. */
   modelAssetId?: string;
   modelImageUrl?: string;
+  /** Default 'vector' renders the animated toon actor; explicit 'sprite' uses the legacy model image path. */
+  characterRenderMode?: CharacterRenderMode;
 }
 
 export type ActorActionId =
@@ -238,6 +245,7 @@ export type ActorActionId =
   | 'interact';
 
 export type RigRenderMode = '3d' | '2d';
+export type CharacterRenderMode = 'vector' | 'sprite';
 
 export interface ActorInteractionTarget {
   kind: 'pickup' | 'push_cart' | 'open_door' | 'sit_on' | 'talk_to' | 'interact';
@@ -276,6 +284,7 @@ export interface ShotActorPlacement {
   pull?: number;
   lipSync?: boolean;
   rigMode?: RigRenderMode;
+  characterRenderMode?: CharacterRenderMode;
   /** Optional face color tint for exaggerated emotion (e.g. 'purple', 'red', 'blue', or hex). */
   faceTint?: string;
   /** Emit animated cartoon steam puffs from ears (rage/overwhelm). */
@@ -358,12 +367,122 @@ export type SceneObjectKind =
   | 'trash_bin'
   | 'barricade'
   | 'banner'
-  | 'stone_wall'
-  | 'gate_arch'
-  | 'pagoda_roof'
-  | 'arrow_cart'
-  | 'torch'
-  | 'custom_sprite';
+  | 'custom_sprite'
+  | 'custom_3d';
+
+export type ProceduralMaterialClass =
+  | 'wood'
+  | 'stone'
+  | 'soil'
+  | 'foliage'
+  | 'fabric'
+  | 'iron'
+  | 'copper'
+  | 'plaster';
+
+export type ProceduralPartShape =
+  | 'box'
+  | 'rounded_box'
+  | 'cylinder'
+  | 'cone'
+  | 'sphere'
+  | 'lathe'
+  | 'extrude'
+  | 'tube'
+  | 'torus';
+
+export type ProceduralPartRole = 'primary' | 'secondary' | 'accent';
+
+export interface ProceduralPartSpec {
+  id: string;
+  role: ProceduralPartRole;
+  shape: ProceduralPartShape;
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: [number, number, number];
+  /** [width/radiusTop, height/length, depth/radiusBottom] depending on shape */
+  dims?: [number, number, number];
+  colorHex: string;
+  materialClass: ProceduralMaterialClass;
+  roughness?: number;
+  metalness?: number;
+  emissiveHex?: string;
+  emissiveIntensity?: number;
+  bevel?: number;
+  /** Lathe profile points [radius, y] */
+  latheProfile?: [number, number][];
+  /** 2D polygon vertices [x, y] for extruded silhouettes */
+  extrudeShape?: [number, number][];
+  /** 3D spine points [x, y, z] for curved pipes, cables, handles, branches */
+  tubePoints?: [number, number, number][];
+  /** Optional subtle procedural motion hint */
+  motion?: 'none' | 'spin' | 'bob' | 'wave' | 'flicker' | 'swing';
+}
+
+export interface ProceduralModelSpec {
+  id: string;
+  name: string;
+  category: 'prop' | 'furniture' | 'vehicle' | 'structure' | 'foliage';
+  description: string;
+  eraNotes?: string;
+  styleSignature?: string;
+  boundsHalfW: number;
+  boundsHalfD: number;
+  boundsHeight: number;
+  interaction?: 'none' | 'seat' | 'cart' | 'door' | 'pickup' | 'focal';
+  seatY?: number;
+  parts: ProceduralPartSpec[];
+}
+
+export interface CustomEnvironmentSpec {
+  id: string;
+  title: string;
+  settingType: 'indoor_room' | 'outdoor_street' | 'outdoor_nature' | 'waterfront' | 'industrial';
+  groundStyle: 'stone' | 'wood_plank' | 'cobble' | 'grass' | 'sand' | 'asphalt' | 'tile' | 'dirt';
+  groundColorHex: string;
+  accentColorHex: string;
+  wallColorHex?: string;
+  pathOrRoad?: {
+    kind: 'road' | 'path' | 'carpet' | 'canal';
+    width: number;
+    colorHex: string;
+  };
+  roomBounds?: {
+    halfW: number;
+    minZ: number;
+    maxZ: number;
+    wallHeight: number;
+    hasBackWall: boolean;
+    hasSideWalls: boolean;
+    hasWindows?: boolean;
+    windowGlowHex?: string;
+  };
+  landmarks: Array<{
+    modelSpec: ProceduralModelSpec;
+    x: number;
+    z: number;
+    rotY?: number;
+    scale?: number;
+  }>;
+  scatter?: Array<{
+    kind: 'tree' | 'rock' | 'bush' | 'crate' | 'lamp' | 'column' | 'shelf_item';
+    count: number;
+    minRadius: number;
+    maxRadius: number;
+    colorHex: string;
+    secondaryHex?: string;
+    scaleRange: [number, number];
+  }>;
+  practicalLights?: Array<{
+    x: number;
+    y: number;
+    z: number;
+    colorHex: string;
+    radius: number;
+    intensity: number;
+    flicker?: boolean;
+  }>;
+}
 
 export interface SceneObjectPlacement {
   id?: string;
@@ -377,6 +496,8 @@ export interface SceneObjectPlacement {
   label?: string;
   assetId?: string;
   imageUrl?: string;
+  modelId?: string;
+  modelSpec?: ProceduralModelSpec;
   flicker?: boolean;
   /** Dynamic interactive state resolved per-frame (door open 0..1, picked-up holder id). */
   openProgress?: number;
@@ -435,8 +556,12 @@ export interface DialogueSegment {
 
 export type CameraShotType =
   | 'establishing'
+  | 'wide'
   | 'medium'
   | 'closeup'
+  | 'extreme_closeup'
+  | 'low_angle'
+  | 'high_angle'
   | 'reaction'
   | 'ots'
   | 'tracking'
@@ -479,10 +604,13 @@ export interface ShotSpec {
   energy?: 'calm' | 'balanced' | 'dynamic';
   fovStart: number;
   fovEnd: number;
+  focalLengthMm?: number;
   rollDeg?: number;
   dofFocus?: number;
   dofStrength?: number;
   terrainProgress?: number;
+  roomBounds?: { width: number; depth: number; height: number };
+  customEnvironmentId?: string;
   flashAtStart?: boolean;
   isTwist?: boolean;
   actors: ShotActorPlacement[];
@@ -551,17 +679,10 @@ export interface CinematographySpec {
   transitionNotes?: string;
 }
 
-export type VisualStyleId = 'default' | 'ink_explainer_3d';
-export type CaptionStyle = 'chunk' | 'word_pop';
-
 export interface ProductionArtDirection {
   environment?: EnvironmentArtSpec;
   texture?: TextureLightingSpec;
   cinematography?: CinematographySpec;
-  /** 'ink_explainer_3d' = the reference look: tight beats, constant camera motion, one-word captions. */
-  visualStyle?: VisualStyleId;
-  /** Overrides the caption style implied by visualStyle. */
-  captionStyle?: CaptionStyle;
 }
 
 export interface ShotPlan {
@@ -575,7 +696,11 @@ export interface ShotPlan {
   dialogue?: DialogueSegment[];
   visualAssets?: VisualAssetRef[];
   artDirection?: ProductionArtDirection;
+  artDirectionLock?: ArtDirectionLock | null;
+  proceduralModels?: ProceduralModelSpec[];
+  customEnvironment?: CustomEnvironmentSpec | null;
   rigMode?: RigRenderMode;
+  characterRenderMode?: CharacterRenderMode;
   usesMountainManDemo?: boolean;
 }
 
@@ -626,6 +751,12 @@ export interface RenderJobStatus {
   blenderJobId?: string;
   currentShotIndex?: number;
   currentShotTitle?: string;
+  completedSceneIndices?: number[];
+  completedFramesCount?: number;
+  canResume?: boolean;
+  failedShotIndex?: number;
+  dirtyScenes?: number[];
+  hasChangedContactSheet?: boolean;
 }
 
 export type QcSeverity = 'info' | 'warning' | 'error';
@@ -638,10 +769,14 @@ export interface QcIssue {
   shotIndex: number;
   shotId: string;
   frame?: number;
+  timestampSec?: number;
+  sceneIndex?: number;
   code: string;
   message: string;
+  detail?: string;
   subjectId?: string;
   cartoonExaggeration?: boolean;
+  autoFixable?: boolean;
 }
 
 export interface QcCategorySummary {
@@ -735,6 +870,9 @@ export interface ScriptAnalysis {
   keyProps: string[];
   vehicles: string[];
   buildings: string[];
+  locationLabel?: string;
+  importantObjects?: string[];
+  structures?: string[];
   visualActionBeats: string[];
 }
 
@@ -822,6 +960,7 @@ export interface PropSpec {
   visualDescription: string;
   assetId?: string;
   imageUrl?: string;
+  modelSpec?: ProceduralModelSpec;
   locked?: boolean;
 }
 
@@ -836,6 +975,7 @@ export interface EnvironmentBlueprint {
   vehicles: string[];
   crowdFormations: CrowdFormationSpec[];
   keyObjects: SceneObjectPlacement[];
+  customEnvironment?: CustomEnvironmentSpec;
   locked?: boolean;
 }
 
@@ -861,6 +1001,201 @@ export interface ProductionBlueprint {
   };
 }
 
+export type ProductionMode = 'auto' | 'review';
+
+export type PipelineStageKey =
+  | 'script_analysis'
+  | 'voice_analysis'
+  | 'story_research'
+  | 'storyboard'
+  | 'asset_generation'
+  | 'look_development'
+  | 'scene_approval'
+  | 'blender_rendering'
+  | 'post_production'
+  | 'quality_assurance'
+  | 'final_export';
+
+export interface StyleBibleReferenceImage {
+  id: string;
+  fileName: string;
+  url?: string;
+  uploadedAt: string;
+}
+
+export interface StyleBible {
+  analyzedAt: string;
+  source: 'reference_screenshot' | 'manual' | 'preset';
+  summary: string;
+  paletteHex: string[];
+  outlineWeightPx: number;
+  contrastLevel: 'soft' | 'balanced' | 'high_contrast' | 'noir';
+  shadowSoftness: number;
+  lightingMood: string;
+  proportionPreset: 'storybook_3_5_head' | 'heroic_4_head' | 'classic_toon';
+  surfaceStyle: 'storybook_painted' | 'crisp_hd_toon' | 'weathered_natural' | 'cinematic_film';
+  captionPlacement: 'lower_third' | 'bottom_center' | 'top_safe';
+  referenceImages: StyleBibleReferenceImage[];
+}
+
+export interface SpriteSheetCellCoord {
+  col: number;
+  row: number;
+  view: 'front' | 'side';
+  pose: string;
+  expr: string;
+}
+
+export interface CharacterSpriteSheetMeta {
+  characterId: string;
+  characterName: string;
+  cols: number;
+  rows: number;
+  cellWidth: number;
+  cellHeight: number;
+  width: number;
+  height: number;
+  sheetUrl: string;
+  localFileName: string;
+  cells: Record<string, SpriteSheetCellCoord>;
+  generatedAt: string;
+}
+
+export interface AssetManifest {
+  generatedAt: string;
+  characters: Array<{
+    characterId: string;
+    name: string;
+    species: CharacterSpecies;
+    representation: '2d_sprite_only';
+    hasSpriteSheet: boolean;
+    spriteSheetUrl?: string;
+    poses: string[];
+    expressions: string[];
+  }>;
+  crowds: Array<{
+    id: string;
+    label: string;
+    count: number;
+    role: string;
+  }>;
+  props3d: Array<{
+    id: string;
+    name: string;
+    kind: SceneObjectKind;
+    representation: '3d_object' | '2d_sprite';
+    hasModelSpec: boolean;
+  }>;
+  environments3d: Array<{
+    biome: EnvironmentBiome;
+    title: string;
+    isCustomEnvironment: boolean;
+  }>;
+  audioStems: {
+    hasVoice: boolean;
+    hasMixedMaster: boolean;
+    alignmentEngine?: TimingSummary['alignmentEngine'];
+    lufs?: number;
+  };
+}
+
+export interface MasterTimelineSceneBoundary {
+  sceneIndex: number;
+  shotId: string;
+  title: string;
+  startSec: number;
+  endSec: number;
+  startFrame: number;
+  endFrame: number;
+  cameraMovement: CameraMovementType;
+  shotType: CameraShotType;
+  speakerId?: string;
+  lipSyncActorIds: string[];
+  expressions: Record<string, ExpressionId>;
+  sfxCues: ShotSfxCue[];
+}
+
+export interface MasterTimeline {
+  generatedAt: string;
+  fps: number;
+  totalFrames: number;
+  durationSec: number;
+  alignmentEngine: NonNullable<TimingSummary['alignmentEngine']>;
+  words: WordTiming[];
+  sentences: PhraseTiming[];
+  scenes: MasterTimelineSceneBoundary[];
+}
+
+export interface LookDevDeliverable {
+  id: string;
+  category:
+    | 'character_design'
+    | 'character_expression'
+    | 'character_pose'
+    | 'prop_preview'
+    | 'environment_preview'
+    | 'scene_lookdev';
+  title: string;
+  subtitle?: string;
+  subjectId?: string;
+  sceneIndex?: number;
+  imageUrl: string;
+  rendererLabel: 'blender' | 'toon_2d_sheet' | 'compositor_preview';
+  generatedAt: string;
+}
+
+export interface LookDevBundle {
+  generatedAt: string;
+  status: 'pending' | 'approved' | 'rejected';
+  approvedAt?: string;
+  rejectedReason?: string;
+  approvedSceneIndices: number[];
+  items: LookDevDeliverable[];
+}
+
+export interface SceneDependencyHashes {
+  characterHash: string;
+  propHash: string;
+  lightingHash: string;
+  cameraHash: string;
+  timingHash: string;
+  styleHash: string;
+  compositeHash: string;
+}
+
+export interface SceneCacheRecord {
+  shotIndex: number;
+  shotId: string;
+  title: string;
+  startFrame: number;
+  endFrame: number;
+  hashes: SceneDependencyHashes;
+  status: 'clean' | 'stale' | 'rendering' | 'approved';
+  renderedFramesCount: number;
+  expectedFramesCount: number;
+  renderEngine?: 'blender' | 'cloud';
+  updatedAt: string;
+}
+
+export interface ProductionPipelineStageStatus {
+  key: PipelineStageKey;
+  order: number;
+  label: string;
+  status: 'pending' | 'running' | 'awaiting_approval' | 'completed' | 'failed';
+  detail?: string;
+  updatedAt?: string;
+}
+
+export interface ProductionPipelineState {
+  mode: ProductionMode;
+  currentStage: PipelineStageKey;
+  pausedAtGate?: 'storyboard' | 'look_development' | 'scene_approval' | null;
+  stages: ProductionPipelineStageStatus[];
+  lastError?: string | null;
+  autoRepairAttempts?: number;
+  updatedAt: string;
+}
+
 export interface Project {
   id: string;
   title: string;
@@ -881,15 +1216,207 @@ export interface Project {
   research?: ResearchReport | null;
   blueprint?: ProductionBlueprint | null;
   artDirectionLock?: ArtDirectionLock | null;
+  styleBible?: StyleBible | null;
   characterBible?: CharacterBibleEntry[];
+  spriteSheets?: Record<string, CharacterSpriteSheetMeta>;
   propSpecs?: PropSpec[];
   environmentBlueprints?: EnvironmentBlueprint[];
+  assetManifest?: AssetManifest | null;
+  masterTimeline?: MasterTimeline | null;
+  lookDev?: LookDevBundle | null;
+  sceneCache?: SceneCacheRecord[];
+  productionMode?: ProductionMode;
+  pipelineState?: ProductionPipelineState | null;
   agents?: Partial<Record<AgentRoleId, AgentAssignment>>;
   render: RenderJobStatus;
   qcReport?: QcValidationReport | null;
   qcOverrides?: QcApprovalOverride | null;
+  autonomousQc?: AutonomousQcState | null;
+  sceneLocks?: SceneLockRecord[];
   renderHistory?: RenderHistoryEntry[];
   isDemo?: boolean;
+}
+
+export type AutonomousQcCategory =
+  | 'character_consistency'
+  | 'environment'
+  | 'animation'
+  | 'cinematography'
+  | 'audio_lipsync'
+  | 'subtitles'
+  | 'story_accuracy'
+  | 'technical_video';
+
+export type AutonomousQcSeverity = 'Critical' | 'High' | 'Medium' | 'Low';
+
+export type AutonomousQcSubsystem =
+  | 'visual'
+  | 'environment'
+  | 'animation'
+  | 'cinematography'
+  | 'audio'
+  | 'subtitles'
+  | 'story'
+  | 'technical';
+
+export type AutonomousQcIssueStatus = 'detected' | 'fixing' | 'fixed' | 'persists' | 'wont_fix';
+
+export type AutonomousQcStageLabel =
+  | 'Idle'
+  | 'Inspecting Video'
+  | 'Analysing Characters'
+  | 'Checking Environments'
+  | 'Checking Animation'
+  | 'Analysing Audio'
+  | 'Planning Corrections'
+  | 'Regenerating Scenes'
+  | 'Rechecking Video'
+  | 'Quality Approved'
+  | 'Manual Review Required';
+
+export interface AutonomousQcIssue {
+  id: string;
+  sceneId: string;
+  sceneIndex: number;
+  timestamp: string;
+  startSec: number;
+  endSec: number;
+  category: AutonomousQcCategory;
+  severity: AutonomousQcSeverity;
+  description: string;
+  expectedResult: string;
+  recommendedCorrection: string;
+  subsystem: AutonomousQcSubsystem;
+  autoRepairable: boolean;
+  status: AutonomousQcIssueStatus;
+  detectedInRound: number;
+  fixedInRound?: number;
+  verificationNote?: string;
+  inspectorAgent?: string;
+}
+
+export interface AutonomousQcCategoryScore {
+  category: AutonomousQcCategory;
+  label: string;
+  weight: number;
+  score: number;
+  weightedScore: number;
+  issueCount: number;
+  criticalCount: number;
+  highCount: number;
+  passed: boolean;
+  summary?: string;
+}
+
+export interface AutonomousQcScoreBreakdown {
+  overallScore: number;
+  approved: boolean;
+  blockingGateFailed: boolean;
+  blockingReasons: string[];
+  categories: AutonomousQcCategoryScore[];
+}
+
+export type SceneApprovalStatus =
+  | 'PENDING INSPECTION'
+  | 'INSPECTING'
+  | 'APPROVED & LOCKED'
+  | 'NEEDS CORRECTION'
+  | 'REGENERATING'
+  | 'REINSPECTING'
+  | 'FAILED'
+  | 'MANUALLY APPROVED';
+
+export interface SceneProtectedFingerprint {
+  scriptHash: string;
+  characterRefsHash: string;
+  environmentHash: string;
+  propsHash: string;
+  animationHash: string;
+  cameraHash: string;
+  audioSubtitleHash: string;
+  compositeHash: string;
+}
+
+export interface SceneLockRecord {
+  shotIndex: number;
+  shotId: string;
+  title: string;
+  status: SceneApprovalStatus;
+  manuallyLocked: boolean;
+  score: number;
+  issueCount: number;
+  criticalCount: number;
+  highCount: number;
+  fingerprint: SceneProtectedFingerprint;
+  unlockedReason?: string;
+  dependentSceneIndices?: number[];
+  lastInspectedRound?: number;
+  lastInspectedAt?: string;
+  renderedVersion: number;
+  preservedAssets: string[];
+}
+
+export interface AutonomousQcTechnicalSummary {
+  mp4Exists: boolean;
+  mp4Readable: boolean;
+  fileSizeBytes: number;
+  durationSec: number;
+  expectedDurationSec: number;
+  width: number;
+  height: number;
+  hasVideoStream: boolean;
+  hasAudioStream: boolean;
+  blackSegments: number;
+  freezeSegments: number;
+  silenceSegments: number;
+  peakAudioDb?: number | null;
+  meanAudioDb?: number | null;
+  lumaFlickerMaxDelta?: number;
+  passed: boolean;
+  notes: string[];
+}
+
+export interface AutonomousQcRoundRecord {
+  round: number;
+  startedAt: string;
+  completedAt?: string;
+  overallScore: number;
+  approved: boolean;
+  stageReached: AutonomousQcStageLabel;
+  issuesDetectedCount: number;
+  issuesFixedCount: number;
+  issuesRemainingCount: number;
+  scenesRegenerated: number[];
+  continuityChecked: boolean;
+  agentSummaries: Array<{
+    agent: string;
+    category: AutonomousQcCategory;
+    score: number;
+    issueCount: number;
+    summary: string;
+  }>;
+  summary: string;
+}
+
+export interface AutonomousQcState {
+  active: boolean;
+  currentRound: number;
+  maxRounds: number;
+  stageLabel: AutonomousQcStageLabel;
+  startedAt?: string;
+  completedAt?: string;
+  error?: string | null;
+  scoreBreakdown: AutonomousQcScoreBreakdown;
+  issues: AutonomousQcIssue[];
+  history: AutonomousQcRoundRecord[];
+  totalDetectedCount: number;
+  fixedCount: number;
+  remainingCount: number;
+  scenesRegeneratedCount: number;
+  approvedForExport: boolean;
+  manualReviewRequired: boolean;
+  technicalSummary?: AutonomousQcTechnicalSummary;
+  finalReconstructedAt?: string;
 }
 
 export type BlenderEngine = 'CYCLES' | 'EEVEE';
@@ -915,6 +1442,7 @@ export interface LocalBlenderSettings {
   samples: number;
   device: 'auto' | 'gpu' | 'cpu';
   resolution: BlenderResolution;
+  frameStep?: 1 | 2;
 }
 
 export interface LocalBridgeHardwareInfo {
@@ -943,6 +1471,7 @@ export interface LocalBridgeJobState {
   samples: number;
   device: 'auto' | 'gpu' | 'cpu';
   resolution: BlenderResolution;
+  frameStep?: 1 | 2;
   renderedFrames: number;
   totalFrames: number;
   progress: number;
@@ -970,6 +1499,8 @@ export interface BlenderRenderConfig {
   device: 'auto' | 'gpu' | 'cpu';
   resolution: BlenderResolution;
   qualityPreset?: BlenderQualityPreset;
+  frameStep?: 1 | 2;
+  motionBlur?: boolean;
 }
 
 export interface BlenderWorkerInfo {

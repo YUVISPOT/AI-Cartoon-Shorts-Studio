@@ -74,6 +74,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import sys
 
 import bpy
@@ -90,8 +91,10 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Build & render Studio scene in Blender")
     parser.add_argument("--manifest", default="scene_manifest.json", help="Path to scene_manifest.json")
     parser.add_argument("--out", default="frames", help="Output directory for rendered frames")
+    parser.add_argument("--sprites-dir", default="", help="Optional directory containing baked *_sheet.png 2D character sprites")
     parser.add_argument("--save-blend", default="", help="Optional path to save generated .blend file")
     parser.add_argument("--render", action="store_true", help="Render animation frames to --out")
+    parser.add_argument("--resume", action="store_true", help="Skip already rendered valid JPEG frames in --out")
     parser.add_argument("--engine", default="", help="Override engine: CYCLES or EEVEE")
     parser.add_argument("--samples", type=int, default=0, help="Override render samples")
     parser.add_argument("--device", default="auto", choices=["auto", "gpu", "cpu"], help="Cycles compute device")
@@ -99,7 +102,96 @@ def parse_args():
     parser.add_argument("--height", type=int, default=0, help="Override output height")
     parser.add_argument("--frame-start", type=int, default=-1, help="Start frame override")
     parser.add_argument("--frame-end", type=int, default=-1, help="End frame override")
+    parser.add_argument("--frame-step", type=int, default=0, help="Render cadence: 1=every frame, 2=on-2s cartoon step")
     return parser.parse_args(argv)
+
+
+SPRITE_COLS = 8
+SPRITE_ROWS = 3
+
+SPRITE_CELLS = {
+    "front_idle": (0, 0),
+    "front_walk_0": (1, 0),
+    "front_walk_1": (2, 0),
+    "front_talk": (3, 0),
+    "front_shock": (4, 0),
+    "front_stern": (5, 0),
+    "front_smile": (6, 0),
+    "front_blink": (7, 0),
+    "side_idle": (0, 1),
+    "side_walk_0": (1, 1),
+    "side_walk_1": (2, 1),
+    "side_walk_2": (3, 1),
+    "side_run_0": (4, 1),
+    "side_run_1": (5, 1),
+    "side_talk": (6, 1),
+    "side_point": (7, 1),
+    "front_worried": (0, 2),
+    "front_laugh": (1, 2),
+    "front_sad": (2, 2),
+    "front_sit": (3, 2),
+    "front_fall": (4, 2),
+    "front_wave": (5, 2),
+    "front_celebrate": (6, 2),
+    "side_hammer": (7, 2),
+}
+
+
+def resolve_sprite_cell_key(view, opts):
+    mode = str(opts.get("mode", "stand") or "stand").lower()
+    action = str(opts.get("action", "") or "").lower()
+    expr = str(opts.get("expr", "neutral") or "neutral").lower()
+    talk_mouth = str(opts.get("talkMouth", "") or "")
+    speaking = bool(talk_mouth and talk_mouth != "dash")
+    blink = bool(opts.get("blink", 0))
+    phase = float(opts.get("phase", opts.get("walkPhase", 0.0)) or 0.0)
+    arm_l = str(opts.get("armL", "") or "").lower()
+    arm_r = str(opts.get("armR", "") or "").lower()
+
+    if mode == "fall" or action == "fall":
+        return "front_fall"
+    if mode == "sit" or action in ("sit", "sit_on"):
+        return "front_sit"
+    if mode == "hammer":
+        return "side_hammer"
+
+    if view == "side":
+        if mode == "run" or action == "run":
+            idx = int(((phase % 1.0) + 1.0) % 1.0 * 2.0) % 2
+            return "side_run_0" if idx == 0 else "side_run_1"
+        if mode in ("walk", "march", "stroll", "push") or action in ("walk", "march"):
+            step = int(((phase % 1.0) + 1.0) % 1.0 * 3.0) % 3
+            return f"side_walk_{step}"
+        if speaking:
+            return "side_talk"
+        if action in ("point", "aim", "shoot") or arm_r == "point":
+            return "side_point"
+        return "side_idle"
+
+    if action == "celebrate" or arm_r == "up" or arm_l == "up":
+        return "front_celebrate"
+    if action == "wave":
+        return "front_wave"
+    if speaking:
+        return "front_talk"
+    if blink:
+        return "front_blink"
+    if expr in ("shock", "dazed", "pained"):
+        return "front_shock"
+    if expr in ("stern", "stubborn", "squint", "strain"):
+        return "front_stern"
+    if expr in ("worried", "nervous"):
+        return "front_worried"
+    if expr == "sad":
+        return "front_sad"
+    if expr == "laugh":
+        return "front_laugh"
+    if expr in ("smile", "grin", "soft", "relief", "relief_open"):
+        return "front_smile"
+    if mode in ("walk", "march", "stroll"):
+        step = int(((phase % 1.0) + 1.0) % 1.0 * 2.0) % 2
+        return "front_walk_0" if step == 0 else "front_walk_1"
+    return "front_idle"
 
 
 def t2b(p):
@@ -187,7 +279,7 @@ def clear_scene():
 def add_primitive(kind, name, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 0, 0), material=None, collection=None, parent=None, smooth=True):
     mesh = bpy.data.meshes.new(name + "_mesh")
     bm = bmesh.new()
-    if kind == "cube":
+    if kind in ("cube", "box", "rounded_box"):
         bmesh.ops.create_cube(bm, size=1.0)
     elif kind == "sphere":
         bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=14, radius=0.5)
@@ -195,12 +287,14 @@ def add_primitive(kind, name, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 
         bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=18, radius1=0.5, radius2=0.5, depth=1.0)
     elif kind == "cone":
         bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=18, radius1=0.5, radius2=0.02, depth=1.0)
+    elif kind == "torus":
+        bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=20, radius1=0.5, radius2=0.5, depth=0.22)
     else:
         bmesh.ops.create_cube(bm, size=1.0)
     bm.to_mesh(mesh)
     bm.free()
 
-    if smooth and kind in ("sphere", "cylinder", "cone"):
+    if smooth and kind in ("sphere", "cylinder", "cone", "torus"):
         for poly in mesh.polygons:
             poly.use_smooth = True
 
@@ -265,7 +359,12 @@ def build_terrain(manifest, col):
         "bridge_river": ("#587344", "#5c574f", 0.84),
         "castle_cliff": ("#6b6660", "#4b4744", 0.55),
         "lab_workshop": ("#555359", "#3d3b42", 0.58),
+        "supermarket": ("#e2e8f0", "#cbd5e1", 0.42),
     }.get(biome, ("#64774a", "#6e6456", 0.82))
+
+    custom_env = manifest.get("customEnvironment") or {}
+    if custom_env.get("floorColor"):
+        palette = (str(custom_env["floorColor"]), str(custom_env.get("accentColor") or palette[1]), float(custom_env.get("floorRoughness", palette[2])))
 
     mat = bpy.data.materials.new("TerrainMaterial")
     mat.use_nodes = True
@@ -276,7 +375,7 @@ def build_terrain(manifest, col):
     tex_coord = nodes.new("ShaderNodeTexCoord")
     noise = nodes.new("ShaderNodeTexNoise")
     noise.inputs["Scale"].default_value = 4.5
-    noise.inputs["Detail"].default_value = 6.0
+    noise.inputs["Detail"].default_value = 2.5
     noise.inputs["Roughness"].default_value = 0.65
     ramp = nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].color = hex_to_rgba(palette[0])
@@ -349,7 +448,97 @@ def build_biome_landmarks(manifest, col):
         add_primitive("cube", "WorkshopBackWall", location=(0, -34, 4.0), scale=(26, 0.6, 8.0), material=stone_mat, collection=col, smooth=False)
 
 
-def build_scene_objects(manifest, col):
+    elif biome == "supermarket":
+        tile_mat = make_material("MarketTile", "#e2e8f0", roughness=0.42)
+        market_wall = make_material("MarketWall", "#f8fafc", roughness=0.65)
+        teal_trim = make_material("MarketTeal", "#0f766e", roughness=0.55)
+        add_primitive("cube", "MarketFloor", location=(0, -4, 0.0), scale=(29, 34, 0.2), material=tile_mat, collection=col, smooth=False)
+        add_primitive("cube", "MarketBackWall", location=(0, 12.5, 3.2), scale=(29, 0.7, 6.4), material=market_wall, collection=col, smooth=False)
+        for ax in (-6.2, 6.2):
+            add_primitive("cube", f"MarketAisle_{ax}", location=(ax, -3.0, 1.1), scale=(1.2, 11.0, 2.2), material=teal_trim, collection=col, smooth=False)
+
+
+def build_procedural_model_parts(model_spec, col, root, animated_parts):
+    parts = model_spec.get("parts") or []
+    for p_idx, p in enumerate(parts):
+        shape = str(p.get("shape", "box") or "box").lower()
+        mat_name = f"Proc_{model_spec.get('id', 'm')}_{p_idx}"
+        color = str(p.get("color", "#8b7355"))
+        emissive = p.get("emissive")
+        mat = make_material(
+            mat_name,
+            color=color,
+            roughness=float(p.get("roughness", 0.6)),
+            metallic=float(p.get("metalness", 0.0)),
+            emission=emissive,
+            emission_strength=3.5 if emissive else 0.0,
+        )
+        pos = p.get("pos") or [0.0, 0.0, 0.0]
+        size = p.get("size") or [1.0, 1.0, 1.0]
+        rot = p.get("rot") or [0.0, 0.0, 0.0]
+        b_loc = (float(pos[0]), -float(pos[2]), float(pos[1]))
+        b_scale = (max(0.02, float(size[0])), max(0.02, float(size[2])), max(0.02, float(size[1])))
+        b_rot = (float(rot[0]), -float(rot[2]), float(rot[1]))
+        part_obj = add_primitive(
+            shape,
+            f"{model_spec.get('id', 'model')}_part_{p_idx}",
+            location=b_loc,
+            scale=b_scale,
+            rotation=b_rot,
+            material=mat,
+            collection=col,
+            parent=root,
+            smooth=shape in ("sphere", "cylinder", "cone", "torus"),
+        )
+        motion = p.get("motion") or {}
+        if motion and motion.get("kind") and motion.get("kind") != "none":
+            animated_parts.append({
+                "obj": part_obj,
+                "base_loc": Vector(b_loc),
+                "base_rot": Vector(b_rot),
+                "kind": str(motion.get("kind")),
+                "axis": str(motion.get("axis", "z")).lower(),
+                "speed": float(motion.get("speed", 1.0)),
+                "amp": float(motion.get("amp", 0.15)),
+            })
+
+
+def build_custom_environment(manifest, col, animated_parts):
+    ce = manifest.get("customEnvironment")
+    if not ce or not isinstance(ce, dict):
+        return
+    floor_mat = make_material("CustomEnvFloor", str(ce.get("floorColor", "#7a6f5d")), roughness=float(ce.get("floorRoughness", 0.72)))
+    wall_mat = make_material("CustomEnvWall", str(ce.get("wallColor", "#d6cbb8")), roughness=0.78)
+    bounds = ce.get("bounds") or {}
+    if bounds:
+        min_x = float(bounds.get("minX", -16.0))
+        max_x = float(bounds.get("maxX", 16.0))
+        min_z = float(bounds.get("minZ", -20.0))
+        max_z = float(bounds.get("maxZ", 20.0))
+        h = float(ce.get("wallHeight", 4.5))
+        cx = (min_x + max_x) * 0.5
+        cz = (min_z + max_z) * 0.5
+        w = max(4.0, max_x - min_x)
+        d = max(4.0, max_z - min_z)
+        add_primitive("cube", "CustomFloor", location=(cx, -cz, -0.05), scale=(w + 1.0, d + 1.0, 0.12), material=floor_mat, collection=col, smooth=False)
+        if ce.get("enclosed", True):
+            add_primitive("cube", "CustomBackWall", location=(cx, -max_z, h * 0.5), scale=(w, 0.45, h), material=wall_mat, collection=col, smooth=False)
+            add_primitive("cube", "CustomLeftWall", location=(min_x, -cz, h * 0.5), scale=(0.45, d, h), material=wall_mat, collection=col, smooth=False)
+            add_primitive("cube", "CustomRightWall", location=(max_x, -cz, h * 0.5), scale=(0.45, d, h), material=wall_mat, collection=col, smooth=False)
+    for idx, prop in enumerate(ce.get("structures") or []):
+        root = bpy.data.objects.new(f"CustomStruct_{idx}", None)
+        px = float(prop.get("x", 0.0))
+        pz = float(prop.get("z", 0.0))
+        py = float(prop.get("y", 0.0))
+        root.location = Vector((px, -pz, py))
+        root.rotation_euler = Euler((0, 0, float(prop.get("rotY", 0.0))), "XYZ")
+        sc = float(prop.get("scale", 1.0))
+        root.scale = Vector((sc, sc, sc))
+        link_to_collection(root, col)
+        build_procedural_model_parts(prop, col, root, animated_parts)
+
+
+def build_scene_objects(manifest, col, animated_parts):
     placed_keys = set()
     wood_mat = make_material("PropWood", "#6b4728", roughness=0.72)
     iron_mat = make_material("PropIron", "#30343b", roughness=0.38, metallic=0.82)
@@ -359,6 +548,11 @@ def build_scene_objects(manifest, col):
     leaf_mat = make_material("PropLeaves", "#3f6d34", roughness=0.78)
     paper_mat = make_material("PropPaper", "#f3ead4", roughness=0.85)
     glow_mat = make_material("PropLanternGlow", "#ffd88a", roughness=0.2, emission="#ffad42", emission_strength=6.0)
+
+    proc_by_id = {}
+    for m in (manifest.get("proceduralModels") or []):
+        if m and m.get("id"):
+            proc_by_id[str(m["id"])] = m
 
     for shot in manifest.get("shots", []):
         for obj_spec in (shot.get("sceneObjects") or []):
@@ -378,15 +572,32 @@ def build_scene_objects(manifest, col):
             root.scale = Vector((sc, sc, sc))
             link_to_collection(root, col)
 
+            custom_model = proc_by_id.get(str(obj_spec.get("modelId") or "")) or proc_by_id.get(kind)
+            if custom_model and custom_model.get("parts"):
+                build_procedural_model_parts(custom_model, col, root, animated_parts)
+                continue
+
             if kind in ("tree", "palm"):
                 add_primitive("cylinder", f"Trunk_{len(placed_keys)}", location=(0, 0, 1.8), scale=(0.45, 0.45, 3.6), material=wood_mat, collection=col, parent=root)
-                add_primitive("sphere", f"Crown_{len(placed_keys)}", location=(0, 0, 3.9), scale=(2.5, 2.5, 2.1), material=leaf_mat, collection=col, parent=root)
+                crown = add_primitive("sphere", f"Crown_{len(placed_keys)}", location=(0, 0, 3.9), scale=(2.5, 2.5, 2.1), material=leaf_mat, collection=col, parent=root)
+                animated_parts.append({"obj": crown, "base_loc": Vector((0, 0, 3.9)), "base_rot": Vector((0, 0, 0)), "kind": "wave", "axis": "y", "speed": 1.4, "amp": 0.06})
             elif kind in ("warship", "boat"):
                 hull_scale = (4.2, 13.0, 2.0) if kind == "warship" else (2.0, 5.2, 1.0)
                 add_primitive("cube", f"Hull_{len(placed_keys)}", location=(0, 0, 0.9), scale=hull_scale, material=wood_mat, collection=col, parent=root, smooth=False)
                 if kind == "warship":
                     add_primitive("cylinder", f"Mast_{len(placed_keys)}", location=(0, 0.5, 5.5), scale=(0.28, 0.28, 8.2), material=wood_mat, collection=col, parent=root)
-                    add_primitive("cube", f"Sail_{len(placed_keys)}", location=(0, 0.2, 5.8), scale=(4.8, 0.14, 4.2), material=cloth_mat, collection=col, parent=root, smooth=False)
+                    sail = add_primitive("cube", f"Sail_{len(placed_keys)}", location=(0, 0.2, 5.8), scale=(4.8, 0.14, 4.2), material=cloth_mat, collection=col, parent=root, smooth=False)
+                    animated_parts.append({"obj": sail, "base_loc": Vector((0, 0.2, 5.8)), "base_rot": Vector((0, 0, 0)), "kind": "wave", "axis": "z", "speed": 1.6, "amp": 0.05})
+                animated_parts.append({"obj": root, "base_loc": root.location.copy(), "base_rot": Vector((0, 0, rot_y)), "kind": "bob", "axis": "z", "speed": 1.8, "amp": 0.08})
+            elif kind in ("car", "truck", "wagon", "cart", "train", "vehicle", "sheriff_cruiser"):
+                cab_col = "#1e293b" if kind == "sheriff_cruiser" else "#b91c1c"
+                body_mat = make_material(f"VehBody_{len(placed_keys)}", cab_col, roughness=0.35, metallic=0.3)
+                add_primitive("cube", f"Chassis_{len(placed_keys)}", location=(0, 0, 0.65), scale=(1.9, 4.4, 0.68), material=body_mat, collection=col, parent=root, smooth=False)
+                add_primitive("cube", f"Cabin_{len(placed_keys)}", location=(0, -0.15, 1.25), scale=(1.65, 2.2, 0.65), material=body_mat, collection=col, parent=root, smooth=False)
+                for wx in (-0.98, 0.98):
+                    for wy in (-1.35, 1.35):
+                        wheel = add_primitive("cylinder", f"Wheel_{len(placed_keys)}_{wx}_{wy}", location=(wx, wy, 0.36), scale=(0.72, 0.72, 0.26), rotation=(0, math.pi * 0.5, 0), material=iron_mat, collection=col, parent=root)
+                        animated_parts.append({"obj": wheel, "base_loc": Vector((wx, wy, 0.36)), "base_rot": Vector((0, math.pi * 0.5, 0)), "kind": "spin", "axis": "x", "speed": 3.2, "amp": 1.0})
             elif kind == "cannon":
                 add_primitive("cylinder", f"Barrel_{len(placed_keys)}", location=(0, 0.3, 0.85), scale=(0.42, 0.42, 2.1), rotation=(math.pi * 0.45, 0, 0), material=iron_mat, collection=col, parent=root)
                 add_primitive("cube", f"Carriage_{len(placed_keys)}", location=(0, -0.1, 0.45), scale=(0.9, 1.3, 0.5), material=wood_mat, collection=col, parent=root, smooth=False)
@@ -401,7 +612,8 @@ def build_scene_objects(manifest, col):
                 add_primitive("cube", f"Sheet_{len(placed_keys)}", location=(0, 0, 0.92), scale=(0.75, 0.55, 0.04), material=paper_mat, collection=col, parent=root, smooth=False)
             elif kind == "flag":
                 add_primitive("cylinder", f"Pole_{len(placed_keys)}", location=(0, 0, 2.2), scale=(0.1, 0.1, 4.4), material=wood_mat, collection=col, parent=root)
-                add_primitive("cube", f"Banner_{len(placed_keys)}", location=(0.75, 0, 3.8), scale=(1.5, 0.06, 0.95), material=make_material(f"Flag_{len(placed_keys)}", "#b91c1c", roughness=0.7), collection=col, parent=root, smooth=False)
+                banner = add_primitive("cube", f"Banner_{len(placed_keys)}", location=(0.75, 0, 3.8), scale=(1.5, 0.06, 0.95), material=make_material(f"Flag_{len(placed_keys)}", "#b91c1c", roughness=0.7), collection=col, parent=root, smooth=False)
+                animated_parts.append({"obj": banner, "base_loc": Vector((0.75, 0, 3.8)), "base_rot": Vector((0, 0, 0)), "kind": "wave", "axis": "z", "speed": 3.0, "amp": 0.12})
             elif kind in ("lantern", "lamp"):
                 add_primitive("cylinder", f"Post_{len(placed_keys)}", location=(0, 0, 1.5), scale=(0.14, 0.14, 3.0), material=iron_mat, collection=col, parent=root)
                 add_primitive("sphere", f"Bulb_{len(placed_keys)}", location=(0, 0, 3.05), scale=(0.35, 0.35, 0.42), material=glow_mat, collection=col, parent=root)
@@ -424,199 +636,141 @@ def build_scene_objects(manifest, col):
                 add_primitive("cube", f"Box_{len(placed_keys)}", location=(0, 0, 0.45), scale=(0.95, 0.95, 0.9), material=brass_mat if kind == "thermometer" else wood_mat, collection=col, parent=root, smooth=False)
 
 
-def create_held_props(aid, arm_r, col):
-    wood_mat = make_material("WeaponWood", "#5a3a22", roughness=0.68)
-    steel_mat = make_material("WeaponSteel", "#374151", roughness=0.35, metallic=0.85)
-    paper_mat = make_material("PropDoc", "#f3ead4", roughness=0.82)
-    clay_mat = make_material("PropPot", "#b45309", roughness=0.65)
-    props = {}
+def resolve_character_sprite_image(aid, outfit, manifest, sprite_dir):
+    import base64
+    sheets_map = manifest.get("spriteSheets") or {}
+    base_cid = aid.rsplit("_", 1)[0] if "_" in aid else aid
+    sheet_entry = sheets_map.get(aid) or sheets_map.get(base_cid)
 
-    rifle = add_primitive("cube", f"{aid}_PropRifle", location=(0, 0.42, -0.50), scale=(0.08, 1.25, 0.10), material=wood_mat, collection=col, parent=arm_r, smooth=False)
-    add_primitive("cylinder", f"{aid}_PropRifleBarrel", location=(0, 0.45, 0.06), scale=(0.04, 0.04, 0.9), rotation=(math.pi * 0.5, 0, 0), material=steel_mat, collection=col, parent=rifle)
-    rifle.hide_render = True
-    rifle.hide_viewport = True
-    props["rifle"] = rifle
+    candidate_names = [
+        f"{aid}_sheet.png",
+        f"{base_cid}_sheet.png",
+    ]
+    if isinstance(sheet_entry, dict) and sheet_entry.get("fileName"):
+        candidate_names.insert(0, str(sheet_entry["fileName"]))
 
-    sword = add_primitive("cube", f"{aid}_PropSword", location=(0, 0.38, -0.52), scale=(0.04, 0.95, 0.08), material=steel_mat, collection=col, parent=arm_r, smooth=False)
-    sword.hide_render = True
-    sword.hide_viewport = True
-    props["sword"] = sword
+    os.makedirs(sprite_dir, exist_ok=True)
+    for fname in candidate_names:
+        full_p = os.path.join(sprite_dir, fname)
+        if os.path.isfile(full_p):
+            return bpy.data.images.load(full_p, check_existing=True)
 
-    hammer = add_primitive("cylinder", f"{aid}_PropHammer", location=(0, 0.25, -0.52), scale=(0.05, 0.05, 0.65), rotation=(math.pi * 0.5, 0, 0), material=wood_mat, collection=col, parent=arm_r)
-    add_primitive("cube", f"{aid}_PropHammerHead", location=(0, 0.28, 0), scale=(0.24, 0.14, 0.14), material=steel_mat, collection=col, parent=hammer, smooth=False)
-    hammer.hide_render = True
-    hammer.hide_viewport = True
-    props["hammer"] = hammer
+    if isinstance(sheet_entry, dict) and sheet_entry.get("pngBase64"):
+        raw = base64.b64decode(sheet_entry["pngBase64"])
+        fname = str(sheet_entry.get("fileName") or f"{base_cid}_sheet.png")
+        dest_p = os.path.join(sprite_dir, fname)
+        with open(dest_p, "wb") as f:
+            f.write(raw)
+        return bpy.data.images.load(dest_p, check_existing=True)
 
-    doc = add_primitive("cube", f"{aid}_PropDoc", location=(0, 0.16, -0.52), scale=(0.28, 0.03, 0.36), material=paper_mat, collection=col, parent=arm_r, smooth=False)
-    doc.hide_render = True
-    doc.hide_viewport = True
-    props["document"] = doc
+    img_w = SPRITE_COLS * 64
+    img_h = SPRITE_ROWS * 96
+    img_name = f"Fallback2DSprite_{base_cid}"
+    existing = bpy.data.images.get(img_name)
+    if existing:
+        return existing
+    img = bpy.data.images.new(img_name, width=img_w, height=img_h, alpha=True)
+    coat_rgba = hex_to_rgba(outfit.get("coat") or outfit.get("top") or outfit.get("shirt") or "#3b5998", 1.0)
+    skin_rgba = hex_to_rgba(outfit.get("skin") or "#e6b89c", 1.0)
+    pixels = [0.0] * (img_w * img_h * 4)
+    for py in range(img_h):
+        cy = (py % 96) / 96.0
+        for px in range(img_w):
+            cx = ((px % 64) / 64.0) - 0.5
+            idx = (py * img_w + px) * 4
+            if 0.62 <= cy <= 0.88 and abs(cx) <= 0.18:
+                col_t = skin_rgba
+            elif 0.14 <= cy < 0.62 and abs(cx) <= 0.24:
+                col_t = coat_rgba
+            else:
+                col_t = (0.0, 0.0, 0.0, 0.0)
+            pixels[idx : idx + 4] = col_t
+    img.pixels.foreach_set(pixels)
+    img.pack()
+    return img
 
-    pot = add_primitive("sphere", f"{aid}_PropPot", location=(0, 0.14, -0.55), scale=(0.28, 0.28, 0.30), material=clay_mat, collection=col, parent=arm_r)
-    pot.hide_render = True
-    pot.hide_viewport = True
-    props["pot"] = pot
-    return props
 
-
-def create_actor_rig(aid, outfit, col):
+def create_2d_sprite_actor(aid, outfit, manifest, sprite_dir, col):
+    """Creates a strictly 2D camera-facing sprite plane with UV atlas animation & alpha shadows."""
     species = str(outfit.get("species") or "human").lower()
     build = str(outfit.get("build") or "adult").lower()
 
-    root = bpy.data.objects.new(f"ActorRoot_{aid}", None)
+    root = bpy.data.objects.new(f"SpriteActorRoot_{aid}", None)
     link_to_collection(root, col)
 
-    skin_col = outfit.get("skin") or "#e6b89c"
-    shirt_col = outfit.get("top") or outfit.get("jacket") or outfit.get("shirt") or outfit.get("coat") or "#3b5998"
-    sari_col = outfit.get("sari") or outfit.get("dress")
-    pants_col = outfit.get("dhoti") or outfit.get("shorts") or outfit.get("pants") or sari_col or "#363b47"
-    shoe_col = outfit.get("boots") or outfit.get("shoe") or (skin_col if outfit.get("barefoot") else "#241d18")
-    hat_col = outfit.get("pagri") or outfit.get("cap") or outfit.get("hatCol") or "#2a2826"
-    hair_col = outfit.get("hairWhite") or outfit.get("hairCol") or outfit.get("hair") or "#3a281d"
+    card_h = 1.86
+    card_w = card_h * (256.0 / 384.0)
+    z_bot = -0.04
+    z_top = card_h + z_bot
 
-    skin_mat = make_material(f"{aid}_skin", skin_col, roughness=0.52, subsurface=0.14)
-    shirt_mat = make_material(f"{aid}_shirt", shirt_col, roughness=0.72)
-    pants_mat = make_material(f"{aid}_pants", pants_col, roughness=0.76)
-    shoe_mat = make_material(f"{aid}_shoe", shoe_col, roughness=0.50)
-    hat_mat = make_material(f"{aid}_hat", hat_col, roughness=0.65)
-    hair_mat = make_material(f"{aid}_hair", hair_col, roughness=0.70)
-    eye_mat = make_material("SharedEyeWhite", "#f7f7f7", roughness=0.18)
-    pupil_mat = make_material("SharedEyePupil", "#141418", roughness=0.12)
-    mouth_mat = make_material("SharedMouthDark", "#3a1216", roughness=0.6)
+    mesh = bpy.data.meshes.new(f"{aid}_SpriteQuad")
+    verts = [
+        (-card_w * 0.5, 0.0, z_bot),
+        (card_w * 0.5, 0.0, z_bot),
+        (card_w * 0.5, 0.0, z_top),
+        (-card_w * 0.5, 0.0, z_top),
+    ]
+    mesh.from_pydata(verts, [], [(0, 1, 2, 3)])
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for loop_idx, uv in enumerate(uvs):
+        uv_layer.data[loop_idx].uv = uv
+    mesh.update()
 
-    parts = {"root": root, "species": species, "build": build}
+    card_obj = bpy.data.objects.new(f"{aid}_SpriteCard", mesh)
+    link_to_collection(card_obj, col)
+    card_obj.parent = root
+    if hasattr(card_obj, "visible_shadow"):
+        card_obj.visible_shadow = True
 
-    quadrupeds = ("pig", "dog", "bear", "fox", "lion", "cat")
-    if species in quadrupeds:
-        body_col = outfit.get("skin") or outfit.get("jacket") or ("#f0a4b2" if species == "pig" else "#b89f82")
-        body_mat = make_material(f"{aid}_fur", body_col, roughness=0.68, subsurface=0.10)
-        snout_col = outfit.get("muzzle") or ("#f68ca1" if species == "pig" else outfit.get("belly") or body_col)
-        snout_mat = make_material(f"{aid}_snout", snout_col, roughness=0.55)
+    mat = bpy.data.materials.new(name=f"{aid}_SpriteMat")
+    mat.use_nodes = True
+    if hasattr(mat, "blend_method"):
+        mat.blend_method = "CLIP"
+    if hasattr(mat, "alpha_threshold"):
+        mat.alpha_threshold = 0.25
+    if hasattr(mat, "shadow_method"):
+        mat.shadow_method = "CLIP"
+    if hasattr(mat, "use_backface_culling"):
+        mat.use_backface_culling = False
 
-        body_scale = (0.74, 1.15, 0.68) if species in ("pig", "bear") else (0.52, 0.96, 0.52)
-        body = add_primitive("sphere", f"{aid}_Body", location=(0, 0, 0.68), scale=body_scale, material=body_mat, collection=col, parent=root)
-        head = add_primitive("sphere", f"{aid}_Head", location=(0, 0.60, 0.92), scale=(0.56, 0.56, 0.52), material=body_mat, collection=col, parent=root)
-        if species == "lion":
-            add_primitive("sphere", f"{aid}_Mane", location=(0, 0.48, 0.94), scale=(0.78, 0.45, 0.78), material=make_material(f"{aid}_mane", "#92400e", roughness=0.8), collection=col, parent=head)
-        add_primitive("cylinder", f"{aid}_Snout", location=(0, 0.88, 0.88), scale=(0.24, 0.24, 0.22), rotation=(math.pi * 0.5, 0, 0), material=snout_mat, collection=col, parent=root)
-        for sx in (-0.15, 0.15):
-            add_primitive("sphere", f"{aid}_Eye_{sx}", location=(sx, 0.84, 1.00), scale=(0.09, 0.06, 0.09), material=eye_mat, collection=col, parent=root)
-            add_primitive("sphere", f"{aid}_Pupil_{sx}", location=(sx, 0.87, 1.00), scale=(0.045, 0.04, 0.05), material=pupil_mat, collection=col, parent=root)
-        jaw = add_primitive("cube", f"{aid}_Mouth", location=(0, 0.86, 0.78), scale=(0.18, 0.08, 0.04), material=mouth_mat, collection=col, parent=root, smooth=False)
-        for sx in (-0.18, 0.18):
-            add_primitive("cone", f"{aid}_Ear_{sx}", location=(sx, 0.56, 1.18), scale=(0.14, 0.10, 0.18), material=body_mat, collection=col, parent=root)
-        legs = []
-        for lx in (-0.20, 0.20):
-            for ly in (-0.34, 0.34):
-                leg = add_primitive("cylinder", f"{aid}_Leg_{lx}_{ly}", location=(lx, ly, 0.26), scale=(0.16, 0.16, 0.52), material=body_mat, collection=col, parent=root)
-                legs.append(leg)
-        parts.update({"body": body, "head": head, "jaw": jaw, "legs": legs})
-        return parts
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out_node = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix_node = nt.nodes.new("ShaderNodeMixShader")
+    trans_node = nt.nodes.new("ShaderNodeBsdfTransparent")
+    bsdf_node = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    set_bsdf_input(bsdf_node, ["Roughness"], 0.85)
+    set_bsdf_input(bsdf_node, ["Specular IOR Level", "Specular"], 0.05)
 
-    is_robot = species == "robot"
-    is_nonhuman_biped = species in ("rabbit", "monkey", "frog", "duck", "robot")
-    torso_mat = make_material(f"{aid}_metal", skin_col, roughness=0.28, metallic=0.82) if is_robot else (skin_mat if is_nonhuman_biped else shirt_mat)
-    head_mat = torso_mat if is_nonhuman_biped else skin_mat
-    torso_w = 0.62 if build == "stout" else (0.42 if build == "kid" else 0.50)
+    tex_coord = nt.nodes.new("ShaderNodeTexCoord")
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    mapping.vector_type = "POINT"
+    mapping.inputs["Location"].default_value = (0.0, 1.0 - 1.0 / SPRITE_ROWS, 0.0)
+    mapping.inputs["Scale"].default_value = (1.0 / SPRITE_COLS, 1.0 / SPRITE_ROWS, 1.0)
 
-    pelvis = add_primitive("sphere", f"{aid}_Pelvis", location=(0, 0, 0.90), scale=(torso_w * 0.88, 0.32, 0.34), material=pants_mat, collection=col, parent=root)
-    torso = add_primitive("cylinder", f"{aid}_Torso", location=(0, 0, 1.28), scale=(torso_w, 0.34, 0.64), material=torso_mat, collection=col, parent=root)
-    if outfit.get("sash"):
-        add_primitive("cube", f"{aid}_Sash", location=(0, 0.02, 1.28), scale=(torso_w * 0.92, 0.36, 0.14), rotation=(0, 0.55, 0), material=make_material(f"{aid}_sash", outfit["sash"], roughness=0.65), collection=col, parent=root, smooth=False)
+    tex_node = nt.nodes.new("ShaderNodeTexImage")
+    tex_node.extension = "CLIP"
+    tex_node.image = resolve_character_sprite_image(aid, outfit, manifest, sprite_dir)
 
-    head = bpy.data.objects.new(f"{aid}_HeadPivot", None)
-    head.location = Vector((0, 0, 1.66))
-    link_to_collection(head, col)
-    head.parent = root
+    nt.links.new(tex_coord.outputs["UV"], mapping.inputs["Vector"])
+    nt.links.new(mapping.outputs["Vector"], tex_node.inputs["Vector"])
+    nt.links.new(tex_node.outputs["Color"], bsdf_node.inputs["Base Color"])
+    nt.links.new(tex_node.outputs["Alpha"], mix_node.inputs["Fac"])
+    nt.links.new(trans_node.outputs["BSDF"], mix_node.inputs[1])
+    nt.links.new(bsdf_node.outputs["BSDF"], mix_node.inputs[2])
+    nt.links.new(mix_node.outputs["Shader"], out_node.inputs["Surface"])
 
-    add_primitive("sphere", f"{aid}_HeadMesh", location=(0, 0, 0.24), scale=(0.52, 0.50, 0.54), material=head_mat, collection=col, parent=head)
-    if species == "duck":
-        add_primitive("cube", f"{aid}_Bill", location=(0, 0.32, 0.16), scale=(0.24, 0.26, 0.08), material=make_material(f"{aid}_bill", outfit.get("muzzle") or "#f97316", roughness=0.45), collection=col, parent=head, smooth=False)
-    elif species == "rabbit":
-        for sx in (-0.13, 0.13):
-            add_primitive("cone", f"{aid}_RabbitEar_{sx}", location=(sx, -0.02, 0.62), scale=(0.11, 0.08, 0.42), material=head_mat, collection=col, parent=head)
-    elif species == "monkey":
-        for sx in (-0.28, 0.28):
-            add_primitive("sphere", f"{aid}_MonkeyEar_{sx}", location=(sx, 0.0, 0.24), scale=(0.14, 0.07, 0.16), material=head_mat, collection=col, parent=head)
-    elif species == "robot":
-        add_primitive("cube", f"{aid}_Visor", location=(0, 0.24, 0.27), scale=(0.36, 0.06, 0.12), material=make_material(f"{aid}_visor", "#0ea5e9", roughness=0.15, emission="#38bdf8", emission_strength=3.0), collection=col, parent=head, smooth=False)
-        add_primitive("cylinder", f"{aid}_Antenna", location=(0, 0, 0.58), scale=(0.04, 0.04, 0.22), material=torso_mat, collection=col, parent=head)
-    else:
-        add_primitive("sphere", f"{aid}_HairCap", location=(0, -0.04, 0.34), scale=(0.53, 0.52, 0.38), material=hair_mat, collection=col, parent=head)
-        add_primitive("sphere", f"{aid}_Nose", location=(0, 0.25, 0.22), scale=(0.09, 0.12, 0.09), material=skin_mat, collection=col, parent=head)
+    card_obj.data.materials.append(mat)
 
-    if outfit.get("beard"):
-        b_size = float(outfit.get("beardSize", 1.0))
-        add_primitive("sphere", f"{aid}_Beard", location=(0, 0.14, 0.05), scale=(0.38, 0.32, 0.28 * b_size), material=make_material(f"{aid}_beard", outfit["beard"], roughness=0.8), collection=col, parent=head)
-    if outfit.get("moustache"):
-        add_primitive("cube", f"{aid}_Moustache", location=(0, 0.25, 0.15), scale=(0.24, 0.07, 0.06), material=make_material(f"{aid}_moust", outfit["moustache"], roughness=0.78), collection=col, parent=head, smooth=False)
-
-    eye_l = add_primitive("sphere", f"{aid}_EyeL", location=(-0.11, 0.22, 0.27), scale=(0.085, 0.05, 0.095), material=eye_mat, collection=col, parent=head)
-    eye_r = add_primitive("sphere", f"{aid}_EyeR", location=(0.11, 0.22, 0.27), scale=(0.085, 0.05, 0.095), material=eye_mat, collection=col, parent=head)
-    add_primitive("sphere", f"{aid}_PupilL", location=(-0.11, 0.245, 0.27), scale=(0.042, 0.03, 0.05), material=pupil_mat, collection=col, parent=head)
-    add_primitive("sphere", f"{aid}_PupilR", location=(0.11, 0.245, 0.27), scale=(0.042, 0.03, 0.05), material=pupil_mat, collection=col, parent=head)
-    jaw = add_primitive("cube", f"{aid}_Mouth", location=(0, 0.24, 0.11), scale=(0.15, 0.05, 0.03), material=mouth_mat, collection=col, parent=head, smooth=False)
-
-    hat_kind = str(outfit.get("hat") or ("pagri" if outfit.get("pagri") else "none")).lower()
-    if hat_kind not in ("none", "hair"):
-        if hat_kind == "crown":
-            add_primitive("cylinder", f"{aid}_HatCrown", location=(0, 0, 0.50), scale=(0.38, 0.38, 0.18), material=make_material(f"{aid}_gold", "#eab308", roughness=0.25, metallic=0.9), collection=col, parent=head)
-        elif hat_kind in ("shako", "shako_tall"):
-            h_sh = 0.36 if hat_kind == "shako_tall" else 0.25
-            add_primitive("cylinder", f"{aid}_Shako", location=(0, 0, 0.45 + h_sh * 0.4), scale=(0.44, 0.44, h_sh), material=hat_mat, collection=col, parent=head)
-        elif hat_kind == "pagri":
-            add_primitive("sphere", f"{aid}_Pagri", location=(0, -0.02, 0.44), scale=(0.58, 0.56, 0.30), material=hat_mat, collection=col, parent=head)
-        elif hat_kind in ("tricorn", "tophat", "kepi", "helmet", "cap", "chef"):
-            add_primitive("cylinder", f"{aid}_HatBrim", location=(0, 0, 0.45), scale=(0.64, 0.64, 0.06), material=hat_mat, collection=col, parent=head)
-            add_primitive("cylinder", f"{aid}_HatTop", location=(0, 0, 0.56), scale=(0.42, 0.42, 0.24), material=hat_mat, collection=col, parent=head)
-        else:
-            add_primitive("cone", f"{aid}_HatCone", location=(0, 0, 0.49), scale=(0.64, 0.64, 0.24), material=hat_mat, collection=col, parent=head)
-
-    arm_l = bpy.data.objects.new(f"{aid}_ArmLPivot", None)
-    arm_l.location = Vector((-(torso_w * 0.62 + 0.02), 0, 1.50))
-    link_to_collection(arm_l, col)
-    arm_l.parent = root
-    add_primitive("cylinder", f"{aid}_ArmLMesh", location=(0, 0, -0.26), scale=(0.14, 0.14, 0.52), material=torso_mat, collection=col, parent=arm_l)
-    add_primitive("sphere", f"{aid}_HandL", location=(0, 0, -0.54), scale=(0.13, 0.13, 0.13), material=head_mat, collection=col, parent=arm_l)
-
-    arm_r = bpy.data.objects.new(f"{aid}_ArmRPivot", None)
-    arm_r.location = Vector((torso_w * 0.62 + 0.02, 0, 1.50))
-    link_to_collection(arm_r, col)
-    arm_r.parent = root
-    add_primitive("cylinder", f"{aid}_ArmRMesh", location=(0, 0, -0.26), scale=(0.14, 0.14, 0.52), material=torso_mat, collection=col, parent=arm_r)
-    add_primitive("sphere", f"{aid}_HandR", location=(0, 0, -0.54), scale=(0.13, 0.13, 0.13), material=head_mat, collection=col, parent=arm_r)
-
-    leg_l = bpy.data.objects.new(f"{aid}_LegLPivot", None)
-    leg_l.location = Vector((-0.14, 0, 0.84))
-    link_to_collection(leg_l, col)
-    leg_l.parent = root
-    add_primitive("cylinder", f"{aid}_LegLMesh", location=(0, 0, -0.38), scale=(0.16, 0.16, 0.74), material=pants_mat, collection=col, parent=leg_l)
-    add_primitive("cube", f"{aid}_ShoeL", location=(0, 0.06, -0.78), scale=(0.18, 0.28, 0.12), material=shoe_mat, collection=col, parent=leg_l, smooth=False)
-
-    leg_r = bpy.data.objects.new(f"{aid}_LegRPivot", None)
-    leg_r.location = Vector((0.14, 0, 0.84))
-    link_to_collection(leg_r, col)
-    leg_r.parent = root
-    add_primitive("cylinder", f"{aid}_LegRMesh", location=(0, 0, -0.38), scale=(0.16, 0.16, 0.74), material=pants_mat, collection=col, parent=leg_r)
-    add_primitive("cube", f"{aid}_ShoeR", location=(0, 0.06, -0.78), scale=(0.18, 0.28, 0.12), material=shoe_mat, collection=col, parent=leg_r, smooth=False)
-
-    props = create_held_props(aid, arm_r, col)
-
-    parts.update({
-        "pelvis": pelvis,
-        "torso": torso,
-        "head": head,
-        "eye_l": eye_l,
-        "eye_r": eye_r,
-        "jaw": jaw,
-        "arm_l": arm_l,
-        "arm_r": arm_r,
-        "leg_l": leg_l,
-        "leg_r": leg_r,
-        "props": props,
-    })
-    return parts
+    return {
+        "root": root,
+        "card": card_obj,
+        "mapping": mapping,
+        "species": species,
+        "build": build,
+        "representation": "2d_sprite_only",
+    }
 
 
 def setup_world_and_lights(manifest, col):
@@ -666,10 +820,18 @@ def setup_world_and_lights(manifest, col):
         fx_obj.hide_viewport = True
         fx_pool.append(fx_obj)
 
-    return {"world_bg": bg, "sun": sun_obj, "fill": fill_obj, "rim": rim_obj, "cam": cam_obj, "fx_pool": fx_pool}
+    return {
+        "world_bg": bg,
+        "sun": sun_obj,
+        "fill": fill_obj,
+        "rim": rim_obj,
+        "cam": cam_obj,
+        "fx_pool": fx_pool,
+        "animated_parts": [],
+    }
 
 
-def configure_render_engine(scene, engine_name, samples, width, height, device_pref, tex_spec):
+def configure_render_engine(scene, engine_name, samples, width, height, device_pref, tex_spec, manifest=None):
     available = {e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}
     req = (engine_name or "EEVEE").upper()
     if req == "CYCLES":
@@ -677,13 +839,27 @@ def configure_render_engine(scene, engine_name, samples, width, height, device_p
     else:
         scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in available else "BLENDER_EEVEE"
 
+    rc = (manifest or {}).get("renderConfig") or {}
+    preset = str(rc.get("qualityPreset") or "draft").lower()
+    is_high = preset == "high"
+    is_draft = preset == "draft"
+
     scene.render.resolution_x = int(width)
     scene.render.resolution_y = int(height)
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "JPEG"
-    scene.render.image_settings.quality = 92
+    scene.render.image_settings.quality = 90
     if hasattr(scene.render, "use_persistent_data"):
-        scene.render.use_persistent_data = False
+        scene.render.use_persistent_data = True
+
+    mb_cfg = (manifest or {}).get("motionBlur") or {}
+    if mb_cfg.get("enabled", False):
+        if hasattr(scene.render, "use_motion_blur"):
+            scene.render.use_motion_blur = True
+        if hasattr(scene.render, "motion_blur_shutter"):
+            scene.render.motion_blur_shutter = float(mb_cfg.get("shutter", 0.45))
+    elif hasattr(scene.render, "use_motion_blur"):
+        scene.render.use_motion_blur = False
 
     try:
         scene.view_settings.view_transform = "AgX"
@@ -702,18 +878,25 @@ def configure_render_engine(scene, engine_name, samples, width, height, device_p
     if scene.render.engine == "CYCLES":
         scene.cycles.samples = int(samples)
         scene.cycles.use_adaptive_sampling = True
-        scene.cycles.adaptive_threshold = 0.025
+        scene.cycles.adaptive_threshold = 0.035 if is_high else (0.055 if is_draft else 0.045)
         scene.cycles.use_denoising = True
-        try:
-            scene.cycles.denoiser = "OPENIMAGEDENOISE"
-        except Exception:
-            pass
-        scene.cycles.max_bounces = 4
-        scene.cycles.diffuse_bounces = 2
-        scene.cycles.glossy_bounces = 2
+        scene.cycles.max_bounces = 3 if is_high else 2
+        scene.cycles.diffuse_bounces = 1
+        scene.cycles.glossy_bounces = 1
+        if hasattr(scene.cycles, "transmission_bounces"):
+            scene.cycles.transmission_bounces = 1
+        if hasattr(scene.cycles, "volume_bounces"):
+            scene.cycles.volume_bounces = 0
         scene.cycles.transparent_max_bounces = 4
+        if hasattr(scene.cycles, "caustics_reflective"):
+            scene.cycles.caustics_reflective = False
+        if hasattr(scene.cycles, "caustics_refractive"):
+            scene.cycles.caustics_refractive = False
+        if hasattr(scene.cycles, "sample_clamp_indirect"):
+            scene.cycles.sample_clamp_indirect = 3.0
 
         selected_gpu = False
+        selected_backend = ""
         if device_pref != "cpu":
             try:
                 cprefs = bpy.context.preferences.addons["cycles"].preferences
@@ -727,6 +910,7 @@ def configure_render_engine(scene, engine_name, samples, width, height, device_p
                                 d.use = True
                             scene.cycles.device = "GPU"
                             selected_gpu = True
+                            selected_backend = backend
                             break
                     except Exception:
                         continue
@@ -734,13 +918,59 @@ def configure_render_engine(scene, engine_name, samples, width, height, device_p
                 pass
         if not selected_gpu:
             scene.cycles.device = "CPU"
+        try:
+            scene.cycles.denoiser = "OPTIX" if selected_backend == "OPTIX" else "OPENIMAGEDENOISE"
+        except Exception:
+            try:
+                scene.cycles.denoiser = "OPENIMAGEDENOISE"
+            except Exception:
+                pass
     else:
         if hasattr(scene.eevee, "taa_render_samples"):
-            scene.eevee.taa_render_samples = max(8, int(samples))
+            taa_n = min(16, int(samples)) if is_draft else int(samples)
+            scene.eevee.taa_render_samples = max(4, taa_n)
+        if hasattr(scene.eevee, "use_raytracing"):
+            scene.eevee.use_raytracing = bool(is_high)
         if hasattr(scene.eevee, "use_gtao"):
-            scene.eevee.use_gtao = True
+            scene.eevee.use_gtao = not is_draft
         if hasattr(scene.eevee, "use_shadows"):
             scene.eevee.use_shadows = True
+        if hasattr(scene.eevee, "shadow_ray_count"):
+            scene.eevee.shadow_ray_count = 2 if is_high else 1
+        if hasattr(scene.eevee, "shadow_step_count"):
+            scene.eevee.shadow_step_count = 6 if is_high else 4
+
+
+def _resolve_active_shot(manifest, frame_idx):
+    for sh in manifest.get("shots") or []:
+        if int(sh.get("startFrame", 0)) <= frame_idx < int(sh.get("endFrame", 0)):
+            return sh
+    return None
+
+
+def _clamp_actor_to_obstacles(ax, az, shot, manifest):
+    ce = manifest.get("customEnvironment") or {}
+    bounds = (shot or {}).get("roomBounds") or ce.get("bounds")
+    if isinstance(bounds, dict):
+        pad = 0.65
+        ax = max(float(bounds.get("minX", -30)) + pad, min(float(bounds.get("maxX", 30)) - pad, ax))
+        az = max(float(bounds.get("minZ", -30)) + pad, min(float(bounds.get("maxZ", 160)) - pad, az))
+    if shot:
+        for obj in (shot.get("sceneObjects") or []):
+            kind = str(obj.get("kind", "")).lower()
+            if kind in ("document", "newspaper", "crops", "potato_patch"):
+                continue
+            ox = float(obj.get("x", 0.0))
+            oz = float(obj.get("z", 0.0))
+            rad = 1.2 * float(obj.get("scale", 1.0)) + 0.45
+            dx = ax - ox
+            dz = az - oz
+            dist_sq = dx * dx + dz * dz
+            if 1e-5 < dist_sq < rad * rad:
+                dist = math.sqrt(dist_sq)
+                ax = ox + (dx / dist) * rad
+                az = oz + (dz / dist) * rad
+    return ax, az
 
 
 def apply_frame_state(manifest, rigs, scene_handles, frame_idx):
@@ -750,6 +980,9 @@ def apply_frame_state(manifest, rigs, scene_handles, frame_idx):
     idx = max(0, min(len(frames) - 1, int(frame_idx)))
     fs = frames[idx]
     tex = (manifest.get("artDirection") or {}).get("texture") or {}
+    active_shot = _resolve_active_shot(manifest, idx)
+    fps = max(1.0, float(manifest.get("fps", 30)))
+    time_sec = idx / fps
 
     cam_obj = scene_handles["cam"]
     cam_data = cam_obj.data
@@ -807,6 +1040,25 @@ def apply_frame_state(manifest, rigs, scene_handles, frame_idx):
     bg.inputs["Color"].default_value = hor_col
     bg.inputs["Strength"].default_value = 0.65 * amb_mult
 
+    for part in scene_handles.get("animated_parts") or []:
+        obj = part["obj"]
+        kind = part["kind"]
+        speed = part["speed"]
+        amp = part["amp"]
+        axis = part["axis"]
+        bl = part["base_loc"]
+        br = part["base_rot"]
+        if kind == "spin":
+            delta = time_sec * speed * math.pi
+            obj.rotation_euler = Euler((br.x + (delta if axis == "x" else 0.0), br.y + (delta if axis == "y" else 0.0), br.z + (delta if axis == "z" else 0.0)), "XYZ")
+        elif kind == "wave":
+            delta = math.sin(time_sec * speed * 2.0) * amp
+            obj.rotation_euler = Euler((br.x + (delta if axis == "x" else 0.0), br.y + (delta if axis == "y" else 0.0), br.z + (delta if axis == "z" else 0.0)), "XYZ")
+        elif kind == "bob":
+            dz = math.sin(time_sec * speed * 1.8) * amp
+            obj.location = Vector((bl.x, bl.y, bl.z + dz))
+            obj.rotation_euler = Euler((math.sin(time_sec * speed) * amp * 0.4, br.y, br.z), "XYZ")
+
     active_ids = set()
     for a_state in fs.get("actors", []):
         aid = str(a_state["id"])
@@ -823,89 +1075,48 @@ def apply_frame_state(manifest, rigs, scene_handles, frame_idx):
 
         opts = a_state.get("opts") or {}
         mode = str(opts.get("mode", "stand")).lower()
-        ax, az_three = a_state["pos"]
-        ay = float(a_state.get("y", 0.0)) + float(a_state.get("lift", 0.0))
+        ax, az_three = _clamp_actor_to_obstacles(float(a_state["pos"][0]), float(a_state["pos"][1]), active_shot, manifest)
+        ay_world = float(a_state.get("y", 0.0)) + float(a_state.get("lift", 0.0))
         if mode == "sit":
-            ay -= 0.35
+            ay_world -= 0.18
         elif mode == "fall":
-            ay += 0.25
-        root.location = Vector((float(ax), -float(az_three), ay))
+            ay_world += 0.08
+
+        b_pos = Vector((ax, -az_three, ay_world))
+        root.location = b_pos
         sc = float(a_state.get("scale", 1.0))
         if rig.get("build") == "kid":
-            sc *= 0.78
+            sc *= 0.80
         root.scale = Vector((sc, sc, sc))
 
+        vx = c_pos.x - b_pos.x
+        vy = c_pos.y - b_pos.y
+        cam_dist = math.hypot(vx, vy)
+        yaw = math.atan2(vx, -vy) if cam_dist > 1e-4 else 0.0
+        root.rotation_euler = Euler((0.0, float(a_state.get("roll", 0.0)), yaw), "XYZ")
+
         dx, dz = a_state.get("dir", [0.0, 1.0])
-        yaw = math.atan2(float(dx), -float(dz))
-        fall_pitch = 1.35 if mode == "fall" else 0.0
-        root.rotation_euler = Euler((fall_pitch, float(a_state.get("roll", 0.0)), yaw), "XYZ")
-
-        walk_phase = float(opts.get("phase", opts.get("walkPhase", 0.0)))
-        is_moving = mode in ("walk", "run", "march", "stroll")
-        stride_amp = float(opts.get("strideAmp", 1.15 if mode == "run" else (0.9 if is_moving else 0.0)))
-        mouth = float(opts.get("talkMouth", opts.get("mouth", 0.0)))
-        blink = float(opts.get("blink", 0.0))
-        head_nod = float(opts.get("headTilt", opts.get("headNod", 0.0)))
-        head_turn = float(opts.get("tilt", opts.get("headTurn", 0.0)))
-
-        if "legs" in rig:
-            legs = rig.get("legs") or []
-            for li, leg in enumerate(legs):
-                phase_off = 0.0 if li in (0, 3) else math.pi
-                leg.rotation_euler = Euler((math.sin(walk_phase + phase_off) * 0.45 * stride_amp, 0, 0), "XYZ")
-            jaw = rig.get("jaw")
-            if jaw:
-                jaw.scale = Vector((0.18, 0.08, 0.04 + 0.12 * max(0.0, min(1.0, mouth))))
+        fwd_x, fwd_y = float(dx), -float(dz)
+        if cam_dist > 1e-4:
+            inv_d = 1.0 / cam_dist
+            dot_front = fwd_x * (vx * inv_d) + fwd_y * (vy * inv_d)
+            dot_right = fwd_x * (-vy * inv_d) + fwd_y * (vx * inv_d)
         else:
-            swing = math.sin(walk_phase) * 0.65 * stride_amp
-            if "leg_l" in rig:
-                rig["leg_l"].rotation_euler = Euler((-1.35 if mode == "sit" else swing, 0, 0), "XYZ")
-            if "leg_r" in rig:
-                rig["leg_r"].rotation_euler = Euler((-1.35 if mode == "sit" else -swing, 0, 0), "XYZ")
+            dot_front, dot_right = 1.0, 0.0
 
-            arm_l_pose = opts.get("armL")
-            arm_r_pose = opts.get("armR")
-            prop_name = str(opts.get("prop") or "").lower()
-            if not prop_name and opts.get("rifle"):
-                prop_name = "rifle"
-            elif not prop_name and opts.get("hammer"):
-                prop_name = "hammer"
-            elif not prop_name and opts.get("pot"):
-                prop_name = "pot"
+        use_side = abs(dot_right) > abs(dot_front) * 0.72 or (mode in ("walk", "run", "march", "stroll", "hammer") and abs(dot_right) > 0.28)
+        view = "side" if use_side else "front"
+        flip_x = (dot_right < 0.0) if use_side else False
 
-            arm_r_x = 1.25 if mode == "hammer" else (0.95 if prop_name in ("rifle", "musket", "shotgun", "pistol") else (-swing * 0.8))
-            if arm_r_pose in ("up", "wave"):
-                arm_r_x = 2.6
-            elif arm_r_pose in ("point", "shoot"):
-                arm_r_x = 1.45
-            elif arm_r_pose == "shoulder":
-                arm_r_x = 1.9
-            if mode == "hammer":
-                k_val = float(opts.get("k", 0.5))
-                arm_r_x = 1.9 - k_val * 1.4
-
-            arm_l_x = 2.4 if arm_l_pose in ("up", "wave") else (1.3 if arm_l_pose == "point" else swing * 0.8)
-            if "arm_l" in rig:
-                rig["arm_l"].rotation_euler = Euler((arm_l_x, 0, 0), "XYZ")
-            if "arm_r" in rig:
-                rig["arm_r"].rotation_euler = Euler((arm_r_x, 0, 0), "XYZ")
-
-            active_prop = "rifle" if prop_name in ("rifle", "musket", "shotgun", "pistol") else prop_name
-            for p_key, p_obj in (rig.get("props") or {}).items():
-                show_p = p_key == active_prop
-                p_obj.hide_render = not show_p
-                p_obj.hide_viewport = not show_p
-
-            if "head" in rig:
-                rig["head"].rotation_euler = Euler((head_nod * 0.08, 0, head_turn * 0.15), "XYZ")
-            for ek in ("eye_l", "eye_r"):
-                if ek in rig:
-                    rig[ek].scale = Vector((0.085, 0.05, max(0.01, 0.095 * (1.0 - blink))))
-            if "jaw" in rig:
-                jaw_h = 0.03 + 0.13 * max(0.0, min(1.0, mouth))
-                if str(opts.get("expr", "")) in ("shock", "laugh"):
-                    jaw_h = max(jaw_h, 0.09)
-                rig["jaw"].scale = Vector((0.15, 0.05, jaw_h))
+        cell_key = resolve_sprite_cell_key(view, opts)
+        col_idx, row_idx = SPRITE_CELLS.get(cell_key, (0, 0))
+        mapping = rig["mapping"]
+        if flip_x:
+            mapping.inputs["Location"].default_value = ((col_idx + 1.0) / SPRITE_COLS, 1.0 - (row_idx + 1.0) / SPRITE_ROWS, 0.0)
+            mapping.inputs["Scale"].default_value = (-1.0 / SPRITE_COLS, 1.0 / SPRITE_ROWS, 1.0)
+        else:
+            mapping.inputs["Location"].default_value = (col_idx / SPRITE_COLS, 1.0 - (row_idx + 1.0) / SPRITE_ROWS, 0.0)
+            mapping.inputs["Scale"].default_value = (1.0 / SPRITE_COLS, 1.0 / SPRITE_ROWS, 1.0)
 
     for aid, rig in rigs.items():
         if aid not in active_ids:
@@ -957,24 +1168,28 @@ def main():
     with open(manifest_path, "r", encoding="utf-8") as f:
         manifest = json.load(f)
 
+    sprite_dir = os.path.abspath(args.sprites_dir) if args.sprites_dir else os.path.join(os.path.dirname(manifest_path), "sprites")
+
     clear_scene()
     scene = bpy.context.scene
 
     env_col = get_or_create_collection("01_Environment")
     props_col = get_or_create_collection("02_Props")
-    cast_col = get_or_create_collection("03_Cast")
+    cast_col = get_or_create_collection("03_Cast_2DSprites")
     lights_col = get_or_create_collection("04_LightsAndCamera")
+
+    scene_handles = setup_world_and_lights(manifest, lights_col)
+    animated_parts = scene_handles["animated_parts"]
 
     build_terrain(manifest, env_col)
     build_biome_landmarks(manifest, env_col)
-    build_scene_objects(manifest, props_col)
+    build_custom_environment(manifest, env_col, animated_parts)
+    build_scene_objects(manifest, props_col, animated_parts)
 
     actor_specs = collect_actor_specs(manifest)
     rigs = {}
     for aid, outfit in actor_specs.items():
-        rigs[aid] = create_actor_rig(aid, outfit, cast_col)
-
-    scene_handles = setup_world_and_lights(manifest, lights_col)
+        rigs[aid] = create_2d_sprite_actor(aid, outfit, manifest, sprite_dir, cast_col)
 
     rc = manifest.get("renderConfig") or {}
     fps = int(manifest.get("fps", 30))
@@ -994,7 +1209,7 @@ def main():
     scene.render.fps = fps
     scene.frame_start = 0
     scene.frame_end = total_frames - 1
-    configure_render_engine(scene, engine, samples, w, h, device_pref, tex_spec)
+    configure_render_engine(scene, engine, samples, w, h, device_pref, tex_spec, manifest)
 
     bpy.app.handlers.frame_change_pre.clear()
 
@@ -1010,18 +1225,46 @@ def main():
         print(f"STUDIO_SAVED_BLEND {args.save_blend}", flush=True)
 
     if args.render:
+        # Remove frame_change_pre handler so scene.frame_set + single apply_frame_state avoids double depsgraph updates
+        bpy.app.handlers.frame_change_pre.clear()
         out_dir = os.path.abspath(args.out)
         os.makedirs(out_dir, exist_ok=True)
         f_start = max(0, args.frame_start if args.frame_start >= 0 else 0)
         f_end = min(total_frames - 1, args.frame_end if args.frame_end >= 0 else total_frames - 1)
         total_range = max(1, f_end - f_start + 1)
 
+        raw_step = args.frame_step if args.frame_step > 0 else int(rc.get("frameStep", 1))
+        frame_step = 2 if raw_step >= 2 else 1
+        sorted_shots = sorted(manifest.get("shots") or [], key=lambda s: int(s.get("startFrame", 0)))
+        shot_starts = {int(s.get("startFrame", 0)) for s in sorted_shots}
+
+        def _shot_base(fnum):
+            for sh in sorted_shots:
+                if int(sh.get("startFrame", 0)) <= fnum < int(sh.get("endFrame", 0)):
+                    return int(sh.get("startFrame", 0))
+            return f_start
+
+        last_rendered_file = None
         for idx, frame_num in enumerate(range(f_start, f_end + 1)):
+            out_file = os.path.join(out_dir, f"f{frame_num:04d}.jpg")
+            if args.resume and os.path.isfile(out_file) and os.path.getsize(out_file) > 2000:
+                last_rendered_file = out_file
+                print(f"STUDIO_PROGRESS {idx + 1}/{total_range} frame={frame_num} resumed=1", flush=True)
+                continue
+
+            is_boundary = (frame_num == f_start) or (frame_num in shot_starts)
+            should_render = (frame_step == 1) or is_boundary or (last_rendered_file is None) or ((frame_num - _shot_base(frame_num)) % 2 == 0)
+
+            if not should_render and last_rendered_file and os.path.isfile(last_rendered_file):
+                shutil.copyfile(last_rendered_file, out_file)
+                print(f"STUDIO_PROGRESS {idx + 1}/{total_range} frame={frame_num} stepped=1", flush=True)
+                continue
+
             scene.frame_set(frame_num)
             apply_frame_state(manifest, rigs, scene_handles, frame_num)
-            out_file = os.path.join(out_dir, f"f{frame_num:04d}.jpg")
             scene.render.filepath = out_file
             bpy.ops.render.render(write_still=True)
+            last_rendered_file = out_file
             print(f"STUDIO_PROGRESS {idx + 1}/{total_range} frame={frame_num}", flush=True)
 
         print("STUDIO_RENDER_DONE", flush=True)
@@ -1395,17 +1638,27 @@ class BridgeState:
                 if existing["status"] in ("queued", "preparing", "rendering"):
                     raise RuntimeError(f"Another Blender render job ({existing['jobId']}) is already active.")
 
-            job_id = f"lbbj_{int(time.time())}_{secrets.token_hex(3)}"
+            job_id = sanitize_id(body.get("resumeJobId") or "", "") if body.get("resumeJobId") else f"lbbj_{int(time.time())}_{secrets.token_hex(3)}"
             job_dir = self.sanitize_job_dir(job_id)
             frames_dir = os.path.join(job_dir, "frames")
+            sprites_dir = os.path.join(job_dir, "sprites")
             os.makedirs(frames_dir, exist_ok=True)
+            os.makedirs(sprites_dir, exist_ok=True)
+
+            frame_start = int(body.get("frameStart", -1)) if body.get("frameStart") is not None else -1
+            frame_end = int(body.get("frameEnd", -1)) if body.get("frameEnd") is not None else -1
+            resume_mode = bool(body.get("resume", False))
+            raw_step = body.get("frameStep") or (manifest.get("renderConfig") or {}).get("frameStep") or 1
+            frame_step = 2 if int(raw_step) >= 2 else 1
 
             manifest_copy = dict(manifest)
             manifest_copy["renderConfig"] = {
                 "engine": engine,
+                "qualityPreset": preset,
                 "samples": samples,
                 "device": device,
                 "resolution": resolution,
+                "frameStep": frame_step,
             }
             manifest_path = os.path.join(job_dir, "scene_manifest.json")
             builder_path = os.path.join(job_dir, "build_in_blender.py")
@@ -1419,16 +1672,18 @@ class BridgeState:
                 if (self.hardware.get("gpuDetected") and device != "cpu" and self.hardware.get("gpus"))
                 else f"CPU ({self.hardware.get('cpuCores', 1)} cores)"
             )
+            step_label = " · On-2s (2× fast)" if frame_step == 2 else ""
             job_state = {
                 "jobId": job_id,
                 "projectId": project_id,
                 "status": "preparing",
-                "stageLabel": f"Preparing Blender scene ({engine} · {samples} samples · {resolution})...",
+                "stageLabel": f"Preparing Blender scene ({engine} · {samples} samples · {resolution}{step_label})...",
                 "engine": engine,
                 "qualityPreset": preset,
                 "samples": samples,
                 "device": device,
                 "resolution": resolution,
+                "frameStep": frame_step,
                 "renderedFrames": 0,
                 "totalFrames": total_frames,
                 "progress": 2,
@@ -1439,6 +1694,11 @@ class BridgeState:
                 "hardwareUsed": hw_label,
                 "_jobDir": job_dir,
                 "_framesDir": frames_dir,
+                "_spritesDir": sprites_dir,
+                "_frameStart": frame_start,
+                "_frameEnd": frame_end,
+                "_frameStep": frame_step,
+                "_resume": resume_mode,
                 "_shots": shots,
                 "_width": width,
                 "_height": height,
@@ -1472,6 +1732,11 @@ class BridgeState:
             width = job["_width"]
             height = job["_height"]
             shots = job["_shots"]
+            sprites_dir = job.get("_spritesDir") or os.path.join(os.path.dirname(manifest_path), "sprites")
+            frame_start = int(job.get("_frameStart", -1))
+            frame_end = int(job.get("_frameEnd", -1))
+            frame_step = int(job.get("_frameStep", 1))
+            resume_mode = bool(job.get("_resume", False))
 
         cmd = [
             blender_bin,
@@ -1484,6 +1749,8 @@ class BridgeState:
             manifest_path,
             "--out",
             frames_dir,
+            "--sprites-dir",
+            sprites_dir,
             "--render",
             "--engine",
             engine,
@@ -1495,7 +1762,15 @@ class BridgeState:
             str(width),
             "--height",
             str(height),
+            "--frame-step",
+            str(frame_step),
         ]
+        if resume_mode:
+            cmd.append("--resume")
+        if frame_start >= 0:
+            cmd.extend(["--frame-start", str(frame_start)])
+        if frame_end >= 0:
+            cmd.extend(["--frame-end", str(frame_end)])
 
         log_path = os.path.join(self.logs_dir, f"{job_id}.log")
         proc = None
@@ -1517,6 +1792,10 @@ class BridgeState:
                     job["stageLabel"] = f"Blender {engine} rendering frame 0 / {total}..."
                     job["progress"] = 5
 
+            f_start = max(0, frame_start if frame_start >= 0 else 0)
+            f_end = min(max(0, total - 1), frame_end if frame_end >= 0 else max(0, total - 1))
+            expected_frames = max(1, f_end - f_start + 1)
+
             render_started_at = time.time()
             with open(log_path, "w", encoding="utf-8") as logf:
                 assert proc.stdout is not None
@@ -1530,19 +1809,20 @@ class BridgeState:
                         try:
                             parts = s.split()
                             done_str, total_str = parts[1].split("/")
-                            done = max(0, min(total, int(done_str)))
-                            frame_num = done - 1
+                            range_tot = max(1, int(total_str))
+                            done = max(0, min(range_tot, int(done_str)))
+                            frame_num = f_start + done - 1
                             for tok in parts[2:]:
                                 if tok.startswith("frame="):
                                     frame_num = int(tok.split("=", 1)[1])
                             s_idx, s_title = resolve_shot_for_frame(shots, frame_num)
                             elapsed = time.time() - render_started_at
                             eta = None
-                            if done >= 2 and elapsed >= 1.0 and done < total:
+                            if done >= 2 and elapsed >= 1.0 and done < range_tot:
                                 rate = done / elapsed
                                 if rate > 0:
-                                    eta = max(1, int(round((total - done) / rate)))
-                            pct = 5 + int(round((done / max(1, total)) * 90))
+                                    eta = max(1, int(round((range_tot - done) / rate)))
+                            pct = 5 + int(round((done / max(1, range_tot)) * 90))
                             with self.lock:
                                 if not job["_cancelRequested"]:
                                     job["renderedFrames"] = done
@@ -1551,7 +1831,7 @@ class BridgeState:
                                     job["currentShotTitle"] = s_title
                                     job["etaSeconds"] = eta
                                     shot_note = f" · {s_title}" if s_title else ""
-                                    job["stageLabel"] = f"Blender {engine} rendering ({done} / {total}){shot_note}..."
+                                    job["stageLabel"] = f"Blender {engine} rendering ({done} / {range_tot}){shot_note}..."
                         except Exception:
                             pass
                     elif "Error" in s or "EXCEPTION" in s or "Traceback" in s:
@@ -1572,8 +1852,8 @@ class BridgeState:
                 raise RuntimeError(detail[:300])
 
             rendered_files = sorted(f for f in os.listdir(frames_dir) if f.lower().endswith((".jpg", ".jpeg", ".png")))
-            if len(rendered_files) < total:
-                raise RuntimeError(f"Expected {total} rendered frames, found {len(rendered_files)}.")
+            if len(rendered_files) < expected_frames:
+                raise RuntimeError(f"Expected {expected_frames} rendered frames, found {len(rendered_files)}.")
 
             with self.lock:
                 job["status"] = "completed"
@@ -1807,7 +2087,7 @@ def make_handler(state: BridgeState, port: int):
 
                     try:
                         start = max(0, int((qs.get("start") or ["0"])[0]))
-                        limit = max(1, min(250, int((qs.get("limit") or ["60"])[0])))
+                        limit = max(1, min(500, int((qs.get("limit") or ["60"])[0])))
                     except ValueError:
                         self._send_json(400, {"error": "Invalid start or limit"})
                         return

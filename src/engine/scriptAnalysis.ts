@@ -16,6 +16,7 @@ import type {
   ScriptAnalysis,
 } from '../shared/types';
 import { recommendBiomeFromScript } from './sceneValidation';
+import { synthesizeCustomEnvironment, synthesizeProceduralModel } from './procedural3d';
 
 export function createDefaultArtDirectionLock(
   eraLabel = 'Period Storyboard',
@@ -232,7 +233,7 @@ export function analyzeScriptEntities(
     );
   }
 
-  // Key props, vehicles, buildings
+  // Key props, vehicles, buildings, and rich arbitrary story 3D items
   const keyProps: string[] = [];
   if (/\b(gas station|fuel|pump)\b/i.test(lower)) keyProps.push('fuel_pump', 'payphone', 'trash_bin');
   if (/\b(streetlight|street lamp|flickering)\b/i.test(lower)) keyProps.push('streetlight');
@@ -240,6 +241,30 @@ export function analyzeScriptEntities(
   if (/\b(rifle|musket|gun|pistol)\b/i.test(lower)) keyProps.push('rifle');
   if (/\b(treaty|sign|document)\b/i.test(lower)) keyProps.push('desk', 'document');
 
+  const CUSTOM_ITEM_PATTERNS: Array<{ rx: RegExp; label: string; kind?: 'prop' | 'vehicle' | 'structure' }> = [
+    { rx: /\b(forge|smithy|hearth)\b/i, label: 'Blacksmith Forge Hearth', kind: 'structure' },
+    { rx: /\banvil\b/i, label: 'Iron Anvil', kind: 'prop' },
+    { rx: /\b(brick oven|bakery oven|oven|kiln)\b/i, label: 'Brick Bakery Oven', kind: 'structure' },
+    { rx: /\b(pastry|pastry counter|display case|bakery counter)\b/i, label: 'Pastry Display Counter', kind: 'prop' },
+    { rx: /\b(locomotive|steam train|train engine|caboose)\b/i, label: 'Steam Locomotive', kind: 'vehicle' },
+    { rx: /\b(judge bench|podium|lectern|gavel)\b/i, label: 'Judge Bench', kind: 'prop' },
+    { rx: /\b(telescope|spyglass|astrolabe)\b/i, label: 'Brass Telescope', kind: 'prop' },
+    { rx: /\b(campfire|cauldron|kettle)\b/i, label: 'Campfire Cauldron Tripod', kind: 'prop' },
+    { rx: /\b(grandfather clock|pendulum clock|clock)\b/i, label: 'Grandfather Clock', kind: 'prop' },
+    { rx: /\b(grand piano|piano|organ)\b/i, label: 'Grand Piano', kind: 'prop' },
+    { rx: /\b(bookcase|bookshelf)\b/i, label: 'Library Bookcase', kind: 'prop' },
+    { rx: /\b(throne|royal chair|altar)\b/i, label: 'Royal Throne', kind: 'prop' },
+    { rx: /\b(windmill|watermill)\b/i, label: 'Stone Windmill', kind: 'structure' },
+    { rx: /\b(market stall|stall|booth|awning)\b/i, label: 'Market Stall Awning', kind: 'structure' },
+    { rx: /\b(carriage|wagon|stagecoach)\b/i, label: 'Covered Wagon', kind: 'vehicle' },
+    { rx: /\b(barrel|keg|cask)\b/i, label: 'Oak Barrel', kind: 'prop' },
+    { rx: /\b(tavern bar|bar counter|saloon bar)\b/i, label: 'Tavern Bar Counter', kind: 'prop' },
+    { rx: /\b(chest|treasure chest|strongbox)\b/i, label: 'Treasure Chest', kind: 'prop' },
+    { rx: /\b(gramophone|printing press|espresso machine|loom|radar|submarine|rocket)\b/i, label: 'Mechanical Contraption', kind: 'prop' },
+  ];
+
+  const importantObjects: string[] = [];
+  const structures: string[] = [];
   const vehicles: string[] = [];
   if (/\bold car\b|\bcar parked\b|\bsedan\b/i.test(lower)) vehicles.push('car_sedan');
   if (/\bsheriff\b/i.test(lower)) vehicles.push('police_car');
@@ -248,6 +273,25 @@ export function analyzeScriptEntities(
   const buildings: string[] = [];
   if (/\bgas station\b/i.test(lower)) buildings.push('gas_station');
   if (/\bhistoric city|streets|buildings\b/i.test(lower)) buildings.push('historic_building');
+
+  for (const pat of CUSTOM_ITEM_PATTERNS) {
+    if (pat.rx.test(lower)) {
+      if (pat.kind === 'vehicle') vehicles.push(pat.label);
+      else if (pat.kind === 'structure') structures.push(pat.label);
+      else importantObjects.push(pat.label);
+    }
+  }
+
+  // Also detect explicit "[noun] machine/table/stand/cart/station/statue/bench" phrases in arbitrary scripts
+  const customNounRx = /\b([a-z]{3,14}\s+(?:forge|oven|counter|machine|press|loom|statue|fountain|stand|bench|cart|clock|piano|organ|carriage|wagon|throne|altar|stall|telescope|cauldron))\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = customNounRx.exec(text)) !== null) {
+    const clean = String(m[1] || '').replace(/\b\w/g, (c) => c.toUpperCase());
+    if (!importantObjects.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+      importantObjects.push(clean);
+    }
+    if (importantObjects.length >= 6) break;
+  }
 
   const visualActionBeats = script
     .split(/(?<=[.!?])\s+/)
@@ -270,6 +314,9 @@ export function analyzeScriptEntities(
     keyProps: Array.from(new Set(keyProps)),
     vehicles: Array.from(new Set(vehicles)),
     buildings: Array.from(new Set(buildings)),
+    locationLabel: setting,
+    importantObjects: Array.from(new Set(importantObjects)),
+    structures: Array.from(new Set(structures)),
     visualActionBeats,
   };
 }
@@ -392,44 +439,127 @@ export function buildProceduralResearchFallback(
 
 export function derivePropSpecs(
   analysis: ScriptAnalysis,
-  research: ResearchReport
+  research: ResearchReport,
+  artLock?: ArtDirectionLock | null
 ): PropSpec[] {
   const out: PropSpec[] = [];
   const pushProp = (spec: PropSpec) => {
     if (!out.some((p) => p.id === spec.id)) out.push(spec);
   };
 
+  const builtinKinds = new Set([
+    'car_sedan',
+    'police_car',
+    'warship',
+    'gas_station',
+    'historic_building',
+    'fuel_pump',
+    'streetlight',
+    'payphone',
+    'trash_bin',
+    'banner',
+    'barricade',
+    'desk',
+    'document',
+  ]);
+
   for (const kind of analysis.vehicles) {
+    const isBuiltin = builtinKinds.has(kind);
+    const label =
+      kind === 'car_sedan'
+        ? '1990s Old Parked Sedan'
+        : kind === 'police_car'
+          ? '1994 Sheriff Patrol Cruiser'
+          : kind === 'warship'
+            ? 'Historical Vessel'
+            : kind;
+    const kindStr = String(kind || 'vehicle');
     pushProp({
-      id: `prop_${kind}`,
-      name: kind === 'car_sedan' ? '1990s Old Parked Sedan' : kind === 'police_car' ? '1994 Sheriff Patrol Cruiser' : 'Historical Vessel',
+      id: `prop_${kindStr.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+      name: label,
       representation: '3d_object',
-      objectKind: kind as PropSpec['objectKind'],
+      objectKind: (isBuiltin ? kind : 'custom_3d') as PropSpec['objectKind'],
       eraNotes: research.vehicleNotes,
-      visualDescription: `${analysis.eraLabel} 3D vehicle asset rendered with crisp toon shading`,
+      visualDescription: `${analysis.eraLabel} 3D vehicle asset (${label}) rendered with crisp toon shading`,
+      modelSpec: !isBuiltin
+        ? synthesizeProceduralModel({
+            id: `model_${kindStr.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+            name: label,
+            description: `${label} vehicle matching ${analysis.eraLabel}`,
+            eraNotes: analysis.eraLabel,
+            artLock,
+          })
+        : undefined,
     });
   }
-  for (const b of analysis.buildings) {
+  for (const b of [...analysis.buildings, ...(analysis.structures || [])]) {
+    const isBuiltin = builtinKinds.has(b);
+    const label =
+      b === 'gas_station'
+        ? '1994 Roadside Gas Station & Canopy'
+        : b === 'historic_building'
+          ? 'Historic Multi-Story Facade'
+          : b;
+    const bStr = String(b || 'building');
     pushProp({
-      id: `prop_${b}`,
-      name: b === 'gas_station' ? '1994 Roadside Gas Station & Canopy' : 'Historic Multi-Story Facade',
+      id: `prop_${bStr.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+      name: label,
       representation: '3d_object',
-      objectKind: b as PropSpec['objectKind'],
+      objectKind: (isBuiltin ? b : 'custom_3d') as PropSpec['objectKind'],
       eraNotes: research.architectureNotes,
-      visualDescription: `${analysis.eraLabel} 3D architectural centerpiece`,
+      visualDescription: `${analysis.eraLabel} 3D architectural centerpiece (${label})`,
+      modelSpec: !isBuiltin
+        ? synthesizeProceduralModel({
+            id: `model_${bStr.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+            name: label,
+            description: `${label} structure matching ${analysis.eraLabel}`,
+            eraNotes: analysis.eraLabel,
+            artLock,
+          })
+        : undefined,
     });
   }
   for (const k of analysis.keyProps) {
     const isSmall2D = k === 'document' || k === 'rifle';
+    const isBuiltin = builtinKinds.has(k);
+    const kStr = String(k || 'prop');
+    const label = kStr.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
     pushProp({
-      id: `prop_${k}`,
-      name: k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      id: `prop_${kStr}`,
+      name: label,
       representation: isSmall2D ? '2d_sprite' : '3d_object',
-      objectKind: (['fuel_pump', 'streetlight', 'payphone', 'trash_bin', 'banner', 'barricade', 'desk', 'document'].includes(k)
-        ? k
-        : undefined) as PropSpec['objectKind'],
+      objectKind: (isBuiltin ? k : isSmall2D ? undefined : 'custom_3d') as PropSpec['objectKind'],
       eraNotes: research.propNotes,
-      visualDescription: `${k.replace(/_/g, ' ')} styled for ${analysis.eraLabel}`,
+      visualDescription: `${kStr.replace(/_/g, ' ')} styled for ${analysis.eraLabel}`,
+      modelSpec:
+        !isSmall2D && !isBuiltin
+          ? synthesizeProceduralModel({
+              id: `model_${kStr}`,
+              name: label,
+              description: `${label} styled for ${analysis.eraLabel}`,
+              eraNotes: analysis.eraLabel,
+              artLock,
+            })
+          : undefined,
+    });
+  }
+  for (const item of analysis.importantObjects || []) {
+    const itemStr = String(item || 'prop');
+    const slug = itemStr.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'object';
+    pushProp({
+      id: `prop_${slug}`,
+      name: itemStr,
+      representation: '3d_object',
+      objectKind: 'custom_3d',
+      eraNotes: `${analysis.eraLabel} hero story prop`,
+      visualDescription: `${itemStr} composite 3D model harmonized to ${artLock?.artStyle || '2d_cartoon_storybook'} style`,
+      modelSpec: synthesizeProceduralModel({
+        id: `model_${slug}`,
+        name: itemStr,
+        description: `${itemStr} crafted in ${analysis.eraLabel} style`,
+        eraNotes: analysis.eraLabel,
+        artLock,
+      }),
     });
   }
   return out;
@@ -438,26 +568,41 @@ export function derivePropSpecs(
 export function deriveEnvironmentBlueprints(
   analysis: ScriptAnalysis,
   crowds: CrowdFormationSpec[] = [],
-  keyObjects: SceneObjectPlacement[] = []
+  keyObjects: SceneObjectPlacement[] = [],
+  scriptText = '',
+  research?: ResearchReport | null,
+  artLock?: ArtDirectionLock | null
 ): EnvironmentBlueprint[] {
   const biome: EnvironmentBiome = analysis.recommendedBiome;
+  const customEnv = synthesizeCustomEnvironment({
+    title: analysis.setting,
+    script: scriptText || analysis.visualActionBeats.join(' '),
+    biome,
+    analysis,
+    research,
+    artLock,
+    sceneObjects: keyObjects,
+  });
+  const groundStyleLabel = String(customEnv?.groundStyle || 'ground').replace(/_/g, ' ');
   return [
     {
       id: `env_primary_${biome}`,
       biome,
-      title: analysis.setting,
+      title: customEnv?.title || analysis.setting,
       timeOfDay: analysis.timeOfDay,
       weather: analysis.weather,
-      streetLayout:
-        biome === 'highway_gas_station'
+      streetLayout: customEnv
+        ? `${customEnv.title} (${groundStyleLabel} floor, ${(customEnv.landmarks || []).length} hero 3D landmarks)`
+        : biome === 'highway_gas_station'
           ? 'Two-lane dark asphalt highway opening onto concrete fuel apron'
           : biome === 'historic_street'
             ? '11m cobblestone carriageway with raised 4.5m stone sidewalks on left and right'
             : `${biome} open 3D staging layout`,
-      structures: analysis.buildings,
+      structures: [...analysis.buildings, ...(analysis.structures || [])],
       vehicles: analysis.vehicles,
       crowdFormations: crowds,
       keyObjects,
+      customEnvironment: customEnv || undefined,
     },
   ];
 }

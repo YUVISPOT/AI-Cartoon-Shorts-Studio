@@ -14,7 +14,7 @@
     "lint": "tsc --noEmit",
     "desktop:compile": "node scripts/build-desktop.mjs",
     "desktop:build": "node scripts/build-desktop.mjs --package",
-    "desktop:pack": "electron-builder --win --nsis --portable"
+    "desktop:pack": "electron-builder --win"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",

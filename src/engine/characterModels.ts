@@ -6,7 +6,7 @@ import type { CharacterDef } from '../shared/types';
  * never inherit each other's generated face and costume.
  */
 export function buildCharacterModelAssetKey(character: CharacterDef, projectId: string): string {
-  const identity = (character.id || character.name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+  const identity = String(character?.id || character?.name || 'character').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_') || 'character';
   return character.identityType === 'unnamed'
     ? `project_${projectId}_${identity}`
     : `identity_${identity}`;

@@ -82,7 +82,7 @@ export function TopBar({
         </nav>
       ) : (
         <div className="hidden md:block text-xs text-slate-500 whitespace-nowrap">
-          Vertical 9:16 · 1080×1920 · 30 fps · Three.js + FFmpeg
+          Vertical 9:16 · 1080×1920 · 30 fps · Blender + 2D Sprites · FFmpeg
         </div>
       )}
 

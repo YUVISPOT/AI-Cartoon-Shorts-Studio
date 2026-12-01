@@ -1,4 +1,3 @@
-import { applyReferenceStyle } from './src/engine/referenceStyle';
 import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
 import fsSync from 'node:fs';
@@ -18,7 +17,8 @@ import {
 } from './src/shared/agents';
 import { createMountainManDemoProject, createPigWarDemoProject } from './src/shared/demoProject';
 import { validateBridgeTextAsset } from './src/shared/bridgeAssetValidation';
-import { buildSubtitleChunks, captionStyleForPlan, generateSrt } from './src/shared/timing';
+import { normalizeFrameStep } from './src/shared/renderSpeed';
+import { buildSubtitleChunks, generateSrt } from './src/shared/timing';
 import type {
   AgentAssignment,
   AgentRoleId,
@@ -31,6 +31,7 @@ import type {
 import { orchestrateShotPlanAgents, runAgentSpecialist } from './server/agents';
 import { analyzeVoiceTiming, buildProjectAudio } from './server/audioSynth';
 import { regenerateCharacterBibleEntry, syncCharacterBibleWithPlan } from './server/characterModels';
+import { bakeProjectCharacterSpriteSheets } from './server/characterSpriteSheet';
 import {
   ELEVENLABS_VOICES,
   generateElevenLabsNarration,
@@ -48,8 +49,34 @@ import {
   isZeroQuotaError,
   regenerateSingleShot,
 } from './server/gemini';
+import { approveLookDevBundle, approveSceneLookDev, generateLookDevBundle, resolveLookDevAssetPath } from './server/lookDev';
+import {
+  inspectSingleSceneQc,
+  isAutonomousQcRunning,
+  manuallyApproveScene,
+  regenerateAndVerifySingleScene,
+  runAutonomousVideoQc,
+  setSceneManualLock,
+  startAutonomousVideoQcBackground,
+} from './server/autonomousQcLoop';
+import { runProductionPipeline } from './server/pipelineOrchestrator';
+import { runExtendedVisualQa } from './server/qaAgent';
 import { analyzeAndPlanProject, buildDeterministicShotPlan, runScriptResearch } from './server/research';
+import { analyzeStyleBibleFromUpload } from './server/styleBible';
 import { createDefaultArtDirectionLock, deriveEnvironmentBlueprints } from './src/engine/scriptAnalysis';
+import {
+  harmonizeEnvironmentSpec,
+  harmonizeProceduralModel,
+  synthesizeProceduralModel,
+} from './src/engine/procedural3d';
+import {
+  buildAssetManifest,
+  buildMasterTimeline,
+  computeElevenStageSummary,
+  diffSceneCache,
+  exportTimingsJson,
+  parseTimingsJson,
+} from './src/shared/pipeline';
 
 function httpStatusForError(err: unknown): number {
   const explicitStatus = (err as { status?: number } | null)?.status;
@@ -69,9 +96,9 @@ import {
   cancelRenderJob,
   clearProjectDeletionFlag,
   generateContactSheet,
-  inspectProjectRenderAndQc,
   isExportAllowedByQc,
   isJobRunning,
+  regenerateDirtyScenes,
   runProjectFrameReview,
   startAutoProduceJob,
   startContactSheetJob,
@@ -114,9 +141,11 @@ import {
 import { buildViteServerOptions, resolveServerHost, resolveServerPort } from './server/serverConfig';
 import {
   detectSystemDependencies,
+  getDesktopPackageStatus,
   getSafeDesktopSettings,
   initDesktopConfig,
   isDesktopMode,
+  resolveDesktopArtifactPath,
   resolveResourcePath,
   updateDesktopSettings,
 } from './server/desktopConfig';
@@ -214,8 +243,6 @@ function createBlankProject(params: {
       artDirection: {
         environment: resolveDefaultEnvironmentArtSpec(biome),
         texture: resolveDefaultTextureLightingSpec('crisp_hd_toon'),
-        // New projects use the reference "ink explainer" look; existing projects are untouched.
-        visualStyle: 'ink_explainer_3d',
       },
     },
     agents: createDefaultAgentAssignments(),
@@ -359,6 +386,92 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         dependencies,
         bridge,
       });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/desktop/package', async (_req, res) => {
+    try {
+      const pkg = await getDesktopPackageStatus();
+      res.json(pkg);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/desktop/download/:kind/chunk', async (req, res) => {
+    try {
+      const rawKind = String(Array.isArray(req.params.kind) ? req.params.kind[0] : req.params.kind || '').toLowerCase();
+      if (rawKind !== 'portable' && rawKind !== 'installer' && rawKind !== 'zip') {
+        return res.status(400).json({ error: 'Invalid desktop artifact kind. Expected portable, installer, or zip.' });
+      }
+      const artifact = await resolveDesktopArtifactPath(rawKind);
+      if (!artifact) {
+        return res.status(404).json({ error: `Desktop ${rawKind} package has not been built yet.` });
+      }
+      const stat = await fs.stat(artifact.filePath);
+      const totalSize = stat.size;
+      const maxChunk = 16 * 1024 * 1024;
+      const startRaw = Number(req.query.start ?? 0);
+      const endRaw = Number(req.query.end ?? Math.min(totalSize - 1, startRaw + 6 * 1024 * 1024 - 1));
+      if (!Number.isFinite(startRaw) || !Number.isFinite(endRaw) || startRaw < 0 || startRaw >= totalSize) {
+        return res.status(416).json({ error: 'Requested byte range is out of bounds.' });
+      }
+      const start = Math.floor(startRaw);
+      const end = Math.min(totalSize - 1, Math.max(start, Math.floor(endRaw)), start + maxChunk - 1);
+      const chunkLength = end - start + 1;
+
+      res.status(200);
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Length', String(chunkLength));
+      res.setHeader('X-Total-Size', String(totalSize));
+      res.setHeader('X-Chunk-Start', String(start));
+      res.setHeader('X-Chunk-End', String(end));
+      res.setHeader('X-File-Name', artifact.filename);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+
+      const stream = fsSync.createReadStream(artifact.filePath, { start, end });
+      stream.on('error', (err) => {
+        if (!res.headersSent) res.status(500).json({ error: err.message });
+        else res.destroy(err);
+      });
+      stream.pipe(res);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/desktop/download/:kind', async (req, res) => {
+    try {
+      const rawKind = String(Array.isArray(req.params.kind) ? req.params.kind[0] : req.params.kind || '').toLowerCase();
+      if (rawKind !== 'portable' && rawKind !== 'installer' && rawKind !== 'zip') {
+        return res.status(400).json({ error: 'Invalid desktop artifact kind. Expected portable, installer, or zip.' });
+      }
+      const artifact = await resolveDesktopArtifactPath(rawKind);
+      if (!artifact) {
+        return res.status(404).json({ error: `Desktop ${rawKind} package has not been built yet.` });
+      }
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+      res.download(artifact.filePath, artifact.filename);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/desktop/build-ps1', async (_req, res) => {
+    try {
+      const filePath = resolveResourcePath('build_windows_desktop.ps1');
+      if (!fsSync.existsSync(filePath)) {
+        return res.status(404).json({ error: 'build_windows_desktop.ps1 not found' });
+      }
+      const content = await fs.readFile(filePath, 'utf8');
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="build_windows_desktop.ps1"');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(content);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -584,8 +697,9 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         proj.audio.mode = 'elevenlabs';
         proj.audio.elevenlabsVoiceId = voiceId || proj.audio.elevenlabsVoiceId || ELEVENLABS_VOICES[0].id;
         proj.audio.elevenlabsModelId = modelId || proj.audio.elevenlabsModelId || 'eleven_multilingual_v2';
-        proj.audio.voiceName = elRes.voiceName;
-        proj.audio.voiceFileName = `elevenlabs-${elRes.voiceName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.mp3`;
+        const safeVoiceName = String(elRes?.voiceName || voiceId || 'narrator');
+        proj.audio.voiceName = safeVoiceName;
+        proj.audio.voiceFileName = `elevenlabs-${safeVoiceName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.mp3`;
         proj.audio.hasVoiceAudio = true;
       } else {
         const wavBuf = await generateTtsNarration({
@@ -764,12 +878,63 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
           proj.analysis?.eraLabel || 'Period Storyboard',
           proj.analysis?.timeOfDay || 'day'
         );
-      proj.artDirectionLock = {
+      const nextLock = {
         ...base,
         ...(req.body || {}),
       };
+      proj.artDirectionLock = nextLock;
+
+      if (proj.propSpecs?.length) {
+        proj.propSpecs = proj.propSpecs.map((p) =>
+          p.modelSpec
+            ? {
+                ...p,
+                objectKind: 'custom_3d',
+                modelSpec: harmonizeProceduralModel(p.modelSpec, nextLock),
+              }
+            : p
+        );
+      }
+      if (proj.environmentBlueprints?.length) {
+        proj.environmentBlueprints = proj.environmentBlueprints.map((bp) =>
+          bp.customEnvironment
+            ? {
+                ...bp,
+                customEnvironment: harmonizeEnvironmentSpec(bp.customEnvironment, nextLock),
+              }
+            : bp
+        );
+      }
+
       if (proj.shotPlan) {
-        proj.characterBible = syncCharacterBibleWithPlan(proj, proj.shotPlan);
+        const harmonizedMap = new Map<string, ReturnType<typeof harmonizeProceduralModel>>();
+        if (proj.shotPlan.proceduralModels) {
+          for (const m of proj.shotPlan.proceduralModels) {
+            const hm = harmonizeProceduralModel(m, nextLock);
+            harmonizedMap.set(hm.id, hm);
+          }
+        }
+        const harmonizedShots = proj.shotPlan.shots.map((s) => ({
+          ...s,
+          sceneObjects: (s.sceneObjects || []).map((o) => {
+            if (o.kind !== 'custom_3d' || !o.modelSpec) return o;
+            const updatedSpec = harmonizeProceduralModel(o.modelSpec, nextLock);
+            harmonizedMap.set(o.modelId || updatedSpec.id, updatedSpec);
+            return { ...o, modelSpec: updatedSpec };
+          }),
+        }));
+        const nextPlan: ShotPlan = {
+          ...proj.shotPlan,
+          artDirectionLock: nextLock,
+          customEnvironment: proj.shotPlan.customEnvironment
+            ? harmonizeEnvironmentSpec(proj.shotPlan.customEnvironment, nextLock)
+            : proj.shotPlan.customEnvironment,
+          proceduralModels:
+            harmonizedMap.size > 0 ? Array.from(harmonizedMap.values()) : proj.shotPlan.proceduralModels,
+          shots: harmonizedShots,
+        };
+        proj.shotPlan = nextPlan;
+        proj.characterBible = syncCharacterBibleWithPlan(proj, nextPlan);
       }
       await saveProject(proj);
       res.json(proj);
@@ -819,19 +984,103 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     }
   });
 
+  app.post('/api/projects/:id/props/:propId/regenerate', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const propId = String(req.params.propId);
+      const { instruction } = (req.body || {}) as { instruction?: string };
+      const baseProj = proj.propSpecs?.length
+        ? proj
+        : await analyzeAndPlanProject(proj, { skipRemoteResearch: true });
+      const idx = (baseProj.propSpecs || []).findIndex((p) => p.id === propId);
+      if (idx < 0 || !baseProj.propSpecs) {
+        return res.status(404).json({ error: `Prop specification '${propId}' not found.` });
+      }
+      const existing = baseProj.propSpecs[idx];
+      const nextDesc = instruction?.trim()
+        ? `${existing.visualDescription}. ${instruction.trim()}`
+        : existing.visualDescription;
+      const newModelSpec = synthesizeProceduralModel({
+        id: existing.modelSpec?.id || `model_${existing.id}`,
+        name: existing.name,
+        description: nextDesc,
+        eraNotes: existing.eraNotes,
+        artLock: baseProj.artDirectionLock,
+      });
+      const updatedProp = {
+        ...existing,
+        representation: '3d_object' as const,
+        objectKind: 'custom_3d' as const,
+        visualDescription: nextDesc,
+        modelSpec: newModelSpec,
+      };
+      baseProj.propSpecs = baseProj.propSpecs.map((p, i) => (i === idx ? updatedProp : p));
+
+      if (baseProj.shotPlan) {
+        const modelMap = new Map<string, ReturnType<typeof harmonizeProceduralModel>>(
+          (baseProj.shotPlan.proceduralModels || []).map((m) => [m.id, m])
+        );
+        modelMap.set(newModelSpec.id, newModelSpec);
+        const propNameLower = existing.name.toLowerCase();
+        const nextShots = baseProj.shotPlan.shots.map((s) => ({
+          ...s,
+          sceneObjects: (s.sceneObjects || []).map((o) => {
+            const matches =
+              o.modelId === newModelSpec.id ||
+              o.modelSpec?.id === newModelSpec.id ||
+              (o.label && o.label.toLowerCase() === propNameLower);
+            if (!matches) return o;
+            return {
+              ...o,
+              kind: 'custom_3d' as const,
+              modelId: newModelSpec.id,
+              modelSpec: newModelSpec,
+            };
+          }),
+        }));
+        baseProj.shotPlan = {
+          ...baseProj.shotPlan,
+          proceduralModels: Array.from(modelMap.values()),
+          shots: nextShots,
+        };
+        baseProj.render.hasContactSheet = false;
+      }
+
+      await saveProject(baseProj);
+      res.json(baseProj);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   app.post('/api/projects/:id/environments/:shotIdx/regenerate', async (req, res) => {
     try {
       const proj = await getProject(paramId(req));
       if (!proj) return res.status(404).json({ error: 'Project not found' });
       const shotIdx = Number(req.params.shotIdx);
+      const { instruction } = (req.body || {}) as { instruction?: string };
       const analyzed = await analyzeAndPlanProject(proj, { skipRemoteResearch: true });
       const targetShot = analyzed.shotPlan?.shots?.[shotIdx];
-      if (targetShot) {
-        analyzed.environmentBlueprints = deriveEnvironmentBlueprints(
-          analyzed.analysis!,
-          targetShot.crowds || analyzed.environmentBlueprints?.[0]?.crowdFormations || [],
-          targetShot.sceneObjects || []
-        );
+      const scriptHint = instruction?.trim()
+        ? `${analyzed.script}\n${instruction.trim()}`
+        : analyzed.script;
+      analyzed.environmentBlueprints = deriveEnvironmentBlueprints(
+        analyzed.analysis!,
+        targetShot?.crowds || analyzed.environmentBlueprints?.[0]?.crowdFormations || [],
+        targetShot?.sceneObjects || [],
+        scriptHint,
+        analyzed.research,
+        analyzed.artDirectionLock
+      );
+      if (analyzed.shotPlan) {
+        const nextCustomEnv = analyzed.environmentBlueprints?.[0]?.customEnvironment ?? null;
+        analyzed.shotPlan = {
+          ...analyzed.shotPlan,
+          artDirectionLock: analyzed.artDirectionLock,
+          customEnvironment: nextCustomEnv,
+        };
+        analyzed.render.hasContactSheet = false;
       }
       await saveProject(analyzed);
       res.json(analyzed);
@@ -880,13 +1129,6 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
           biome: targetBiome,
           musicMood: targetMood,
         });
-        const fallbackArt = analyzedProj.shotPlan?.artDirection;
-        if (fallbackArt?.visualStyle === 'ink_explainer_3d') {
-          shotPlan = applyReferenceStyle(
-            { ...shotPlan, artDirection: { ...(shotPlan.artDirection || {}), ...fallbackArt } },
-            { timing: analyzedProj.timing, fps: shotPlan.fps }
-          );
-        }
         resultProj = {
           ...analyzedProj,
           agents: mergeAgentAssignmentUpdate(analyzedProj.agents, 'script', {
@@ -902,7 +1144,10 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       resultProj.environmentBlueprints = deriveEnvironmentBlueprints(
         resultProj.analysis!,
         shotPlan.shots.flatMap((s) => s.crowds || []),
-        shotPlan.shots[0]?.sceneObjects || []
+        shotPlan.shots[0]?.sceneObjects || [],
+        resultProj.script,
+        resultProj.research,
+        resultProj.artDirectionLock
       );
       resultProj.audio.musicMood = targetMood;
       resultProj.render.totalFrames = shotPlan.totalFrames;
@@ -1000,8 +1245,30 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         instruction,
       });
 
+      if (proj.artDirectionLock) {
+        const syncedMap = new Map<string, ReturnType<typeof harmonizeProceduralModel>>(
+          (updatedPlan.proceduralModels || []).map((m) => [m.id, m])
+        );
+        updatedPlan.shots = updatedPlan.shots.map((s) => ({
+          ...s,
+          sceneObjects: (s.sceneObjects || []).map((o) => {
+            if (o.kind !== 'custom_3d' || !o.modelSpec) return o;
+            const hSpec = harmonizeProceduralModel(o.modelSpec, proj.artDirectionLock);
+            syncedMap.set(o.modelId || hSpec.id, hSpec);
+            return { ...o, modelSpec: hSpec };
+          }),
+        }));
+        updatedPlan.artDirectionLock = proj.artDirectionLock;
+        updatedPlan.proceduralModels = Array.from(syncedMap.values());
+      }
+
       proj.shotPlan = updatedPlan;
       proj.render.hasContactSheet = false;
+      const cacheDiff = diffSceneCache(proj, proj.sceneCache || []);
+      proj.sceneCache = cacheDiff.records;
+      proj.render.dirtyScenes = cacheDiff.dirtySceneIndices;
+      proj.masterTimeline = buildMasterTimeline(proj);
+      proj.assetManifest = buildAssetManifest(proj);
 
       if (proj.audio.hasMixedAudio) {
         const remixed = await buildProjectAudio(proj);
@@ -1015,13 +1282,208 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     }
   });
 
+  // Style Bible: Multimodal Reference Screenshot Analysis & Presets
+  app.post('/api/projects/:id/style-bible/analyze', upload.single('image'), async (req, res) => {
+    try {
+      const id = paramId(req);
+      const { presetKey, manualOverride } = (req.body || {}) as {
+        presetKey?: string;
+        manualOverride?: string;
+      };
+      const updated = await analyzeStyleBibleFromUpload({
+        projectId: id,
+        imageBuffer: req.file?.buffer,
+        fileName: req.file?.originalname,
+        mimeType: req.file?.mimetype,
+        presetKey,
+        manualOverride: manualOverride ? JSON.parse(manualOverride) : undefined,
+      });
+      res.json(updated);
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Word Timing JSON & Script TXT Import/Export
+  app.get('/api/projects/:id/timings.json', async (req, res) => {
+    const id = paramId(req);
+    const proj = await getProject(id);
+    if (!proj) return res.status(404).json({ error: 'Project not found' });
+    const tl = proj.masterTimeline || buildMasterTimeline(proj);
+    const payload = exportTimingsJson(proj.timing, tl, proj.title);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${id}-timings.json"`);
+    res.send(JSON.stringify(payload, null, 2));
+  });
+
+  app.get('/api/projects/:id/script.txt', async (req, res) => {
+    const id = paramId(req);
+    const proj = await getProject(id);
+    if (!proj) return res.status(404).json({ error: 'Project not found' });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${id}-script.txt"`);
+    res.send(proj.script || '');
+  });
+
+  app.post('/api/projects/:id/timings/import', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const { timingsJson, script } = (req.body || {}) as { timingsJson?: unknown; script?: string };
+      if (typeof script === 'string' && script.trim()) {
+        proj.script = script.trim();
+      }
+      const fps = proj.shotPlan?.fps || 30;
+      const imported = parseTimingsJson(timingsJson ?? req.body, proj.script, fps);
+      proj.timing = imported;
+      if (proj.shotPlan && !proj.shotPlan.usesMountainManDemo) {
+        proj.shotPlan.totalFrames = imported.frames;
+        proj.render.totalFrames = imported.frames;
+      }
+      proj.masterTimeline = buildMasterTimeline(proj);
+      const cacheDiff = diffSceneCache(proj, proj.sceneCache || []);
+      proj.sceneCache = cacheDiff.records;
+      proj.render.dirtyScenes = cacheDiff.dirtySceneIndices;
+      await saveProject(proj);
+      res.json(proj);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // 2D Character Sprite Sheets (Strict 2D Billboard Assets)
+  app.post('/api/projects/:id/sprites/bake', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const result = await bakeProjectCharacterSpriteSheets(id, portRef.current);
+      res.json(result.project);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/projects/:id/sprites/:file', (req, res) => {
+    const id = paramId(req);
+    const safeFile = path.basename(String(req.params.file || ''));
+    const full = path.join(projectPaths(id).spritesDir, safeFile);
+    if (!fsSync.existsSync(full)) {
+      return res.status(404).json({ error: 'Sprite sheet not found.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(full);
+  });
+
+  // Look-Dev Previews & Approval Gates
+  app.post('/api/projects/:id/lookdev/generate', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const result = await generateLookDevBundle(id, portRef.current);
+      res.json(result.project);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/projects/:id/lookdev/:file', (req, res) => {
+    const id = paramId(req);
+    const full = resolveLookDevAssetPath(id, String(req.params.file || ''));
+    if (!fsSync.existsSync(full)) {
+      return res.status(404).json({ error: 'Look-Dev asset not found.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(full);
+  });
+
+  app.post('/api/projects/:id/lookdev/approve', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const { action = 'approve', reason } = (req.body || {}) as {
+        action?: 'approve' | 'reject';
+        reason?: string;
+      };
+      const updated = await approveLookDevBundle(id, action, reason);
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/scenes/:idx/approve', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const idx = Number(req.params.idx);
+      const approved = req.body?.approved !== false;
+      const updated = await approveSceneLookDev(id, idx, approved);
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Selective Dirty Scene Regeneration & Changed-Scene Contact Sheet
+  app.post('/api/projects/:id/scenes/:idx/regenerate-cached', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const idx = Number(req.params.idx);
+      const explicit = Number.isInteger(idx) && idx >= 0 ? [idx] : undefined;
+      const updated = await regenerateDirtyScenes(id, explicit);
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/projects/:id/changed-contact-sheet', (req, res) => {
+    const id = paramId(req);
+    const paths = projectPaths(id);
+    if (!fsSync.existsSync(paths.changedContactSheet)) {
+      return res.status(404).json({ error: 'Changed-scene contact sheet not yet generated.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(paths.changedContactSheet);
+  });
+
+  // 11-Stage Automated Production Orchestrator (AUTO / REVIEW Modes)
+  app.post('/api/projects/:id/pipeline/run', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const { mode = proj.productionMode || 'auto', provider, biome, musicMood, resumeFromGate } = (req.body || {}) as {
+        mode?: 'auto' | 'review';
+        provider?: 'elevenlabs' | 'gemini';
+        biome?: EnvironmentBiome | 'auto';
+        musicMood?: ShotPlan['musicMood'];
+        resumeFromGate?: boolean;
+      };
+      proj.productionMode = mode;
+      proj.pipelineState = computeElevenStageSummary(proj, { mode, runningStage: 'script_analysis', pausedAtGate: null });
+      await saveProject(proj);
+
+      void runProductionPipeline(id, {
+        mode,
+        provider,
+        biome,
+        musicMood,
+        resumeFromGate: Boolean(resumeFromGate),
+        port: portRef.current,
+      }).catch((err) => {
+        console.error(`[pipeline] ${id}:`, err instanceof Error ? err.message : String(err));
+      });
+      res.status(202).json({ ok: true, project: proj });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   // Subtitles SRT Download
   app.get('/api/projects/:id/subtitles.srt', async (req, res) => {
     const id = paramId(req);
     const proj = await getProject(id);
     if (!proj) return res.status(404).json({ error: 'Project not found' });
     const fps = proj.shotPlan?.fps || 30;
-    const chunks = buildSubtitleChunks(proj.timing, proj.shotPlan?.shots || [], fps, captionStyleForPlan(proj.shotPlan));
+    const chunks = buildSubtitleChunks(proj.timing, proj.shotPlan?.shots || [], fps);
     const srt = generateSrt(chunks);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${id}.srt"`);
@@ -1179,10 +1641,10 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     res.sendFile(filePath);
   });
 
-  // Automated Scene / Camera / Animation / Video Technical QC + Human Override
+  // Automated Scene / Camera / Animation / Video Technical QC + Flicker/Drift Checks
   app.post('/api/projects/:id/validate', async (req, res) => {
     try {
-      const result = await inspectProjectRenderAndQc(paramId(req));
+      const result = await runExtendedVisualQa(paramId(req));
       res.json(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1199,6 +1661,128 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       };
       const project = await approveProjectQcOverride(paramId(req), { reason, approvedBy, issueIds });
       res.json({ project, allowed: isExportAllowedByQc(project) });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(msg === 'Project not found' ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  // Autonomous AI Video Self-Review & Repair + Scene Approval Lock endpoints
+  app.post('/api/projects/:id/autonomous-qc/run', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      if (isAutonomousQcRunning(id) || isJobRunning(id)) {
+        return res.status(409).json({ error: 'Autonomous QC or render job is already running for this project.' });
+      }
+      const {
+        autoRepair = true,
+        maxRounds = 3,
+        targetSceneIndices,
+        forceUnlockManual = false,
+        sync = false,
+      } = (req.body || {}) as {
+        autoRepair?: boolean;
+        maxRounds?: number;
+        targetSceneIndices?: number[];
+        forceUnlockManual?: boolean;
+        sync?: boolean;
+      };
+
+      const opts = {
+        autoRepair,
+        maxRounds: Math.max(1, Math.min(3, Number(maxRounds) || 3)),
+        targetSceneIndices: Array.isArray(targetSceneIndices)
+          ? targetSceneIndices.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 0)
+          : undefined,
+        forceUnlockManual: Boolean(forceUnlockManual),
+        port: portRef.current,
+      };
+
+      if (sync) {
+        const updated = await runAutonomousVideoQc(id, opts);
+        return res.json({ ok: true, project: updated });
+      }
+
+      const started = await startAutonomousVideoQcBackground(id, opts);
+      res.status(202).json({ ok: true, project: started });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(msg === 'Project not found' ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/projects/:id/autonomous-qc/inspect-scene/:shotIndex', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const shotIndex = Number(req.params.shotIndex);
+      if (!Number.isInteger(shotIndex) || shotIndex < 0) {
+        return res.status(400).json({ error: 'Invalid scene index.' });
+      }
+      const updated = await inspectSingleSceneQc(id, shotIndex);
+      res.json(updated);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const status = msg === 'Project not found' ? 404 : msg.includes('already running') ? 409 : 400;
+      res.status(status).json({ error: msg });
+    }
+  });
+
+  app.post('/api/projects/:id/autonomous-qc/regenerate-scene/:shotIndex', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const shotIndex = Number(req.params.shotIndex);
+      if (!Number.isInteger(shotIndex) || shotIndex < 0) {
+        return res.status(400).json({ error: 'Invalid scene index.' });
+      }
+      const { instruction, forceUnlock = false } = (req.body || {}) as {
+        instruction?: string;
+        forceUnlock?: boolean;
+      };
+      const updated = await regenerateAndVerifySingleScene(id, shotIndex, {
+        instruction,
+        forceUnlock: Boolean(forceUnlock),
+        port: portRef.current,
+      });
+      res.json(updated);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const status =
+        msg === 'Project not found'
+          ? 404
+          : msg.includes('already running') || msg.includes('manually locked')
+          ? 409
+          : 400;
+      res.status(status).json({ error: msg });
+    }
+  });
+
+  app.post('/api/projects/:id/scenes/:shotIndex/lock', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const shotIndex = Number(req.params.shotIndex);
+      if (!Number.isInteger(shotIndex) || shotIndex < 0) {
+        return res.status(400).json({ error: 'Invalid scene index.' });
+      }
+      const manuallyLocked = Boolean((req.body || {}).manuallyLocked);
+      const updated = await setSceneManualLock(id, shotIndex, manuallyLocked);
+      res.json(updated);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(msg === 'Project not found' ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/projects/:id/scenes/:shotIndex/manual-approve', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const shotIndex = Number(req.params.shotIndex);
+      if (!Number.isInteger(shotIndex) || shotIndex < 0) {
+        return res.status(400).json({ error: 'Invalid scene index.' });
+      }
+      const updated = await manuallyApproveScene(id, shotIndex);
+      res.json(updated);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       res.status(msg === 'Project not found' ? 404 : 400).json({ error: msg });
@@ -1301,23 +1885,41 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     }
   });
 
-  // Stage 6: Render MP4 Job & Export
+  // Stage 6: Render MP4 Job & Export (Blender primary; never silent Three.js fallback)
   app.post('/api/projects/:id/render', async (req, res) => {
     try {
       const id = paramId(req);
       const proj = await getProject(id);
       if (!proj) return res.status(404).json({ error: 'Project not found' });
-      const { resolution = '1080x1920', allowInstrumental = false, renderMode = 'auto' } = (req.body || {}) as {
+      const { resolution = '1080x1920', allowInstrumental = false, renderMode = 'local_blender', resume = false } = (req.body || {}) as {
         resolution?: '1080x1920' | '540x960';
         allowInstrumental?: boolean;
         renderMode?: 'auto' | 'cloud' | 'local_blender';
+        resume?: boolean;
       };
 
-      // Launch job in background
-      void startRenderJob(id, resolution, allowInstrumental, portRef.current, renderMode).catch((err) => {
+      void startRenderJob(id, resolution, allowInstrumental, portRef.current, renderMode, { resume }).catch((err) => {
         console.error(`[render] ${id}:`, err instanceof Error ? err.message : String(err));
       });
       res.status(202).json({ ok: true, message: 'Render job started.' });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/render/resume', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const { allowInstrumental = true } = (req.body || {}) as { allowInstrumental?: boolean };
+      const resTarget = proj.render.resolution === '540x960' ? '540x960' : '1080x1920';
+      void startRenderJob(id, resTarget, allowInstrumental, portRef.current, 'local_blender', { resume: true }).catch(
+        (err) => {
+          console.error(`[render-resume] ${id}:`, err instanceof Error ? err.message : String(err));
+        }
+      );
+      res.status(202).json({ ok: true, message: 'Resuming Blender render from checkpoint.' });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -1462,12 +2064,14 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
           : '540x960';
       const samples = req.query.samples ? Math.max(8, Math.min(256, Number(req.query.samples) || 16)) : undefined;
       const device = req.query.device === 'gpu' || req.query.device === 'cpu' ? req.query.device : 'auto';
+      const frameStep = req.query.frameStep !== undefined ? normalizeFrameStep(req.query.frameStep, 2) : undefined;
       const manifest = buildBlenderSceneManifest(proj, {
         engine,
         qualityPreset,
         samples,
         device,
         resolution,
+        ...(frameStep !== undefined ? { frameStep } : {}),
       });
       res.json(manifest);
     } catch (err) {
@@ -1492,6 +2096,7 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         samples?: number;
         device?: 'auto' | 'gpu' | 'cpu';
         resolution?: BlenderResolution;
+        frameStep?: 1 | 2;
         allowInstrumental?: boolean;
       };
       void startLocalBlenderRenderJob(id, body).catch((err) => {
@@ -1558,11 +2163,15 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
             ? req.query.engineLabel.trim().slice(0, 120)
             : 'Local Blender';
 
+        const preserveExisting =
+          req.query.preserveExisting === '1' || req.query.preserveExisting === 'true';
+
         const updated = await ingestBlenderFramesZip(id, req.body, {
           engineLabel,
           resolution,
           batchIndex,
           finalize,
+          preserveExisting,
         });
         res.json(updated);
       } catch (err) {
@@ -1579,13 +2188,14 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       if (isJobRunning(id)) {
         return res.status(409).json({ error: 'A server render job is already running for this project.' });
       }
-      const { engine = 'CYCLES', samples = 64, device = 'auto', resolution = '1080x1920' } = (req.body || {}) as {
+      const { engine = 'EEVEE', samples = 32, device = 'auto', resolution = '1080x1920', frameStep = 2 } = (req.body || {}) as {
         engine?: 'CYCLES' | 'EEVEE';
         samples?: number;
         device?: 'auto' | 'gpu' | 'cpu';
         resolution?: BlenderResolution;
+        frameStep?: 1 | 2;
       };
-      const job = await queueBlenderJob(id, { engine, samples, device, resolution });
+      const job = await queueBlenderJob(id, { engine, samples, device, resolution, frameStep: normalizeFrameStep(frameStep, 2) });
       res.status(202).json({ ok: true, job });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
@@ -1597,12 +2207,14 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       const id = paramId(req);
       const proj = await getProject(id);
       if (!proj) return res.status(404).json({ error: 'Project not found' });
-      const engine = req.query.engine === 'EEVEE' ? 'EEVEE' : 'CYCLES';
+      const engine = req.query.engine === 'CYCLES' ? 'CYCLES' : 'EEVEE';
       const rawRes = String(req.query.resolution || '1080x1920');
       const resolution: BlenderResolution =
         rawRes === '540x960' || rawRes === '720x1280' || rawRes === '1280x720' ? rawRes : '1080x1920';
-      const samples = Math.max(8, Math.min(512, Number(req.query.samples) || 64));
-      const zipBuf = await buildOfflineBlenderKitZip(proj, { engine, resolution, samples, device: 'auto' });
+      const defaultSamples = engine === 'CYCLES' ? 48 : 32;
+      const samples = Math.max(8, Math.min(512, Number(req.query.samples) || defaultSamples));
+      const frameStep = normalizeFrameStep(req.query.frameStep, 2);
+      const zipBuf = await buildOfflineBlenderKitZip(proj, { engine, resolution, samples, device: 'auto', frameStep });
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', `attachment; filename="${id}-blender-kit.zip"`);
       res.send(zipBuf);
@@ -1719,10 +2331,14 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     }
     if (req.query.download === '1') {
       const proj = await getProject(id);
-      if (proj?.qcReport && !isExportAllowedByQc(proj)) {
+      if (proj && (proj.autonomousQc || proj.qcReport) && !isExportAllowedByQc(proj)) {
+        const autoReasons = proj.autonomousQc?.scoreBreakdown?.blockingReasons || [];
         return res.status(409).json({
-          error: `Final MP4 export blocked by Automated QC (${proj.qcReport.blockingErrorCount} blocking error(s)). Fix the flagged issues or approve a director override in Stage 6.`,
+          error: proj.autonomousQc
+            ? `Final MP4 export blocked by Autonomous Quality Control: ${autoReasons.join('; ') || 'Manual Review Required'}.`
+            : `Final MP4 export blocked by Automated QC (${proj.qcReport?.blockingErrorCount ?? 0} blocking error(s)). Fix the flagged issues or approve a director override in Stage 6.`,
           report: proj.qcReport,
+          autonomousQc: proj.autonomousQc,
         });
       }
       res.setHeader('Content-Disposition', `attachment; filename="${id}.mp4"`);

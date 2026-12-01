@@ -53,7 +53,10 @@ export function sanitizeApiKey(raw?: string): string {
   return key;
 }
 
-export function getAiClient(apiVersion = 'v1beta'): GoogleGenAI {
+export function getAiClient(
+  apiVersion = 'v1beta',
+  options?: { timeoutMs?: number }
+): GoogleGenAI {
   const apiKey = sanitizeApiKey(process.env.GEMINI_API_KEY);
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     const err = new Error(
@@ -62,12 +65,13 @@ export function getAiClient(apiVersion = 'v1beta'): GoogleGenAI {
     err.status = 400;
     throw err;
   }
+  const timeout = Math.max(10_000, Math.min(300_000, options?.timeoutMs ?? 22_000));
   return new GoogleGenAI({
     apiKey,
     apiVersion,
     httpOptions: {
       apiVersion,
-      timeout: 22000,
+      timeout,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -715,8 +719,8 @@ function buildBaseShotPlan(params: {
   const { raw, phraseWindows, chosenBiome } = params;
   const realExisting = isPlaceholderCharacterList(params.existingCharacters) ? [] : params.existingCharacters;
 
-  const existingById = new Map(realExisting.map((c) => [c.id.trim().toLowerCase(), c]));
-  const existingByName = new Map(realExisting.map((c) => [c.name.trim().toLowerCase(), c]));
+  const existingById = new Map(realExisting.map((c) => [String(c?.id || '').trim().toLowerCase(), c]));
+  const existingByName = new Map(realExisting.map((c) => [String(c?.name || '').trim().toLowerCase(), c]));
 
   const characters: CharacterDef[] = (raw.characters || []).map((rc, idx) => {
     if (params.preserveExistingCharacters && realExisting.length > 0) {
@@ -780,6 +784,7 @@ function buildBaseShotPlan(params: {
       armR: a.armR,
       prop: a.prop,
       swirl: a.swirl,
+      ...(a.characterRenderMode ? { characterRenderMode: a.characterRenderMode } : {}),
     }));
 
     const crowds: CrowdFormationSpec[] | undefined = Array.isArray(gs.crowds) && gs.crowds.length
@@ -870,6 +875,7 @@ function buildBaseShotPlan(params: {
     musicMood: params.musicMood,
     characters,
     shots,
+    characterRenderMode: 'vector',
     usesMountainManDemo: false,
   });
 }
@@ -1004,7 +1010,7 @@ const SHOT_ITEM_SCHEMA = {
               'sign', 'thermometer', 'train_track', 'shopping_cart', 'shelf', 'checkout_counter',
               'door', 'chair', 'bench', 'pickup_item', 'gas_station', 'fuel_pump', 'car_sedan',
               'police_car', 'streetlight', 'historic_building', 'payphone', 'trash_bin',
-              'barricade', 'banner', 'stone_wall', 'gate_arch', 'pagoda_roof', 'arrow_cart', 'torch',
+              'barricade', 'banner',
             ],
           },
           x: { type: Type.NUMBER },
@@ -1077,6 +1083,8 @@ const CHARACTER_ITEM_SCHEMA = {
         beardColor: { type: Type.STRING },
         hat: { type: Type.STRING, enum: ['shako', 'shako_tall', 'cap', 'hair', 'long_hair', 'tophat', 'bonnet', 'crown', 'chef', 'stetson', 'fedora', 'kepi', 'pickelhaube', 'helmet', 'flat_cap', 'straw_hat', 'none'] },
         build: { type: Type.STRING, enum: ['adult', 'stout', 'kid'] },
+        glasses: { type: Type.STRING, enum: ['round', 'square', 'aviator', 'none'] },
+        ageRange: { type: Type.STRING, enum: ['child', 'teen', 'adult', 'middle_aged', 'elderly'] },
         hasMoustache: { type: Type.BOOLEAN },
       },
     },
@@ -1086,16 +1094,6 @@ const CHARACTER_ITEM_SCHEMA = {
   },
   required: ['id', 'name', 'role', 'presetId', 'visualDescription', 'identityType'],
 };
-
-const REFERENCE_STYLE_PROMPT = `
-REFERENCE STYLE (ink explainer — overrides any conflicting shot-scale guidance below):
-- Cut like a viral explainer: a new composition every ~2-3 seconds; the camera is ALWAYS moving (push_in, dolly_smooth, pan_orbit, tracking), never static.
-- Favor tight shots: character close-ups (camera 2.2-4m, fov 32-36) on faces reacting, and MACRO PROP INSERTS (camera 1.3-2m, fov 28-32) on the mechanism, weapon, document or object the narration is explaining. Use wide establishing shots sparingly, mainly to open a new place.
-- Open on a close-up of the main character with the key prop; escalate each beat a little bigger than the last; land the climax on a macro insert or reveal.
-- Let lighting follow the story (day -> night/rain -> morning) and use transition 'dissolve' at those changes.
-- Show scale with crowds[] of identical soldiers/workers behind the hero when the narration mentions armies or crowds.
-- Staging: stage foreground, midground and background layers in every shot.
-`;
 
 export async function generateShotPlan(params: {
   title: string;
@@ -1108,11 +1106,9 @@ export async function generateShotPlan(params: {
   targetDurationSec: number;
   musicMood: ShotPlan['musicMood'];
   agentDirectives?: string;
-  visualStyle?: 'default' | 'ink_explainer_3d';
 }): Promise<ShotPlan> {
   const ai = getAiClient();
   const fps = 30;
-  const referenceStyleBlock = params.visualStyle === 'ink_explainer_3d' ? REFERENCE_STYLE_PROMPT : '';
 
   let phraseWindows: PhraseWindow[] = [];
   if (params.timing?.phrases?.length) {
@@ -1134,10 +1130,11 @@ export async function generateShotPlan(params: {
       endFrame: boundaries[idx + 1],
     }));
   } else {
-    const sentences = params.script
+    const rawSentences = (params.script || '')
       .split(/(?<=[.!?])\s+/)
       .map((s) => s.trim())
       .filter(Boolean);
+    const sentences = rawSentences.length ? rawSentences : [params.title?.trim() || 'Opening story scene.'];
     const totalFrames = Math.max(150, Math.round((params.targetDurationSec || 40) * fps));
     const totalChars = sentences.reduce((a, s) => a + s.length, 0) || 1;
     let cur = 0;
@@ -1165,7 +1162,7 @@ export async function generateShotPlan(params: {
 
   const initialCharGuidance = preserveExisting
     ? `Locked User Cast (MUST use these exact IDs and names): ${realExisting.map((c) => `${c.id} ("${c.name}", role: ${c.role})`).join('; ')}`
-    : 'Fresh Cast Required: Read the ENTIRE script and extract every distinct person, animal, named fictional character, historical figure, modern public figure, and unnamed individual who must be individually visible or has a recurring story role. There is NO fixed cast-size limit: do not stop after a few characters and do not omit a person just because they appear briefly. Use one reusable character entry for each distinct individual; do not create a separate entry for each member of a crowd or army because those are staged through crowds[]. Give each an explicit stable slug id, exact display name (use a descriptive role name for unnamed people), story role, the closest available outfit preset, and a custom appearance. Mark identityType as "named" for specifically named/identifiable figures and "unnamed" for generic people. For a named real person, preserve the actual identity (never rename them to a generic archetype) and write a detailed visualDescription of recognisable physical traits, hair/facial hair, signature clothing, accessories, and historically appropriate era. For fictional figures, use their established visual traits when known. For unnamed figures, invent a plausible design grounded in the script. Add aliases for references and pronouns only when useful. Return visualDescription for EVERY character so the image model can create a matching character model. Animal species must be explicit in appearance.species; rulers/emperors should have appropriate regalia rather than being silently replaced by a generic townsfolk.';
+    : 'Fresh Cast Required: Read the ENTIRE script and extract every distinct person, animal, named fictional character, historical figure, modern public figure, and unnamed individual who must be individually visible or has a recurring story role. There is NO fixed cast-size limit: do not stop after a few characters and do not omit a person just because they appear briefly. Use one reusable character entry for each distinct individual; do not create a separate entry for each member of a crowd or army because those are staged through crowds[]. Give each an explicit stable slug id, exact display name (use a descriptive role name for unnamed people), story role, the closest available outfit preset, and a complete custom appearance (hex colors for topColor, pantsColor/dressColor, skinColor, hairColor, beardColor, plus hat, build, ageRange, glasses, and hasMoustache so the animated vector toon actor matches across every shot while any generated image serves as an identity reference). Mark identityType as "named" for specifically named/identifiable figures and "unnamed" for generic people. For a named real person, preserve the actual identity (never rename them to a generic archetype) and write a detailed visualDescription of recognisable physical traits, hair/facial hair, signature clothing, accessories, and historically appropriate era. For fictional figures, use their established visual traits when known. For unnamed figures, invent a plausible design grounded in the script. Add aliases for references and pronouns only when useful. Return visualDescription for EVERY character so both the vector actor and reference model sheet stay consistent. Animal species must be explicit in appearance.species; rulers/emperors should have appropriate regalia rather than being silently replaced by a generic townsfolk.';
 
   const formatSentenceRequirements = (windows: PhraseWindow[], analyses: SentenceVisualAnalysis[]) =>
     windows
@@ -1212,7 +1209,9 @@ export async function generateShotPlan(params: {
           .join('\n')}\n`
       : '';
 
-    const rangeLabel = `${batchWindows[0].index}..${batchWindows[batchWindows.length - 1].index}`;
+    const rangeLabel = batchWindows.length
+      ? `${batchWindows[0].index}..${batchWindows[batchWindows.length - 1].index}`
+      : '0..0';
 
     return withGeminiRetry(
       `generateShotPlan[${rangeLabel}]`,
@@ -1230,7 +1229,7 @@ ${params.script}
 ${activeBiomePrompt}
 Total Frames: ${totalFrames} at ${fps} FPS.
 Cast Guidance: ${lockedCastPrompt}
-${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${referenceStyleBlock}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${repairBlock}
+${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${repairBlock}
 Phrase Windows & Sentence-Level Visual Requirements (produce EXACTLY 1 shot for EACH index listed below; keep each index number exact):
 ${formatSentenceRequirements(batchWindows, deterministicAnalyses)}
 
@@ -1576,6 +1575,7 @@ Return a single JSON object containing { shot } with index=${shotIndex}. Respect
     prop: a.prop,
     swirl: a.swirl,
     lipSync: a.lipSync,
+    ...(a.characterRenderMode ? { characterRenderMode: a.characterRenderMode } : {}),
   }));
 
   const mergedBase: ShotSpec = sanitizeShotSpec(

@@ -1,6 +1,7 @@
 import type {
   CharacterDef,
   CharacterOutfit,
+  CharacterRenderMode,
   CrowdFormationSpec,
   EnvironmentBiome,
   LightPresetId,
@@ -9,6 +10,10 @@ import type {
   ShotSpec,
   TimingSummary,
 } from '../shared/types';
+import {
+  resolveCharacterRenderMode,
+  resolveConsistentCharacterOutfit,
+} from './characterAppearance';
 import {
   FALGUNI,
   KID_BIHAR,
@@ -387,6 +392,7 @@ export interface FrameActor {
   outfitKey?: string;
   modelImageUrl?: string;
   rigMode?: '3d' | '2d';
+  characterRenderMode?: CharacterRenderMode;
   pos: [number, number];
   dir?: [number, number];
   y?: number;
@@ -1125,8 +1131,15 @@ export function compileShotPlanFrameState(plan: ShotPlan, f: number, timing?: Ti
             {
               id: `${ch.id}_0`,
               kind: 'front',
-              outfit: ch.outfit,
+              outfit: resolveConsistentCharacterOutfit(ch),
               outfitKey: ch.outfitKey,
+              modelImageUrl: ch.modelImageUrl,
+              rigMode: '2d',
+              characterRenderMode: resolveCharacterRenderMode(
+                undefined,
+                ch.characterRenderMode,
+                plan.characterRenderMode
+              ),
               pos: [ax, az],
               opts: { mode: 'stand', expr: 'calm', seed: ch.seed, light: -2.2 },
             },
@@ -1169,7 +1182,11 @@ export function compileShotPlanFrameForShotIndex(
 
   const L = LIGHT_PRESETS[shot.lighting] || LIGHT_PRESETS.day;
   const charMap = new Map<string, CharacterDef>();
-  for (const c of plan.characters) charMap.set(c.id, c);
+  const resolvedOutfitByCharId = new Map<string, CharacterOutfit>();
+  for (const c of plan.characters) {
+    charMap.set(c.id, c);
+    resolvedOutfitByCharId.set(c.id, resolveConsistentCharacterOutfit(c));
+  }
 
   const kicks: { f: number; a?: number }[] = [];
   const fx: FrameFx[] = [];
@@ -1291,7 +1308,9 @@ export function compileShotPlanFrameForShotIndex(
   for (let idx = 0; idx < resolvedPlacements.length; idx++) {
     const item = resolvedPlacements[idx];
     const { act, ch, travel } = item;
-    const outfit: CharacterOutfit = ch?.outfit || { jacket: '#3d6ea8', pants: '#2d3546', hat: 'hair', hair: '#2f241f' };
+    const outfit: CharacterOutfit = ch
+      ? resolvedOutfitByCharId.get(ch.id) || resolveConsistentCharacterOutfit(ch)
+      : { jacket: '#3d6ea8', pants: '#2d3546', hat: 'hair', hair: '#2f241f' };
     const seed = ch?.seed ?? idx * 7 + 3;
     const scale = act.scale ?? 1;
     const dlgState = dialogueStates[idx];
@@ -1598,6 +1617,11 @@ export function compileShotPlanFrameForShotIndex(
       outfitKey: ch?.outfitKey || outfit.presetId || 'custom',
       modelImageUrl: ch?.modelImageUrl,
       rigMode: '2d',
+      characterRenderMode: resolveCharacterRenderMode(
+        act.characterRenderMode,
+        ch?.characterRenderMode,
+        plan.characterRenderMode
+      ),
       pos: [x, z],
       dir: [dirX, dirZ],
       carriedObjectId: inter.hasCarriedObject ? inter.objectId : undefined,

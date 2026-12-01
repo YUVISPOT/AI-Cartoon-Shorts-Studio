@@ -163,7 +163,7 @@
 
         if (st.dependencies) {
           const b = st.dependencies.items.find((i) => i.id === 'blender');
-          setBadge('sDeps', b && b.found ? 'BLENDER OK' : 'WEBGL FALLBACK', b && b.found ? 'ok' : 'wait');
+          setBadge('sDeps', b && b.found ? 'BLENDER OK' : 'BLENDER OPTIONAL', b && b.found ? 'ok' : 'wait');
         }
 
         if (st.bridge && st.bridge.running) setBadge('sBridge', 'READY :' + st.bridge.port, 'ok');

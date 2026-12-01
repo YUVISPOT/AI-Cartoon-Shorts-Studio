@@ -50,7 +50,8 @@ export async function probeLocalBridgeFromBrowser(
   bridgeUrl = DEFAULT_LOCAL_BRIDGE_URL,
   refreshHardware = false
 ): Promise<BrowserBridgeProbeResult> {
-  const url = `${bridgeUrl.replace(/\/$/, '')}/health${refreshHardware ? '?refresh=1' : ''}`;
+  const base = String(bridgeUrl || DEFAULT_LOCAL_BRIDGE_URL).replace(/\/$/, '');
+  const url = `${base}/health${refreshHardware ? '?refresh=1' : ''}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 2200);
   try {
@@ -71,7 +72,7 @@ export async function probeLocalBridgeFromBrowser(
     let verifiedToken = false;
     if (token) {
       try {
-        const stResp = await fetch(`${bridgeUrl.replace(/\/$/, '')}/status`, {
+        const stResp = await fetch(`${base}/status`, {
           mode: 'cors',
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -148,7 +149,7 @@ export async function pairLocalBridgeFromBrowser(
   code: string,
   bridgeUrl = DEFAULT_LOCAL_BRIDGE_URL
 ): Promise<{ ok: boolean; hardware: LocalBridgeHardwareInfo }> {
-  const base = bridgeUrl.replace(/\/$/, '');
+  const base = String(bridgeUrl || DEFAULT_LOCAL_BRIDGE_URL).replace(/\/$/, '');
   const resp = await fetch(`${base}/pair`, {
     method: 'POST',
     mode: 'cors',
@@ -177,7 +178,8 @@ export async function cancelBrowserLocalBridgeJob(
 ): Promise<void> {
   const token = getStoredLocalBridgeToken();
   if (!token || !jobId) return;
-  await fetch(`${bridgeUrl.replace(/\/$/, '')}/jobs/${encodeURIComponent(jobId)}/cancel`, {
+  const base = String(bridgeUrl || DEFAULT_LOCAL_BRIDGE_URL).replace(/\/$/, '');
+  await fetch(`${base}/jobs/${encodeURIComponent(jobId)}/cancel`, {
     method: 'POST',
     mode: 'cors',
     headers: { Authorization: `Bearer ${token}` },
@@ -192,8 +194,8 @@ export async function runBrowserMediatedLocalBlenderRender(params: {
   onJobState?: (job: LocalBridgeJobState, phase: 'rendering' | 'uploading_frames') => void;
   onProjectUpdate?: (project: Project) => void;
 }): Promise<Project> {
-  const { projectId, config, bridgeUrl = DEFAULT_LOCAL_BRIDGE_URL, signal, onJobState, onProjectUpdate } = params;
-  const base = bridgeUrl.replace(/\/$/, '');
+  const { projectId, config, signal, onJobState, onProjectUpdate } = params;
+  const base = String(params.bridgeUrl || DEFAULT_LOCAL_BRIDGE_URL).replace(/\/$/, '');
   const token = getStoredLocalBridgeToken();
   if (!token) {
     throw new Error('Local Blender Bridge is not paired in this browser. Enter the 6-character pairing code first.');
@@ -228,6 +230,7 @@ export async function runBrowserMediatedLocalBlenderRender(params: {
       samples: config.samples,
       device: config.device,
       resolution: config.resolution,
+      frameStep: config.frameStep ?? 2,
       manifest,
     }),
   });
@@ -243,7 +246,7 @@ export async function runBrowserMediatedLocalBlenderRender(params: {
     let completedJob: LocalBridgeJobState | null = null;
     while (true) {
       if (signal?.aborted) {
-        await cancelBrowserLocalBridgeJob(bridgeJobId, bridgeUrl);
+        await cancelBrowserLocalBridgeJob(bridgeJobId, base);
         await api.updateProjectLocalBlenderStatus(projectId, {
           state: 'cancelled',
           stageLabel: 'Local Blender render cancelled.',
@@ -291,7 +294,7 @@ export async function runBrowserMediatedLocalBlenderRender(params: {
     }
 
     const totalFrames = completedJob.totalFrames;
-    const batchSize = 60;
+    const batchSize = 240;
     let start = 0;
     let batchIndex = 0;
     let published = p0;

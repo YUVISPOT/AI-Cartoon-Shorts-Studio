@@ -48,18 +48,3 @@ npm run desktop:compile # Compile Electron main, preload, and server bundles
 
 Project state, audio stems, stills, cached frames, and exported MP4 files are stored under `userData/studio-data/projects/` (or local `data/projects/` in web dev mode). Access your data folder instantly via the application menu or Desktop Settings modal.
 
-
-## Reference look ("ink explainer")
-
-`artDirection.visualStyle = 'ink_explainer_3d'` (default for NEW projects; selectable on Stage 4) enables:
-
-- `src/engine/referenceStyle.ts` — re-cuts the shot plan: beats <= 3.4 s, varied shot scale, always-moving camera,
-  DOF on close-ups, lighting that follows night/morning cues, explosion/burst fx hints. Never splits dialogue shots.
-- One-word `word_pop` captions at ~70 % frame height (`captionStyleForPlan`).
-- A reference-style block in the Gemini shot-plan prompt.
-- Fortress props: `stone_wall`, `gate_arch`, `pagoda_roof`, `arrow_cart` (82 arrows), `torch` (`src/engine/fortressProps.ts`).
-
-Status: pure logic is unit-tested (`tsx --test src/engine/referenceStyle.test.ts src/shared/wordPopCaptions.test.ts`).
-Fortress props, the Stage 4 selector and the server wiring were written without a renderer or dependencies available —
-run `bun run lint`, `bun test`, and render a sample before relying on them. Not yet built: arrow-burst / fireball / rain
-effects, a fortress biome (props currently sit on the existing biomes), shielded soldier crowds.

@@ -59,15 +59,19 @@ export default function App() {
     void loadAll();
   }, [loadAll]);
 
-  // Poll active project render progress while rendering or auto-producing
+  // Poll active project render progress while rendering, auto-producing, or running Autonomous QC
   const renderState = activeProject?.render.state;
+  const isPipelineRunning = Boolean(activeProject?.pipelineState?.stages?.some((s) => s.status === 'running'));
+  const isAutoQcRunning = Boolean(activeProject?.autonomousQc?.active);
   const isRendering =
     renderState === 'audio' ||
     renderState === 'planning' ||
     renderState === 'stills' ||
     renderState === 'frames' ||
     renderState === 'muxing' ||
-    renderState === 'qa';
+    renderState === 'qa' ||
+    isPipelineRunning ||
+    isAutoQcRunning;
 
   useEffect(() => {
     const projectId = activeProject?.id;
@@ -420,34 +424,57 @@ export default function App() {
   };
 
   // Stage 6 actions
-  const handleStartRender = async (resolution: '1080x1920' | '540x960', allowInstrumental: boolean) => {
+  const handleStartRender = async (
+    resolution: '1080x1920' | '540x960',
+    allowInstrumental: boolean,
+    renderMode: 'local_blender' | 'cloud' = 'local_blender'
+  ) => {
     if (!activeProject) return false;
     return withErrorBoundary(async () => {
-      try {
-        const srv = await api.localBridgeStatus();
-        if (srv.settings.autoRenderEnabled && !(srv.probe.reachable && srv.serverPaired)) {
-          const br = await probeLocalBridgeFromBrowser(srv.settings.bridgeUrl, false);
-          if (br.reachable && br.verifiedToken) {
-            const updated = await runBrowserMediatedLocalBlenderRender({
-              projectId: activeProject.id,
-              config: {
+      if (renderMode === 'local_blender') {
+        let shouldUseBrowserBridge = false;
+        let bridgeCfg: BlenderRenderConfig | null = null;
+        let bridgeUrl = '';
+        try {
+          const srv = await api.localBridgeStatus();
+          if (!(srv.probe.reachable && srv.serverPaired)) {
+            const br = await probeLocalBridgeFromBrowser(srv.settings.bridgeUrl, false);
+            if (br.reachable && br.verifiedToken) {
+              shouldUseBrowserBridge = true;
+              bridgeUrl = srv.settings.bridgeUrl;
+              bridgeCfg = {
                 engine: srv.settings.engine,
                 qualityPreset: srv.settings.qualityPreset,
                 samples: srv.settings.samples,
                 device: srv.settings.device,
                 resolution: srv.settings.resolution,
-              },
-              bridgeUrl: srv.settings.bridgeUrl,
-              onProjectUpdate: syncUpdated,
-            });
-            syncUpdated(updated);
-            return;
+              };
+            }
           }
+        } catch {
+          // Probe errors are handled by explicit server-side Blender error reporting
         }
-      } catch {
-        // Fall through to server auto dispatch (server bridge or Cloud WebGL fallback)
+        if (shouldUseBrowserBridge && bridgeCfg) {
+          const updated = await runBrowserMediatedLocalBlenderRender({
+            projectId: activeProject.id,
+            config: bridgeCfg,
+            bridgeUrl,
+            onProjectUpdate: syncUpdated,
+          });
+          syncUpdated(updated);
+          return;
+        }
       }
-      await api.startRender(activeProject.id, { resolution, allowInstrumental, renderMode: 'auto' });
+      await api.startRender(activeProject.id, { resolution, allowInstrumental, renderMode });
+      const fresh = await api.getProject(activeProject.id);
+      syncUpdated(fresh);
+    });
+  };
+
+  const handleResumeRender = async (allowInstrumental: boolean) => {
+    if (!activeProject) return false;
+    return withErrorBoundary(async () => {
+      await api.resumeRender(activeProject.id, allowInstrumental);
       const fresh = await api.getProject(activeProject.id);
       syncUpdated(fresh);
     });
@@ -591,6 +618,7 @@ export default function App() {
                 onGenerateTts={handleGenerateTts}
                 onUploadVoice={handleUploadVoice}
                 onMixAudio={handleMixAudio}
+                onProjectUpdate={syncUpdated}
                 onAdvance={() => handleSelectStage(4)}
               />
             ) : activeStage === 4 ? (
@@ -615,6 +643,7 @@ export default function App() {
               <StageExport
                 project={activeProject}
                 onStartRender={handleStartRender}
+                onResumeRender={handleResumeRender}
                 onQueueBlenderRender={handleQueueBlenderRender}
                 onImportBlenderRender={handleImportBlenderRender}
                 onCancelRender={handleCancelRender}

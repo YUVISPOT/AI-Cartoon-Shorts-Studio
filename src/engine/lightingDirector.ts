@@ -378,14 +378,14 @@ export function directShotLighting(params: {
   const desiredShadowRes =
     profile === 'cinematic'
       ? isSoftwareGl
-        ? 2048
+        ? 768
         : 4096
       : profile === 'balanced'
-        ? viewportWidth <= 420 && isSoftwareGl
-          ? 1024
+        ? isSoftwareGl
+          ? 512
           : 2048
-        : viewportWidth <= 540
-          ? 1024
+        : isSoftwareGl
+          ? 512
           : 1536;
   const shadowMapSize = Math.min(desiredShadowRes, maxTextureSize);
   const shadowBlurRadius = clamp(
@@ -406,7 +406,7 @@ export function directShotLighting(params: {
   const fogFactor = clamp(envArt.fogDensity * 0.9, 0.35, 1.6);
 
   const volumetricStrength =
-    profile === 'performance'
+    profile === 'performance' || isSoftwareGl
       ? 0
       : clamp(
           userVol * (isIndoor ? indoorBeam : weatherFactor * viewAlign) * (0.65 + 0.35 * fogFactor) * (profile === 'cinematic' ? 1.15 : 0.88),
@@ -428,7 +428,7 @@ export function directShotLighting(params: {
 
   // 8. SSAO, Bloom, Environment IBL, Exposure, Vignette
   const aoStrength =
-    profile === 'performance'
+    profile === 'performance' || isSoftwareGl
       ? 0
       : clamp(userAo * (isIndoor ? 1.12 : isNight ? 0.92 : 1.0) * (profile === 'cinematic' ? 1.12 : 0.92), 0, 1.25);
   const aoRadius = isIndoor ? 0.95 : camDist < 9 ? 0.75 : 1.25;
@@ -436,11 +436,13 @@ export function directShotLighting(params: {
   const bloomStrength =
     profile === 'performance'
       ? 0
-      : clamp(
-          userBloom * (isGolden ? 1.18 : isNight ? 1.15 : isIndoor ? 1.08 : 0.82) * emo.bloomMult * (profile === 'cinematic' ? 1.12 : 0.9),
-          0,
-          0.95
-        );
+      : isSoftwareGl
+        ? clamp(userBloom * 0.4 * emo.bloomMult, 0, 0.3)
+        : clamp(
+            userBloom * (isGolden ? 1.18 : isNight ? 1.15 : isIndoor ? 1.08 : 0.82) * emo.bloomMult * (profile === 'cinematic' ? 1.12 : 0.9),
+            0,
+            0.95
+          );
   const bloomThreshold = isNight ? 0.94 : isGolden ? 1.04 : 1.16;
 
   const envIntensity = clamp(

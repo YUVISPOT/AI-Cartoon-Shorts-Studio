@@ -7,6 +7,8 @@ files:
   - dist/**/*
   - dist-electron/**/*
   - package.json
+  - '!node_modules/**/*'
+  - node_modules/playwright-core/**/*
 asarUnpack:
   - dist-electron/**
   - node_modules/playwright-core/**
@@ -25,6 +27,9 @@ win:
       arch:
         - x64
     - target: portable
+      arch:
+        - x64
+    - target: zip
       arch:
         - x64
   icon: build/icon.ico

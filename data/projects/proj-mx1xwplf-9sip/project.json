@@ -1,0 +1,3410 @@
+{
+  "id": "proj-mx1xwplf-9sip",
+  "title": "Auto-Produced Short",
+  "genre": "Custom Script",
+  "targetDurationSec": 34.4,
+  "createdAt": "2026-11-29T14:34:06.867Z",
+  "updatedAt": "2026-11-29T14:50:27.762Z",
+  "stage": 6,
+  "selectedIdea": null,
+  "ideas": [],
+  "script": "In eighteen fifty-nine, America and Britain nearly went to war over a pig. It wandered into an American farmer's potato patch, and he shot it. The pig belonged to a British company. Both nations claimed the island. Soldiers arrived. Then warships. Then more soldiers. For twelve years, two armies camped on one island, glaring at each other. In the end, a German emperor settled it with a signature. And the only casualty of the whole war? The pig.",
+  "scriptApproved": true,
+  "visualPlanSummary": "",
+  "audio": {
+    "mode": "tts",
+    "voiceName": "Charon",
+    "voiceStyle": "Warm, expressive cartoon storyteller",
+    "elevenlabsVoiceId": "JBFqnCBsd6RMkjVDRZzb",
+    "elevenlabsModelId": "eleven_multilingual_v2",
+    "musicEnabled": true,
+    "sfxEnabled": true,
+    "musicMood": "folk_march",
+    "hasVoiceAudio": true,
+    "hasMixedAudio": true,
+    "voiceFileName": "gemini-tts-narration.wav",
+    "voiceDurationSec": 34.4,
+    "mixReport": {
+      "voiceLufs": -17.16,
+      "voicePeakDbfs": -4.42,
+      "musicRelDb": -6,
+      "sfxRelDb": -9.76,
+      "sfxPeakRatio": 0.7,
+      "mixLufs": -16.54,
+      "masterLufs": -14.06,
+      "masterTruePeakDbtp": -1.3
+    }
+  },
+  "timing": {
+    "duration": 34.4,
+    "frames": 1032,
+    "segments": [
+      [
+        0,
+        1.55
+      ],
+      [
+        1.86,
+        5.26
+      ],
+      [
+        5.53,
+        6.12
+      ],
+      [
+        6.66,
+        9.91
+      ],
+      [
+        10.21,
+        11.1
+      ],
+      [
+        11.81,
+        13.950000000000001
+      ],
+      [
+        14.51,
+        16.330000000000002
+      ],
+      [
+        16.81,
+        17.84
+      ],
+      [
+        18.150000000000002,
+        20.69
+      ],
+      [
+        21.3,
+        22.48
+      ],
+      [
+        22.77,
+        25.27
+      ],
+      [
+        25.59,
+        26.68
+      ],
+      [
+        27.61,
+        28.02
+      ],
+      [
+        28.36,
+        30.55
+      ],
+      [
+        31.17,
+        32.93
+      ],
+      [
+        33.59,
+        34.03
+      ]
+    ],
+    "thresholdDb": -41.4,
+    "rateSylPerSec": 4.37,
+    "cost": 10.49,
+    "words": [
+      {
+        "word": "In",
+        "start": 0,
+        "end": 0.258,
+        "f": 0
+      },
+      {
+        "word": "eighteen",
+        "start": 0.258,
+        "end": 0.775,
+        "f": 8
+      },
+      {
+        "word": "fifty-nine,",
+        "start": 0.775,
+        "end": 1.55,
+        "f": 23
+      },
+      {
+        "word": "America",
+        "start": 1.86,
+        "end": 2.857,
+        "f": 56
+      },
+      {
+        "word": "and",
+        "start": 2.857,
+        "end": 3.107,
+        "f": 86
+      },
+      {
+        "word": "Britain",
+        "start": 3.107,
+        "end": 3.606,
+        "f": 93
+      },
+      {
+        "word": "nearly",
+        "start": 3.606,
+        "end": 4.104,
+        "f": 108
+      },
+      {
+        "word": "went",
+        "start": 4.104,
+        "end": 4.354,
+        "f": 123
+      },
+      {
+        "word": "to",
+        "start": 4.354,
+        "end": 4.603,
+        "f": 131
+      },
+      {
+        "word": "war",
+        "start": 4.603,
+        "end": 4.853,
+        "f": 138
+      },
+      {
+        "word": "over",
+        "start": 4.853,
+        "end": 5.621,
+        "f": 146
+      },
+      {
+        "word": "a",
+        "start": 5.621,
+        "end": 5.871,
+        "f": 169
+      },
+      {
+        "word": "pig.",
+        "start": 5.871,
+        "end": 6.12,
+        "f": 176
+      },
+      {
+        "word": "It",
+        "start": 6.66,
+        "end": 6.863,
+        "f": 200
+      },
+      {
+        "word": "wandered",
+        "start": 6.863,
+        "end": 7.269,
+        "f": 206
+      },
+      {
+        "word": "into",
+        "start": 7.269,
+        "end": 7.676,
+        "f": 218
+      },
+      {
+        "word": "an",
+        "start": 7.676,
+        "end": 7.879,
+        "f": 230
+      },
+      {
+        "word": "American",
+        "start": 7.879,
+        "end": 8.691,
+        "f": 236
+      },
+      {
+        "word": "farmer's",
+        "start": 8.691,
+        "end": 9.098,
+        "f": 261
+      },
+      {
+        "word": "potato",
+        "start": 9.098,
+        "end": 9.707,
+        "f": 273
+      },
+      {
+        "word": "patch,",
+        "start": 9.707,
+        "end": 9.91,
+        "f": 291
+      },
+      {
+        "word": "and",
+        "start": 10.21,
+        "end": 10.433,
+        "f": 306
+      },
+      {
+        "word": "he",
+        "start": 10.433,
+        "end": 10.655,
+        "f": 313
+      },
+      {
+        "word": "shot",
+        "start": 10.655,
+        "end": 10.877,
+        "f": 320
+      },
+      {
+        "word": "it.",
+        "start": 10.877,
+        "end": 11.1,
+        "f": 326
+      },
+      {
+        "word": "The",
+        "start": 11.81,
+        "end": 12.005,
+        "f": 354
+      },
+      {
+        "word": "pig",
+        "start": 12.005,
+        "end": 12.199,
+        "f": 360
+      },
+      {
+        "word": "belonged",
+        "start": 12.199,
+        "end": 12.588,
+        "f": 366
+      },
+      {
+        "word": "to",
+        "start": 12.588,
+        "end": 12.783,
+        "f": 378
+      },
+      {
+        "word": "a",
+        "start": 12.783,
+        "end": 12.977,
+        "f": 383
+      },
+      {
+        "word": "British",
+        "start": 12.977,
+        "end": 13.366,
+        "f": 389
+      },
+      {
+        "word": "company.",
+        "start": 13.366,
+        "end": 13.95,
+        "f": 401
+      },
+      {
+        "word": "Both",
+        "start": 14.51,
+        "end": 14.77,
+        "f": 435
+      },
+      {
+        "word": "nations",
+        "start": 14.77,
+        "end": 15.29,
+        "f": 443
+      },
+      {
+        "word": "claimed",
+        "start": 15.29,
+        "end": 15.55,
+        "f": 459
+      },
+      {
+        "word": "the",
+        "start": 15.55,
+        "end": 15.81,
+        "f": 467
+      },
+      {
+        "word": "island.",
+        "start": 15.81,
+        "end": 16.33,
+        "f": 474
+      },
+      {
+        "word": "Soldiers",
+        "start": 16.81,
+        "end": 17.325,
+        "f": 504
+      },
+      {
+        "word": "arrived.",
+        "start": 17.325,
+        "end": 17.84,
+        "f": 520
+      },
+      {
+        "word": "Then",
+        "start": 18.15,
+        "end": 18.997,
+        "f": 545
+      },
+      {
+        "word": "warships.",
+        "start": 18.997,
+        "end": 20.69,
+        "f": 570
+      },
+      {
+        "word": "Then",
+        "start": 21.3,
+        "end": 21.595,
+        "f": 639
+      },
+      {
+        "word": "more",
+        "start": 21.595,
+        "end": 21.89,
+        "f": 648
+      },
+      {
+        "word": "soldiers.",
+        "start": 21.89,
+        "end": 22.48,
+        "f": 657
+      },
+      {
+        "word": "For",
+        "start": 22.77,
+        "end": 23.02,
+        "f": 683
+      },
+      {
+        "word": "twelve",
+        "start": 23.02,
+        "end": 23.27,
+        "f": 691
+      },
+      {
+        "word": "years,",
+        "start": 23.27,
+        "end": 23.52,
+        "f": 698
+      },
+      {
+        "word": "two",
+        "start": 23.52,
+        "end": 23.77,
+        "f": 706
+      },
+      {
+        "word": "armies",
+        "start": 23.77,
+        "end": 24.02,
+        "f": 713
+      },
+      {
+        "word": "camped",
+        "start": 24.02,
+        "end": 24.27,
+        "f": 721
+      },
+      {
+        "word": "on",
+        "start": 24.27,
+        "end": 24.52,
+        "f": 728
+      },
+      {
+        "word": "one",
+        "start": 24.52,
+        "end": 24.77,
+        "f": 736
+      },
+      {
+        "word": "island,",
+        "start": 24.77,
+        "end": 25.27,
+        "f": 743
+      },
+      {
+        "word": "glaring",
+        "start": 25.59,
+        "end": 25.953,
+        "f": 768
+      },
+      {
+        "word": "at",
+        "start": 25.953,
+        "end": 26.135,
+        "f": 779
+      },
+      {
+        "word": "each",
+        "start": 26.135,
+        "end": 26.317,
+        "f": 784
+      },
+      {
+        "word": "other.",
+        "start": 26.317,
+        "end": 26.68,
+        "f": 790
+      },
+      {
+        "word": "In",
+        "start": 27.61,
+        "end": 27.747,
+        "f": 828
+      },
+      {
+        "word": "the",
+        "start": 27.747,
+        "end": 27.883,
+        "f": 832
+      },
+      {
+        "word": "end,",
+        "start": 27.883,
+        "end": 28.02,
+        "f": 837
+      },
+      {
+        "word": "a",
+        "start": 28.36,
+        "end": 28.528,
+        "f": 851
+      },
+      {
+        "word": "German",
+        "start": 28.528,
+        "end": 28.865,
+        "f": 856
+      },
+      {
+        "word": "emperor",
+        "start": 28.865,
+        "end": 29.371,
+        "f": 866
+      },
+      {
+        "word": "settled",
+        "start": 29.371,
+        "end": 29.539,
+        "f": 881
+      },
+      {
+        "word": "it",
+        "start": 29.539,
+        "end": 29.708,
+        "f": 886
+      },
+      {
+        "word": "with",
+        "start": 29.708,
+        "end": 29.876,
+        "f": 891
+      },
+      {
+        "word": "a",
+        "start": 29.876,
+        "end": 30.045,
+        "f": 896
+      },
+      {
+        "word": "signature.",
+        "start": 30.045,
+        "end": 30.55,
+        "f": 901
+      },
+      {
+        "word": "And",
+        "start": 31.17,
+        "end": 31.317,
+        "f": 935
+      },
+      {
+        "word": "the",
+        "start": 31.317,
+        "end": 31.463,
+        "f": 940
+      },
+      {
+        "word": "only",
+        "start": 31.463,
+        "end": 31.757,
+        "f": 944
+      },
+      {
+        "word": "casualty",
+        "start": 31.757,
+        "end": 32.197,
+        "f": 953
+      },
+      {
+        "word": "of",
+        "start": 32.197,
+        "end": 32.343,
+        "f": 966
+      },
+      {
+        "word": "the",
+        "start": 32.343,
+        "end": 32.49,
+        "f": 970
+      },
+      {
+        "word": "whole",
+        "start": 32.49,
+        "end": 32.783,
+        "f": 975
+      },
+      {
+        "word": "war?",
+        "start": 32.783,
+        "end": 32.93,
+        "f": 984
+      },
+      {
+        "word": "The",
+        "start": 33.59,
+        "end": 33.81,
+        "f": 1008
+      },
+      {
+        "word": "pig.",
+        "start": 33.81,
+        "end": 34.03,
+        "f": 1014
+      }
+    ],
+    "phrases": [
+      {
+        "text": "In eighteen fifty-nine,",
+        "start": 0,
+        "end": 1.55,
+        "f0": 0,
+        "f1": 47,
+        "segments": [
+          0,
+          1
+        ]
+      },
+      {
+        "text": "America and Britain nearly went to war over a pig.",
+        "start": 1.86,
+        "end": 6.12,
+        "f0": 56,
+        "f1": 184,
+        "segments": [
+          1,
+          3
+        ]
+      },
+      {
+        "text": "It wandered into an American farmer's potato patch,",
+        "start": 6.66,
+        "end": 9.91,
+        "f0": 200,
+        "f1": 297,
+        "segments": [
+          3,
+          4
+        ]
+      },
+      {
+        "text": "and he shot it.",
+        "start": 10.21,
+        "end": 11.1,
+        "f0": 306,
+        "f1": 333,
+        "segments": [
+          4,
+          5
+        ]
+      },
+      {
+        "text": "The pig belonged to a British company.",
+        "start": 11.81,
+        "end": 13.95,
+        "f0": 354,
+        "f1": 419,
+        "segments": [
+          5,
+          6
+        ]
+      },
+      {
+        "text": "Both nations claimed the island.",
+        "start": 14.51,
+        "end": 16.33,
+        "f0": 435,
+        "f1": 490,
+        "segments": [
+          6,
+          7
+        ]
+      },
+      {
+        "text": "Soldiers arrived.",
+        "start": 16.81,
+        "end": 17.84,
+        "f0": 504,
+        "f1": 535,
+        "segments": [
+          7,
+          8
+        ]
+      },
+      {
+        "text": "Then warships.",
+        "start": 18.15,
+        "end": 20.69,
+        "f0": 545,
+        "f1": 621,
+        "segments": [
+          8,
+          9
+        ]
+      },
+      {
+        "text": "Then more soldiers.",
+        "start": 21.3,
+        "end": 22.48,
+        "f0": 639,
+        "f1": 674,
+        "segments": [
+          9,
+          10
+        ]
+      },
+      {
+        "text": "For twelve years,",
+        "start": 22.77,
+        "end": 23.52,
+        "f0": 683,
+        "f1": 706,
+        "segments": [
+          10,
+          11
+        ]
+      },
+      {
+        "text": "two armies camped on one island,",
+        "start": 23.52,
+        "end": 25.27,
+        "f0": 706,
+        "f1": 758,
+        "segments": [
+          10,
+          11
+        ]
+      },
+      {
+        "text": "glaring at each other.",
+        "start": 25.59,
+        "end": 26.68,
+        "f0": 768,
+        "f1": 800,
+        "segments": [
+          11,
+          12
+        ]
+      },
+      {
+        "text": "In the end,",
+        "start": 27.61,
+        "end": 28.02,
+        "f0": 828,
+        "f1": 841,
+        "segments": [
+          12,
+          13
+        ]
+      },
+      {
+        "text": "a German emperor settled it with a signature.",
+        "start": 28.36,
+        "end": 30.55,
+        "f0": 851,
+        "f1": 917,
+        "segments": [
+          13,
+          14
+        ]
+      },
+      {
+        "text": "And the only casualty of the whole war?",
+        "start": 31.17,
+        "end": 32.93,
+        "f0": 935,
+        "f1": 988,
+        "segments": [
+          14,
+          15
+        ]
+      },
+      {
+        "text": "The pig.",
+        "start": 33.59,
+        "end": 34.03,
+        "f0": 1008,
+        "f1": 1021,
+        "segments": [
+          15,
+          16
+        ]
+      }
+    ],
+    "alignmentEngine": "rms_syllable_dp"
+  },
+  "shotPlan": {
+    "biome": "island_coast",
+    "fps": 30,
+    "totalFrames": 1032,
+    "twistFrame": 926,
+    "musicMood": "folk_march",
+    "characters": [
+      {
+        "id": "pig_1",
+        "name": "The Pig",
+        "role": "The Casualty",
+        "seed": 3,
+        "outfitKey": "pig",
+        "useExtendedBody": false,
+        "outfit": {
+          "species": "pig",
+          "skin": "#f7b0be",
+          "jacket": "#f7b0be",
+          "pants": "#f7b0be",
+          "boots": "#d66f85",
+          "belly": "#fad4dc",
+          "muzzle": "#f28ca2",
+          "ear": "#f28ca2",
+          "hat": "none",
+          "presetId": "pig"
+        },
+        "visualDescription": "A plump, pink, cartoonish farm pig with a slight smudge of dirt on its snout.",
+        "identityType": "unnamed"
+      },
+      {
+        "id": "farmer_1",
+        "name": "American Farmer",
+        "role": "Farmer",
+        "seed": 10,
+        "outfitKey": "historic_civilian_m",
+        "useExtendedBody": false,
+        "outfit": {
+          "jacket": "#6b4f3a",
+          "pants": "#2f2b28",
+          "hat": "straw_hat",
+          "cap": "#4b382a",
+          "belt": "#2a221c",
+          "buttons": "#9c7c54",
+          "presetId": "historic_civilian_m",
+          "species": "human",
+          "build": "adult"
+        },
+        "visualDescription": "A gritty 1850s American farmer wearing a simple linen shirt, suspenders, and a weathered straw hat.",
+        "identityType": "unnamed"
+      },
+      {
+        "id": "emperor_1",
+        "name": "Kaiser Wilhelm I",
+        "role": "German Emperor",
+        "seed": 17,
+        "outfitKey": "king_royal",
+        "useExtendedBody": false,
+        "outfit": {
+          "build": "adult",
+          "jacket": "#7c2d6e",
+          "pants": "#34243e",
+          "sash": "#eab308",
+          "hat": "pickelhaube",
+          "beard": "#e5e0d5",
+          "beardSize": 1.2,
+          "moustache": "#e5e0d5",
+          "buttons": "#fbbf24",
+          "presetId": "king_royal",
+          "species": "human"
+        },
+        "visualDescription": "An elderly dignified German Emperor with a magnificent white handlebar mustache and a spiked pickelhaube helmet.",
+        "identityType": "named"
+      }
+    ],
+    "shots": [
+      {
+        "id": "shot_1",
+        "index": 0,
+        "title": "Intro",
+        "startFrame": 0,
+        "endFrame": 52,
+        "narration": "In eighteen fifty-nine,",
+        "sceneDescription": "Establishing shot of the island coastline in 1859.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          0,
+          5,
+          20
+        ],
+        "camStartLook": [
+          0,
+          2.18,
+          9.01
+        ],
+        "camEndPos": [
+          5,
+          5,
+          20
+        ],
+        "camEndLook": [
+          0,
+          2.18,
+          9.01
+        ],
+        "camVia": [
+          3.35,
+          5.28,
+          20.45
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "farmer_1",
+            "view": "front",
+            "x": 0,
+            "z": 10,
+            "mode": "stand",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 0,
+          "narration": "In eighteen fifty-nine,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "breeze",
+            "offsetSec": 0
+          }
+        ],
+        "shotType": "wide"
+      },
+      {
+        "id": "shot_2",
+        "index": 1,
+        "title": "Conflict Setup",
+        "startFrame": 52,
+        "endFrame": 192,
+        "narration": "America and Britain nearly went to war over a pig.",
+        "sceneDescription": "Wide view of the island with the pig wandering near the center.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "pull_back",
+        "camStartPos": [
+          0,
+          3.85,
+          10.61
+        ],
+        "camStartLook": [
+          0,
+          1.68,
+          7.01
+        ],
+        "camEndPos": [
+          0,
+          8,
+          25
+        ],
+        "camEndLook": [
+          0,
+          1.68,
+          7.01
+        ],
+        "fovStart": 50,
+        "fovEnd": 55,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "side",
+            "x": 0,
+            "z": 8,
+            "mode": "walk",
+            "action": "wander",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 1,
+          "narration": "America and Britain nearly went to war over a pig.",
+          "subjects": [
+            "pig"
+          ],
+          "charactersNeeded": [
+            "pig_1"
+          ],
+          "animals": [
+            "pig"
+          ],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [
+            "american",
+            "british"
+          ],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "wide",
+          "requiredVisuals": [
+            "animal:pig"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "step_soft",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "wide",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_3",
+        "index": 2,
+        "title": "Potato Patch Incident",
+        "startFrame": 192,
+        "endFrame": 302,
+        "narration": "It wandered into an American farmer's potato patch,",
+        "sceneDescription": "The pig wanders innocently into the middle of the farmer's neatly arranged potato patch. The farmer notices, looking surprised.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "pan_orbit",
+        "camStartPos": [
+          0,
+          5.88,
+          22.22
+        ],
+        "camStartLook": [
+          0,
+          2.19,
+          8
+        ],
+        "camEndPos": [
+          6.8,
+          6.31,
+          17.07
+        ],
+        "camEndLook": [
+          0,
+          2.18,
+          8
+        ],
+        "camVia": [
+          3.02,
+          5.85,
+          19.09
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "side",
+            "x": -1.17,
+            "z": 8,
+            "dirX": 1,
+            "dirZ": 0,
+            "moveToX": 1.43,
+            "moveToZ": 8,
+            "mode": "walk",
+            "action": "wander",
+            "expression": "neutral"
+          },
+          {
+            "characterId": "farmer_1",
+            "view": "front",
+            "x": 3,
+            "z": 11,
+            "dirX": -1,
+            "dirZ": 0,
+            "mode": "stand",
+            "action": "react",
+            "lookAtTargetId": "pig_1",
+            "expression": "shock"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "kind": "potato_patch",
+            "x": 0,
+            "z": 8,
+            "scale": 1.2,
+            "y": 1.507
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 2,
+          "narration": "It wandered into an American farmer's potato patch,",
+          "subjects": [
+            "pig",
+            "farmer"
+          ],
+          "charactersNeeded": [
+            "farmer_1",
+            "pig_1"
+          ],
+          "animals": [
+            "pig"
+          ],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "potato_patch"
+          ],
+          "quantity": "single",
+          "minActorCount": 2,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [
+            "american"
+          ],
+          "actions": [
+            {
+              "actor": "pig",
+              "action": "wander"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "animal:pig",
+            "character:farmer",
+            "structure:potato_patch"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "step_soft",
+            "offsetSec": 0.5
+          },
+          {
+            "kind": "breeze",
+            "offsetSec": 0
+          }
+        ],
+        "shotType": "tracking",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_4",
+        "index": 3,
+        "title": "The Shot",
+        "startFrame": 302,
+        "endFrame": 344,
+        "narration": "and he shot it.",
+        "sceneDescription": "Farmer shoots the pig.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "front",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0.1,
+          4.35,
+          17.8
+        ],
+        "camStartLook": [
+          1,
+          2.45,
+          4.7
+        ],
+        "camEndPos": [
+          0.1,
+          4.35,
+          17.8
+        ],
+        "camEndLook": [
+          1,
+          2.45,
+          4.7
+        ],
+        "fovStart": 42,
+        "fovEnd": 42,
+        "isTwist": false,
+        "flashAtStart": true,
+        "fxHints": [
+          "smoke"
+        ],
+        "actors": [
+          {
+            "characterId": "farmer_1",
+            "view": "side",
+            "x": 2,
+            "z": 5,
+            "dirX": -1,
+            "dirZ": 0,
+            "mode": "stand",
+            "action": "shoot",
+            "targetCharacterId": "pig_1",
+            "expression": "stern",
+            "prop": "rifle"
+          },
+          {
+            "characterId": "pig_1",
+            "view": "side",
+            "x": 0,
+            "z": 5,
+            "mode": "fall",
+            "action": "fall",
+            "expression": "shock"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 3,
+          "narration": "and he shot it.",
+          "subjects": [
+            "pig"
+          ],
+          "charactersNeeded": [
+            "pig_1"
+          ],
+          "animals": [
+            "pig"
+          ],
+          "props": [
+            "rifle"
+          ],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "farmer",
+              "action": "shoot",
+              "target": "pig",
+              "prop": "rifle"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "animal:pig",
+            "prop:rifle",
+            "action:shoot",
+            "facing:farmer->pig"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "crack_sharp",
+            "offsetSec": 0
+          }
+        ],
+        "shotType": "two_shot"
+      },
+      {
+        "id": "shot_5",
+        "index": 4,
+        "title": "The Ownership",
+        "startFrame": 344,
+        "endFrame": 427,
+        "narration": "The pig belonged to a British company.",
+        "sceneDescription": "The pig lies on the ground.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "side",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          3.5,
+          10
+        ],
+        "camStartLook": [
+          0,
+          1.63,
+          5
+        ],
+        "camEndPos": [
+          0,
+          5.26,
+          9.11
+        ],
+        "camEndLook": [
+          0,
+          1.63,
+          5
+        ],
+        "fovStart": 40,
+        "fovEnd": 35,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "front",
+            "x": 0,
+            "z": 5,
+            "mode": "sit",
+            "action": "idle",
+            "expression": "dazed"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 4,
+          "narration": "The pig belonged to a British company.",
+          "subjects": [
+            "pig"
+          ],
+          "charactersNeeded": [
+            "pig_1"
+          ],
+          "animals": [
+            "pig"
+          ],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [
+            "british"
+          ],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "animal:pig"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium"
+      },
+      {
+        "id": "shot_6",
+        "index": 5,
+        "title": "Escalation",
+        "startFrame": 427,
+        "endFrame": 497,
+        "narration": "Both nations claimed the island.",
+        "sceneDescription": "Two armies claim the island.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "aerial_reveal",
+        "cameraMovement": "crane_up",
+        "camStartPos": [
+          0,
+          25.32,
+          22.24
+        ],
+        "camStartLook": [
+          0,
+          1.68,
+          8
+        ],
+        "camEndPos": [
+          0,
+          18.38,
+          23.04
+        ],
+        "camEndLook": [
+          0,
+          1.68,
+          8
+        ],
+        "fovStart": 50,
+        "fovEnd": 55,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "front",
+            "x": 0,
+            "z": 8,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "crowds": [
+          {
+            "id": "crowd_5_0",
+            "label": "American Army",
+            "faction": "american",
+            "role": "soldier",
+            "formation": "ranks",
+            "count": 24,
+            "originX": -4,
+            "originZ": 6,
+            "rows": 2,
+            "spacingX": 1.4,
+            "spacingZ": 1.5,
+            "mode": "march",
+            "view": "side",
+            "expression": "stern"
+          },
+          {
+            "id": "crowd_5_1",
+            "label": "British Army",
+            "faction": "british",
+            "role": "soldier",
+            "formation": "ranks",
+            "count": 24,
+            "originX": 4,
+            "originZ": 6,
+            "rows": 2,
+            "spacingX": 1.4,
+            "spacingZ": 1.5,
+            "mode": "march",
+            "view": "side",
+            "expression": "stern"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "flag_5_0",
+            "kind": "flag",
+            "x": -4,
+            "y": 1.35,
+            "z": 5
+          },
+          {
+            "id": "flag_5_1",
+            "kind": "flag",
+            "x": 4,
+            "y": 1.32,
+            "z": 5
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 5,
+          "narration": "Both nations claimed the island.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "flag"
+          ],
+          "quantity": "army",
+          "minActorCount": 24,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": "island_coast",
+          "cameraFraming": "wide",
+          "requiredVisuals": [
+            "crowd:two_armies",
+            "structure:flag"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "hurrah",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "establishing",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_7",
+        "index": 6,
+        "title": "Soldiers Arrive",
+        "startFrame": 497,
+        "endFrame": 540,
+        "narration": "Soldiers arrived.",
+        "sceneDescription": "Crowd of soldiers marching onto the island.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "track_side",
+        "camStartPos": [
+          -36.21,
+          7.79,
+          15.24
+        ],
+        "camStartLook": [
+          0,
+          1.68,
+          8
+        ],
+        "camEndPos": [
+          36.22,
+          7.7,
+          15.24
+        ],
+        "camEndLook": [
+          0,
+          1.68,
+          8
+        ],
+        "camVia": [
+          3.2,
+          25.41,
+          36.76
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "front",
+            "x": 0,
+            "z": 8,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "crowds": [
+          {
+            "id": "crowd_6_0",
+            "label": "Marching Soldiers",
+            "formation": "march_column",
+            "count": 12,
+            "originX": -6,
+            "originZ": 5,
+            "rows": 2,
+            "spacingX": 1.4,
+            "spacingZ": 1.5,
+            "mode": "march",
+            "view": "side",
+            "expression": "stern"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 6,
+          "narration": "Soldiers arrived.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "crowd",
+          "minActorCount": 12,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "group",
+              "action": "march"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "wide",
+          "requiredVisuals": [
+            "crowd:soldiers"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "step_soft",
+            "offsetSec": 0
+          }
+        ],
+        "shotType": "wide",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_8",
+        "index": 7,
+        "title": "Warships",
+        "startFrame": 540,
+        "endFrame": 630,
+        "narration": "Then warships.",
+        "sceneDescription": "Three warships appear in the water.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "pan_orbit",
+        "camStartPos": [
+          0,
+          26.84,
+          -41.98
+        ],
+        "camStartLook": [
+          0,
+          1.68,
+          5.8
+        ],
+        "camEndPos": [
+          26.39,
+          23.63,
+          -35.89
+        ],
+        "camEndLook": [
+          0,
+          1.68,
+          5.8
+        ],
+        "camVia": [
+          12.87,
+          26.53,
+          -40.38
+        ],
+        "fovStart": 48,
+        "fovEnd": 48,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "front",
+            "x": 0,
+            "z": 8,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "warship_7_0",
+            "kind": "warship",
+            "x": -8,
+            "y": 0.05,
+            "z": -35,
+            "rotY": 0.88
+          },
+          {
+            "id": "warship_7_1",
+            "kind": "warship",
+            "x": 0,
+            "y": 0.05,
+            "z": -45,
+            "rotY": -0.88
+          },
+          {
+            "id": "warship_7_2",
+            "kind": "warship",
+            "x": 8,
+            "y": 0.05,
+            "z": -55,
+            "rotY": 0.88
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 7,
+          "narration": "Then warships.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [
+            "warship"
+          ],
+          "structures": [],
+          "quantity": "fleet",
+          "minActorCount": 1,
+          "minVehicleCount": 3,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": "island_coast",
+          "cameraFraming": "wide",
+          "requiredVisuals": [
+            "vehicle:warship>=3"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "splash_big",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "wide",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_9",
+        "index": 8,
+        "title": "More Soldiers",
+        "startFrame": 630,
+        "endFrame": 679,
+        "narration": "Then more soldiers.",
+        "sceneDescription": "A large crowd of soldiers reinforces the positions.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          9.87,
+          37.6
+        ],
+        "camStartLook": [
+          0,
+          1.68,
+          8
+        ],
+        "camEndPos": [
+          0,
+          10.84,
+          46.24
+        ],
+        "camEndLook": [
+          0,
+          1.68,
+          8
+        ],
+        "fovStart": 45,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "front",
+            "x": 0,
+            "z": 8,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "crowds": [
+          {
+            "id": "crowd_8_0",
+            "label": "Reinforcements",
+            "formation": "ranks",
+            "count": 18,
+            "originX": -3,
+            "originZ": 4,
+            "rows": 2,
+            "spacingX": 1.4,
+            "spacingZ": 1.5,
+            "mode": "march",
+            "view": "side",
+            "expression": "stern"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 8,
+          "narration": "Then more soldiers.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "crowd",
+          "minActorCount": 18,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "wide",
+          "requiredVisuals": [
+            "crowd:soldiers_large"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "wide",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_10",
+        "index": 9,
+        "title": "Time Passing",
+        "startFrame": 679,
+        "endFrame": 706,
+        "narration": "For twelve years,",
+        "sceneDescription": "A passage of time represented by a solitary soldier standing guard.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          2.55,
+          8.79
+        ],
+        "camStartLook": [
+          0,
+          1.97,
+          1.01
+        ],
+        "camEndPos": [
+          0,
+          2.55,
+          8.79
+        ],
+        "camEndLook": [
+          0,
+          1.97,
+          1.01
+        ],
+        "fovStart": 30,
+        "fovEnd": 30,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "farmer_1",
+            "view": "front",
+            "x": 0,
+            "z": 2,
+            "mode": "stand",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 9,
+          "narration": "For twelve years,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_11",
+        "index": 10,
+        "title": "Camping Armies",
+        "startFrame": 706,
+        "endFrame": 763,
+        "narration": "two armies camped on one island,",
+        "sceneDescription": "Two armies camped on the island.",
+        "environment": "island_coast",
+        "lighting": "golden",
+        "cameraAngle": "wide",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          -13.96,
+          10.95,
+          41.5
+        ],
+        "camStartLook": [
+          0,
+          1.68,
+          8
+        ],
+        "camEndPos": [
+          13.96,
+          10.95,
+          41.5
+        ],
+        "camEndLook": [
+          0,
+          1.68,
+          8
+        ],
+        "camVia": [
+          0.9,
+          11.82,
+          44.05
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "front",
+            "x": 0,
+            "z": 8,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "crowds": [
+          {
+            "id": "crowd_10_0",
+            "label": "Camped Army A",
+            "faction": "american",
+            "formation": "ranks",
+            "count": 12,
+            "originX": -4,
+            "originZ": 4,
+            "rows": 2,
+            "spacingX": 1.4,
+            "spacingZ": 1.5,
+            "mode": "stand",
+            "view": "side",
+            "expression": "stern"
+          },
+          {
+            "id": "crowd_10_1",
+            "label": "Camped Army B",
+            "faction": "british",
+            "formation": "ranks",
+            "count": 12,
+            "originX": 4,
+            "originZ": 4,
+            "rows": 2,
+            "spacingX": 1.4,
+            "spacingZ": 1.5,
+            "mode": "stand",
+            "view": "side",
+            "expression": "stern"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "tent_10_0",
+            "kind": "tent",
+            "x": -5,
+            "y": 1.302,
+            "z": 5
+          },
+          {
+            "id": "tent_10_1",
+            "kind": "tent",
+            "x": -2.85,
+            "y": 1.43,
+            "z": 6
+          },
+          {
+            "id": "tent_10_2",
+            "kind": "tent",
+            "x": 5,
+            "y": 1.26,
+            "z": 5
+          },
+          {
+            "id": "tent_10_3",
+            "kind": "tent",
+            "x": 4,
+            "y": 1.365,
+            "z": 7.15
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 10,
+          "narration": "two armies camped on one island,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "tent"
+          ],
+          "quantity": "army",
+          "minActorCount": 24,
+          "minVehicleCount": 0,
+          "minStructureCount": 4,
+          "factions": [],
+          "actions": [],
+          "environmentHint": "island_coast",
+          "cameraFraming": "wide",
+          "requiredVisuals": [
+            "crowd:two_armies",
+            "structure:two_military_camps"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "breeze",
+            "offsetSec": 0
+          }
+        ],
+        "shotType": "wide",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_12",
+        "index": 11,
+        "title": "Glaring",
+        "startFrame": 763,
+        "endFrame": 814,
+        "narration": "glaring at each other.",
+        "sceneDescription": "Close-up of a soldier glaring.",
+        "environment": "island_coast",
+        "lighting": "golden",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          2.46,
+          11.81
+        ],
+        "camStartLook": [
+          0,
+          2.19,
+          4.01
+        ],
+        "camEndPos": [
+          0,
+          2.46,
+          11.81
+        ],
+        "camEndLook": [
+          0,
+          2.19,
+          4.01
+        ],
+        "fovStart": 30,
+        "fovEnd": 30,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "farmer_1",
+            "view": "front",
+            "x": 0,
+            "z": 5,
+            "mode": "stand",
+            "action": "glare",
+            "expression": "stubborn"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 11,
+          "narration": "glaring at each other.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "armies",
+              "action": "glare"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "action:glare"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium"
+      },
+      {
+        "id": "shot_13",
+        "index": 12,
+        "title": "In the End",
+        "startFrame": 814,
+        "endFrame": 846,
+        "narration": "In the end,",
+        "sceneDescription": "A calm, neutral shot signifying the conclusion.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          2.46,
+          7.68
+        ],
+        "camStartLook": [
+          0,
+          2.05,
+          2.01
+        ],
+        "camEndPos": [
+          0,
+          2.46,
+          7.68
+        ],
+        "camEndLook": [
+          0,
+          2.05,
+          2.01
+        ],
+        "fovStart": 35,
+        "fovEnd": 35,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "emperor_1",
+            "view": "front",
+            "x": 0,
+            "z": 3,
+            "mode": "sit",
+            "expression": "calm"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 12,
+          "narration": "In the end,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_14",
+        "index": 13,
+        "title": "Signing the Treaty",
+        "startFrame": 846,
+        "endFrame": 926,
+        "narration": "a German emperor settled it with a signature.",
+        "sceneDescription": "The German Emperor signs the treaty.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "closeup",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          1.8,
+          5.42,
+          17.46
+        ],
+        "camStartLook": [
+          0,
+          2.31,
+          1.45
+        ],
+        "camEndPos": [
+          0.96,
+          5.69,
+          19.75
+        ],
+        "camEndLook": [
+          0,
+          2.31,
+          1.45
+        ],
+        "fovStart": 38,
+        "fovEnd": 36,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "emperor_1",
+            "view": "front",
+            "x": 0,
+            "z": 1,
+            "mode": "stand",
+            "action": "sign",
+            "expression": "calm",
+            "prop": "document"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "table_13_0",
+            "kind": "table",
+            "x": 0,
+            "y": 1.122,
+            "z": 0.5
+          },
+          {
+            "id": "desk_13",
+            "kind": "desk",
+            "x": 1.15,
+            "z": 2.05,
+            "scale": 1,
+            "label": "Signing Desk & Treaty",
+            "y": 1.241
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 13,
+          "narration": "a German emperor settled it with a signature.",
+          "subjects": [
+            "emperor"
+          ],
+          "charactersNeeded": [
+            "emperor_1"
+          ],
+          "animals": [],
+          "props": [
+            "document",
+            "quill"
+          ],
+          "vehicles": [],
+          "structures": [
+            "desk"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [
+            "german"
+          ],
+          "actions": [
+            {
+              "actor": "emperor",
+              "action": "sign",
+              "prop": "document"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "closeup",
+          "requiredVisuals": [
+            "character:royal_ruler",
+            "prop:document",
+            "structure:desk",
+            "action:sign"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "clink",
+            "offsetSec": 0.5
+          },
+          {
+            "kind": "tap",
+            "offsetSec": 0.6
+          }
+        ],
+        "shotType": "closeup"
+      },
+      {
+        "id": "shot_15",
+        "index": 14,
+        "title": "Casualty Question",
+        "startFrame": 926,
+        "endFrame": 998,
+        "narration": "And the only casualty of the whole war?",
+        "sceneDescription": "Dramatic question posed.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "closeup",
+        "cameraMovement": "static",
+        "camStartPos": [
+          1.18,
+          3.16,
+          7
+        ],
+        "camStartLook": [
+          0,
+          2.56,
+          2
+        ],
+        "camEndPos": [
+          1.18,
+          3.16,
+          7
+        ],
+        "camEndLook": [
+          0,
+          2.56,
+          2
+        ],
+        "fovStart": 36,
+        "fovEnd": 36,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "farmer_1",
+            "view": "front",
+            "x": 0,
+            "z": 2,
+            "mode": "stand",
+            "action": "look",
+            "expression": "shock"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 14,
+          "narration": "And the only casualty of the whole war?",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "closeup",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "closeup"
+      },
+      {
+        "id": "shot_16",
+        "index": 15,
+        "title": "The Only Casualty",
+        "startFrame": 998,
+        "endFrame": 1032,
+        "narration": "The pig.",
+        "sceneDescription": "The pig again.",
+        "environment": "island_coast",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          3.47,
+          6.09
+        ],
+        "camStartLook": [
+          0,
+          1.41,
+          1.01
+        ],
+        "camEndPos": [
+          0,
+          3.47,
+          6.09
+        ],
+        "camEndLook": [
+          0,
+          1.41,
+          1.01
+        ],
+        "fovStart": 35,
+        "fovEnd": 35,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "pig_1",
+            "view": "side",
+            "x": 0,
+            "z": 2,
+            "mode": "sit",
+            "expression": "dazed"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 15,
+          "narration": "The pig.",
+          "subjects": [
+            "pig"
+          ],
+          "charactersNeeded": [
+            "pig_1"
+          ],
+          "animals": [
+            "pig"
+          ],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "animal:pig"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium"
+      }
+    ],
+    "usesMountainManDemo": false,
+    "visualAssets": [
+      {
+        "id": "asset_pig",
+        "name": "Cartoon Pig",
+        "category": "animal",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_potato_patch",
+        "name": "Potato Patch & Crops",
+        "category": "environment",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_rifle",
+        "name": "19th Century Rifle / Musket",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_soldier_corps",
+        "name": "Soldier Formation / Army",
+        "category": "crowd",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_flag",
+        "name": "National Flag Banner",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_warship",
+        "name": "Historical Warship",
+        "category": "vehicle",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_military_tent",
+        "name": "Military Camp Tent",
+        "category": "building",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_emperor_doc",
+        "name": "Imperial Signature Document",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_desk",
+        "name": "Treaty Writing Desk",
+        "category": "building",
+        "source": "procedural"
+      }
+    ],
+    "artDirection": {
+      "environment": {
+        "biome": "island_coast",
+        "atmosphere": "crisp",
+        "fogDensity": 0.6,
+        "skySaturation": 1.05,
+        "cloudDensity": 0.8,
+        "propRichness": "balanced",
+        "stagingNotes": "Island coast biome requires clear layering to define the potato patch versus the sea. Foreground features rugged vegetation and rocky textures. Mid-ground focuses on the encampment divide. Background features high-contrast silhouettes of 19th-century warships."
+      },
+      "texture": {
+        "surfaceStyle": "cinematic_film",
+        "microRelief": 1.3,
+        "materialContrast": 1.1,
+        "inkWeight": 0.95,
+        "fillLightBoost": 1.1,
+        "specularBoost": 1.2,
+        "warmthShift": 0.05,
+        "shadowSoftness": 1.5,
+        "qualityProfile": "cinematic",
+        "keyLightIntensity": 1.25,
+        "ambientIntensity": 0.85,
+        "rimLightIntensity": 1.15,
+        "aoIntensity": 0.75,
+        "bloomIntensity": 0.25,
+        "exposure": 1.05,
+        "envIntensity": 0.85,
+        "volumetricIntensity": 0.45,
+        "lightingDiagnosis": "The lighting pipeline aims for high-contrast separation between the British and American camps. Key lights are positioned at a sharp angle to emphasize surface texture on character uniforms and the pig, while rim lights provide a cool blue/cyan separation against the warmer earthy tones of the island soil.",
+        "paletteNotes": "Naturalistic saturation with a desaturated 'old photograph' undertone to ground the period setting. Primary colors revolve around burnt umber, dry grass yellow, and naval blue."
+      },
+      "cinematography": {
+        "pacingStyle": "steady_narrative",
+        "cameraEnergy": "balanced",
+        "framingBias": "Wide shots to establish the scale of the island armies; medium shots for the pig incidents; tight, lingering close-ups for the glares to emphasize the absurdity.",
+        "transitionNotes": "Use gentle, fluid pans for the beginning and escalation phases. Static, sharp cuts for the 'shot' and the 'pig' final reveal to emphasize the abruptness of the event."
+      }
+    },
+    "artDirectionLock": {
+      "locked": true,
+      "artStyle": "2d_cartoon_storybook",
+      "lineStyle": "Warm charcoal storybook ink outline (2.8px outer contour, clean hand-drawn taper)",
+      "outlinePx": 2.8,
+      "shadingMode": "two_tone_painted",
+      "paletteHex": [
+        "#385f8c",
+        "#d97706",
+        "#e7d7b8",
+        "#4d6b3c",
+        "#26242b"
+      ],
+      "lightingStyle": "Three-quarter warm sunlight key, cool sky fill, and clear figure-ground separation",
+      "proportionPreset": "storybook_3_5_head",
+      "stylePrompt": "2D illustrated cartoon character matching Late 19th / Early 20th Century Historic Era, proportions: 3.5-head stylized animation build, Warm charcoal storybook ink outline (2.8px outer contour, clean hand-drawn taper), shading: crisp two-tone painted cel shading, lighting: Three-quarter warm sunlight key, cool sky fill, and clear figure-ground separation, solid pure-white or transparent background, full body head-to-toe clearly separated, NO 3D clay/CGI realism."
+    },
+    "proceduralModels": [],
+    "customEnvironment": null
+  },
+  "agents": {
+    "texture": {
+      "role": "texture",
+      "enabled": true,
+      "focusNote": "Crisp high-definition material grain, warm-cool key/rim separation, subtle contact AO, and balanced highlight roll-off.",
+      "status": "ready",
+      "lastSummary": "cinematic_film (cinematic) · key 1.25x · rim 1.15x · AO 0.75",
+      "updatedAt": "2026-11-29T14:34:33.198Z"
+    },
+    "environment": {
+      "role": "environment",
+      "enabled": true,
+      "focusNote": "Stage layered foreground/background landmarks and atmospheric depth tailored to the story world.",
+      "status": "ready",
+      "lastSummary": "Biome island_coast · crisp atmosphere · fog 0.6x",
+      "updatedAt": "2026-11-29T14:34:33.198Z"
+    },
+    "character": {
+      "role": "character",
+      "enabled": true,
+      "focusNote": "Preserve distinct historical/species traits, readable silhouettes, and expressive facial designs.",
+      "status": "ready",
+      "lastSummary": "Gemini image model requires a paid-tier API key (free-tier quota limit: 0); retaining animated procedural characters.",
+      "updatedAt": "2026-11-29T14:34:33.198Z"
+    },
+    "cinematography": {
+      "role": "cinematography",
+      "enabled": true,
+      "focusNote": "Alternate wide/medium/close-up scales with smooth camera arcs and motivated character eye-lines.",
+      "status": "ready",
+      "lastSummary": "16 shots · steady_narrative (balanced)",
+      "updatedAt": "2026-11-29T14:34:33.198Z"
+    },
+    "script": {
+      "role": "script",
+      "enabled": true,
+      "focusNote": "Keep spoken sentences crisp, punchy for 9:16 retention, and rich in concrete physical actions.",
+      "status": "ready",
+      "lastSummary": "78 spoken words aligned across 16 shots",
+      "updatedAt": "2026-11-29T14:34:33.198Z"
+    },
+    "audio": {
+      "role": "audio",
+      "enabled": true,
+      "focusNote": "Match musical instrumentation to the setting and place crisp SFX cues on physical action beats.",
+      "status": "ready",
+      "lastSummary": "Mood folk_march · 10 timed SFX cues",
+      "updatedAt": "2026-11-29T14:34:33.198Z"
+    }
+  },
+  "render": {
+    "state": "cancelled",
+    "stageLabel": "Render cancelled.",
+    "progress": 18,
+    "renderedFrames": 80,
+    "totalFrames": 1032,
+    "etaSeconds": null,
+    "resolution": "1080x1920",
+    "hasContactSheet": false,
+    "hasVideo": false,
+    "updatedAt": "2026-11-29T14:50:27.761Z",
+    "renderEngineLabel": "Secondary WebGL Preview (Three.js)",
+    "qaSummary": "Frame review passed: 16 shots (80 checkpoints), 0 issues.",
+    "canResume": true,
+    "completedFramesCount": 103
+  },
+  "analysis": {
+    "analyzedAt": "2026-11-29T14:34:17.001Z",
+    "eraLabel": "Late 19th / Early 20th Century Historic Era",
+    "countryRegion": "United States (Small Town)",
+    "setting": "Coastal island shoreline",
+    "recommendedBiome": "island_coast",
+    "timeOfDay": "day",
+    "weather": "clear",
+    "mood": "Satirical Comedy",
+    "characters": [],
+    "crowdRequirements": [],
+    "keyProps": [],
+    "vehicles": [],
+    "buildings": [],
+    "locationLabel": "Coastal island shoreline",
+    "importantObjects": [],
+    "structures": [],
+    "visualActionBeats": [
+      "In eighteen fifty-nine, America and Britain nearly went to war over a pig.",
+      "It wandered into an American farmer's potato patch, and he shot it.",
+      "The pig belonged to a British company.",
+      "Both nations claimed the island.",
+      "Soldiers arrived.",
+      "Then warships.",
+      "Then more soldiers.",
+      "For twelve years, two armies camped on one island, glaring at each other.",
+      "In the end, a German emperor settled it with a signature.",
+      "And the only casualty of the whole war?",
+      "The pig."
+    ]
+  },
+  "research": {
+    "researchedAt": "2026-11-29T14:34:17.005Z",
+    "isGrounded": false,
+    "eraSummary": "Late 19th / Early 20th Century Historic Era — Coastal island shoreline",
+    "countryRegion": "United States (Small Town)",
+    "architectureNotes": "Period architecture suitable for Coastal island shoreline.",
+    "clothingNotes": "Period wardrobe matching Late 19th / Early 20th Century Historic Era.",
+    "vehicleNotes": "No period vehicles required unless added in blueprint.",
+    "propNotes": "Supporting props derived from script beats.",
+    "lightingWeatherNotes": "day sky, clear atmosphere (In eighteen fifty-nine, America and Britain nearly went to war over a pig. It wa).",
+    "verifiedFacts": [
+      "Story set in Late 19th / Early 20th Century Historic Era (United States (Small Town)) within Coastal island shoreline.",
+      "Detected time of day: day, weather: clear."
+    ],
+    "artisticInterpretations": [
+      "Hybrid 2D cartoon characters composited with grounded contact shadows inside a stylized 3D world."
+    ],
+    "groundingSources": [],
+    "characterReferences": []
+  },
+  "blueprint": {
+    "generatedAt": "2026-11-29T14:34:33.189Z",
+    "sceneInfo": {
+      "title": "Auto-Produced Short",
+      "era": "Late 19th / Early 20th Century Historic Era",
+      "location": "United States (Small Town)",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "mood": "Satirical Comedy",
+      "recommendedBiome": "island_coast"
+    },
+    "characterInfo": [],
+    "environmentInfo": {
+      "architectureStyle": "Period architecture suitable for Coastal island shoreline.",
+      "roadAndGroundType": "Period natural & cobblestone terrain",
+      "practicalLights": [
+        "Wrought-iron boulevard streetlamps"
+      ],
+      "vehicles": [],
+      "props": [],
+      "crowdPlan": []
+    }
+  },
+  "artDirectionLock": {
+    "locked": true,
+    "artStyle": "2d_cartoon_storybook",
+    "lineStyle": "Warm charcoal storybook ink outline (2.8px outer contour, clean hand-drawn taper)",
+    "outlinePx": 2.8,
+    "shadingMode": "two_tone_painted",
+    "paletteHex": [
+      "#385f8c",
+      "#d97706",
+      "#e7d7b8",
+      "#4d6b3c",
+      "#26242b"
+    ],
+    "lightingStyle": "Three-quarter warm sunlight key, cool sky fill, and clear figure-ground separation",
+    "proportionPreset": "storybook_3_5_head",
+    "stylePrompt": "2D illustrated cartoon character matching Late 19th / Early 20th Century Historic Era, proportions: 3.5-head stylized animation build, Warm charcoal storybook ink outline (2.8px outer contour, clean hand-drawn taper), shading: crisp two-tone painted cel shading, lighting: Three-quarter warm sunlight key, cool sky fill, and clear figure-ground separation, solid pure-white or transparent background, full body head-to-toe clearly separated, NO 3D clay/CGI realism."
+  },
+  "propSpecs": [],
+  "environmentBlueprints": [
+    {
+      "id": "env_primary_island_coast",
+      "biome": "island_coast",
+      "title": "Coastal island shoreline",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "streetLayout": "island_coast open 3D staging layout",
+      "structures": [],
+      "vehicles": [],
+      "crowdFormations": [],
+      "keyObjects": []
+    }
+  ],
+  "characterBible": [
+    {
+      "characterId": "pig_1",
+      "name": "The Pig",
+      "role": "The Casualty",
+      "locked": false,
+      "canonicalPrompt": "2D illustrated cartoon character matching Late 19th / Early 20th Century Historic Era, proportions: 3.5-head stylized animation build, Warm charcoal storybook ink outline (2.8px outer contour, clean hand-drawn taper), shading: crisp two-tone painted cel shading, lighting: Three-quarter warm sunlight key, cool sky fill, and clear figure-ground separation, solid pure-white or transparent background, full body head-to-toe clearly separated, NO 3D clay/CGI realism. Character: The Pig (The Casualty). A plump, pink, cartoonish farm pig with a slight smudge of dirt on its snout.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-11-29T14:34:54.881Z"
+    },
+    {
+      "characterId": "farmer_1",
+      "name": "American Farmer",
+      "role": "Farmer",
+      "locked": false,
+      "canonicalPrompt": "2D illustrated cartoon character matching Late 19th / Early 20th Century Historic Era, proportions: 3.5-head stylized animation build, Warm charcoal storybook ink outline (2.8px outer contour, clean hand-drawn taper), shading: crisp two-tone painted cel shading, lighting: Three-quarter warm sunlight key, cool sky fill, and clear figure-ground separation, solid pure-white or transparent background, full body head-to-toe clearly separated, NO 3D clay/CGI realism. Character: American Farmer (Farmer). A gritty 1850s American farmer wearing a simple linen shirt, suspenders, and a weathered straw hat.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-11-29T14:34:54.881Z"
+    },
+    {
+      "characterId": "emperor_1",
+      "name": "Kaiser Wilhelm I",
+      "role": "German Emperor",
+      "locked": false,
+      "canonicalPrompt": "2D illustrated cartoon character matching Late 19th / Early 20th Century Historic Era, proportions: 3.5-head stylized animation build, Warm charcoal storybook ink outline (2.8px outer contour, clean hand-drawn taper), shading: crisp two-tone painted cel shading, lighting: Three-quarter warm sunlight key, cool sky fill, and clear figure-ground separation, solid pure-white or transparent background, full body head-to-toe clearly separated, NO 3D clay/CGI realism. Character: Kaiser Wilhelm I (German Emperor). An elderly dignified German Emperor with a magnificent white handlebar mustache and a spiked pickelhaube helmet.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-11-29T14:34:54.881Z"
+    }
+  ],
+  "autonomousQc": {
+    "active": false,
+    "currentRound": 1,
+    "maxRounds": 3,
+    "stageLabel": "Manual Review Required",
+    "scoreBreakdown": {
+      "overallScore": 97,
+      "approved": false,
+      "blockingGateFailed": true,
+      "blockingReasons": [
+        "Rendered MP4 file does not exist or is empty.",
+        "Gemini multimodal video inspection failed: ENOENT: no such file or directory, stat '/app/applet/data/projects/proj-mx1xwplf-9sip/out/final.mp4'",
+        "1 Critical issue(s) remain unresolved.",
+        "Cross-scene character/visual continuity check failed.",
+        "Scene(s) 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 were not verified in full inspection."
+      ],
+      "categories": [
+        {
+          "category": "story_accuracy",
+          "label": "Story Accuracy",
+          "weight": 20,
+          "score": 100,
+          "weightedScore": 20,
+          "issueCount": 0,
+          "criticalCount": 0,
+          "highCount": 0,
+          "passed": true
+        },
+        {
+          "category": "character_consistency",
+          "label": "Character Consistency",
+          "weight": 20,
+          "score": 100,
+          "weightedScore": 20,
+          "issueCount": 0,
+          "criticalCount": 0,
+          "highCount": 0,
+          "passed": true
+        },
+        {
+          "category": "environment",
+          "label": "Environment Accuracy",
+          "weight": 15,
+          "score": 100,
+          "weightedScore": 15,
+          "issueCount": 0,
+          "criticalCount": 0,
+          "highCount": 0,
+          "passed": true
+        },
+        {
+          "category": "animation",
+          "label": "Animation Quality",
+          "weight": 15,
+          "score": 100,
+          "weightedScore": 15,
+          "issueCount": 0,
+          "criticalCount": 0,
+          "highCount": 0,
+          "passed": true
+        },
+        {
+          "category": "cinematography",
+          "label": "Cinematography",
+          "weight": 10,
+          "score": 100,
+          "weightedScore": 10,
+          "issueCount": 0,
+          "criticalCount": 0,
+          "highCount": 0,
+          "passed": true
+        },
+        {
+          "category": "audio_lipsync",
+          "label": "Audio & Lip-Sync",
+          "weight": 10,
+          "score": 100,
+          "weightedScore": 10,
+          "issueCount": 0,
+          "criticalCount": 0,
+          "highCount": 0,
+          "passed": true
+        },
+        {
+          "category": "subtitles",
+          "label": "Subtitles",
+          "weight": 5,
+          "score": 100,
+          "weightedScore": 5,
+          "issueCount": 0,
+          "criticalCount": 0,
+          "highCount": 0,
+          "passed": true
+        },
+        {
+          "category": "technical_video",
+          "label": "Technical Video",
+          "weight": 5,
+          "score": 40,
+          "weightedScore": 2,
+          "issueCount": 1,
+          "criticalCount": 1,
+          "highCount": 0,
+          "passed": false
+        }
+      ]
+    },
+    "issues": [
+      {
+        "id": "tech-missing-mp4-r1",
+        "sceneId": "01",
+        "sceneIndex": 0,
+        "timestamp": "00:00–00:00",
+        "startSec": 0,
+        "endSec": 0,
+        "category": "technical_video",
+        "severity": "Critical",
+        "description": "Final rendered MP4 is missing or truncated (0 bytes) at /app/applet/data/projects/proj-mx1xwplf-9sip/out/final.mp4.",
+        "expectedResult": "A valid, readable H.264/AAC MP4 file containing all rendered scenes.",
+        "recommendedCorrection": "Re-render and mux the project frames and mastered audio into a valid MP4.",
+        "subsystem": "technical",
+        "autoRepairable": true,
+        "status": "detected",
+        "detectedInRound": 1,
+        "inspectorAgent": "Technical Video Validator"
+      }
+    ],
+    "history": [],
+    "totalDetectedCount": 1,
+    "fixedCount": 0,
+    "remainingCount": 1,
+    "scenesRegeneratedCount": 0,
+    "approvedForExport": false,
+    "manualReviewRequired": true,
+    "startedAt": "2026-11-29T14:36:32.459Z",
+    "error": "Inspection halted: ENOENT: no such file or directory, stat '/app/applet/data/projects/proj-mx1xwplf-9sip/out/final.mp4'",
+    "technicalSummary": {
+      "mp4Exists": false,
+      "mp4Readable": false,
+      "fileSizeBytes": 0,
+      "durationSec": 0,
+      "expectedDurationSec": 34.4,
+      "width": 0,
+      "height": 0,
+      "hasVideoStream": false,
+      "hasAudioStream": false,
+      "blackSegments": 0,
+      "freezeSegments": 0,
+      "silenceSegments": 0,
+      "passed": false,
+      "notes": [
+        "MP4 missing or empty."
+      ]
+    },
+    "completedAt": "2026-11-29T14:36:34.480Z"
+  },
+  "sceneLocks": [
+    {
+      "shotIndex": 0,
+      "shotId": "01",
+      "title": "Intro",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 55,
+      "issueCount": 1,
+      "criticalCount": 1,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "47d7a61e",
+        "characterRefsHash": "ee61517f",
+        "environmentHash": "74fca2f7",
+        "propsHash": "309b21bc",
+        "animationHash": "0afdf0e4",
+        "cameraHash": "b65a7943",
+        "audioSubtitleHash": "5016a692",
+        "compositeHash": "1a4ed9fb"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:0..52",
+        "env:island_coast",
+        "camera:pan_smooth",
+        "sprite:farmer_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 1,
+      "shotId": "02",
+      "title": "Conflict Setup",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "5bb173f2",
+        "characterRefsHash": "c5c8251b",
+        "environmentHash": "74fca2f7",
+        "propsHash": "309b21bc",
+        "animationHash": "009b062b",
+        "cameraHash": "fbefbd2e",
+        "audioSubtitleHash": "3f101166",
+        "compositeHash": "5597f8b3"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:52..192",
+        "env:island_coast",
+        "camera:pull_back",
+        "sprite:pig_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 2,
+      "shotId": "03",
+      "title": "Potato Patch Incident",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "e8789686",
+        "characterRefsHash": "1b4bbd4e",
+        "environmentHash": "74fca2f7",
+        "propsHash": "ef8a26ed",
+        "animationHash": "e92317b3",
+        "cameraHash": "7f8fdd28",
+        "audioSubtitleHash": "c208ef5c",
+        "compositeHash": "11a5699a"
+      },
+      "renderedVersion": 2,
+      "preservedAssets": [
+        "frames:192..302",
+        "env:island_coast",
+        "camera:track_side",
+        "sprite:pig_1",
+        "sprite:farmer_1",
+        "props:2",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 3,
+      "shotId": "04",
+      "title": "The Shot",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "1d89b1d5",
+        "characterRefsHash": "fcdc0eb9",
+        "environmentHash": "74fca2f7",
+        "propsHash": "309b21bc",
+        "animationHash": "2aa5a579",
+        "cameraHash": "313a966e",
+        "audioSubtitleHash": "69306d86",
+        "compositeHash": "57f5c0de"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:302..344",
+        "env:island_coast",
+        "camera:static",
+        "sprite:farmer_1",
+        "sprite:pig_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 4,
+      "shotId": "05",
+      "title": "The Ownership",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "93e388c1",
+        "characterRefsHash": "545f070f",
+        "environmentHash": "74fca2f7",
+        "propsHash": "309b21bc",
+        "animationHash": "063f5a7f",
+        "cameraHash": "c9131399",
+        "audioSubtitleHash": "13812595",
+        "compositeHash": "00f8822e"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:344..427",
+        "env:island_coast",
+        "camera:push_in",
+        "sprite:pig_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 5,
+      "shotId": "06",
+      "title": "Escalation",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "e27c1533",
+        "characterRefsHash": "545f070f",
+        "environmentHash": "74fca2f7",
+        "propsHash": "d81dd6f3",
+        "animationHash": "70d28882",
+        "cameraHash": "56cce5a1",
+        "audioSubtitleHash": "cb701d76",
+        "compositeHash": "ae9cc6f9"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:427..497",
+        "env:island_coast",
+        "camera:crane_up",
+        "sprite:pig_1",
+        "props:2",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 6,
+      "shotId": "07",
+      "title": "Soldiers Arrive",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "d60e5893",
+        "characterRefsHash": "545f070f",
+        "environmentHash": "74fca2f7",
+        "propsHash": "086b2f1f",
+        "animationHash": "70d28882",
+        "cameraHash": "be62a142",
+        "audioSubtitleHash": "09dd4809",
+        "compositeHash": "21a90787"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:497..540",
+        "env:island_coast",
+        "camera:track_side",
+        "sprite:pig_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 7,
+      "shotId": "08",
+      "title": "Warships",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "758ec63b",
+        "characterRefsHash": "545f070f",
+        "environmentHash": "74fca2f7",
+        "propsHash": "65133f41",
+        "animationHash": "70d28882",
+        "cameraHash": "9976624d",
+        "audioSubtitleHash": "6639b917",
+        "compositeHash": "a957876b"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:540..630",
+        "env:island_coast",
+        "camera:pan_orbit",
+        "sprite:pig_1",
+        "props:3",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 8,
+      "shotId": "09",
+      "title": "More Soldiers",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "02b4435e",
+        "characterRefsHash": "545f070f",
+        "environmentHash": "74fca2f7",
+        "propsHash": "dcbed618",
+        "animationHash": "70d28882",
+        "cameraHash": "d712b11a",
+        "audioSubtitleHash": "e1af64bb",
+        "compositeHash": "4a97434f"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:630..679",
+        "env:island_coast",
+        "camera:push_in",
+        "sprite:pig_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 9,
+      "shotId": "10",
+      "title": "Time Passing",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "24f04db7",
+        "characterRefsHash": "ee61517f",
+        "environmentHash": "74fca2f7",
+        "propsHash": "309b21bc",
+        "animationHash": "bc852811",
+        "cameraHash": "43a57003",
+        "audioSubtitleHash": "bf796ee2",
+        "compositeHash": "d77a37dd"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:679..706",
+        "env:island_coast",
+        "camera:static",
+        "sprite:farmer_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 10,
+      "shotId": "11",
+      "title": "Camping Armies",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "81f9081e",
+        "characterRefsHash": "545f070f",
+        "environmentHash": "cc1ae530",
+        "propsHash": "25bfa586",
+        "animationHash": "70d28882",
+        "cameraHash": "2ea303cf",
+        "audioSubtitleHash": "e5e556eb",
+        "compositeHash": "197075cc"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:706..763",
+        "env:island_coast",
+        "camera:pan_smooth",
+        "sprite:pig_1",
+        "props:4",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 11,
+      "shotId": "12",
+      "title": "Glaring",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "25a4827f",
+        "characterRefsHash": "ee61517f",
+        "environmentHash": "cc1ae530",
+        "propsHash": "309b21bc",
+        "animationHash": "7d0a8a6a",
+        "cameraHash": "0c783638",
+        "audioSubtitleHash": "31fd213c",
+        "compositeHash": "7f3dc0d6"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:763..814",
+        "env:island_coast",
+        "camera:static",
+        "sprite:farmer_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 12,
+      "shotId": "13",
+      "title": "In the End",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "0d0113c5",
+        "characterRefsHash": "1a6bf53a",
+        "environmentHash": "74fca2f7",
+        "propsHash": "309b21bc",
+        "animationHash": "88c2ff0d",
+        "cameraHash": "eee348fb",
+        "audioSubtitleHash": "a5e5b9bc",
+        "compositeHash": "0dd90268"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:814..846",
+        "env:island_coast",
+        "camera:static",
+        "sprite:emperor_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 13,
+      "shotId": "14",
+      "title": "Signing the Treaty",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "8ed08da1",
+        "characterRefsHash": "75f2f42c",
+        "environmentHash": "74fca2f7",
+        "propsHash": "67ae5850",
+        "animationHash": "aa5607a9",
+        "cameraHash": "26a9c6d3",
+        "audioSubtitleHash": "968efbfe",
+        "compositeHash": "68c11af9"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:846..926",
+        "env:island_coast",
+        "camera:push_in",
+        "sprite:emperor_1",
+        "props:2",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 14,
+      "shotId": "15",
+      "title": "Casualty Question",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "36061467",
+        "characterRefsHash": "ee61517f",
+        "environmentHash": "74fca2f7",
+        "propsHash": "309b21bc",
+        "animationHash": "436cdc6e",
+        "cameraHash": "4d322948",
+        "audioSubtitleHash": "e30c9465",
+        "compositeHash": "1658a6e1"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:926..998",
+        "env:island_coast",
+        "camera:static",
+        "sprite:farmer_1",
+        "audio_subtitle_timing"
+      ]
+    },
+    {
+      "shotIndex": 15,
+      "shotId": "16",
+      "title": "The Only Casualty",
+      "status": "FAILED",
+      "manuallyLocked": false,
+      "score": 100,
+      "issueCount": 0,
+      "criticalCount": 0,
+      "highCount": 0,
+      "fingerprint": {
+        "scriptHash": "2b355efa",
+        "characterRefsHash": "c5c8251b",
+        "environmentHash": "74fca2f7",
+        "propsHash": "309b21bc",
+        "animationHash": "60685043",
+        "cameraHash": "34dfc64e",
+        "audioSubtitleHash": "c6eee87b",
+        "compositeHash": "f9089501"
+      },
+      "renderedVersion": 1,
+      "preservedAssets": [
+        "frames:998..1032",
+        "env:island_coast",
+        "camera:static",
+        "sprite:pig_1",
+        "audio_subtitle_timing"
+      ]
+    }
+  ]
+}

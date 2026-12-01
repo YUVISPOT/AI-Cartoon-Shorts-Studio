@@ -15,6 +15,7 @@ import { buildHistoricMarchCrowds } from './crowdSystem';
 import { getBiomeStageAnchor, sanitizeActorPosition, sanitizeShotSpec } from './sceneSanitizer';
 import { placeObjectCollisionFree } from './worldModules';
 import { groundAt } from './terrain';
+import { synthesizeProceduralModel } from './procedural3d';
 
 export interface ShotValidationResult {
   valid: boolean;
@@ -62,44 +63,46 @@ const CHARACTER_MATCH_STOP_WORDS = new Set([
 ]);
 
 function escapeRegexToken(token: string): string {
-  return token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(token ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function matchCharactersInText(text: string, characters: CharacterDef[]): string[] {
+  const safeText = String(text ?? '');
   const matched: string[] = [];
-  for (const c of characters) {
-    const species = c.outfit?.species?.toLowerCase();
+  for (const c of characters || []) {
+    if (!c) continue;
+    const species = typeof c.outfit?.species === 'string' ? c.outfit.species.toLowerCase() : undefined;
     const isAnimal = Boolean(species && species !== 'human');
-    const idTokens = c.id
+    const idTokens = String(c.id ?? '')
       .toLowerCase()
       .split(/[_-\s]+/)
       .filter((t) => t.length > 2 && !CHARACTER_MATCH_STOP_WORDS.has(t));
-    const nameTokens = c.name
+    const nameTokens = String(c.name ?? '')
       .toLowerCase()
       .split(/\s+/)
       .filter((t) => t.length > 2 && !CHARACTER_MATCH_STOP_WORDS.has(t));
     const aliasTokens = (c.aliases || [])
-      .flatMap((alias) => alias.toLowerCase().split(/[\s_-]+/))
+      .flatMap((alias) => String(alias ?? '').toLowerCase().split(/[\s_-]+/))
       .filter((t) => t.length > 2 && !CHARACTER_MATCH_STOP_WORDS.has(t));
     const roleTokens = isAnimal
       ? []
-      : c.role
+      : String(c.role ?? '')
           .toLowerCase()
           .split(/[\s-]+/)
           .filter((t) => t.length > 2 && !CHARACTER_MATCH_STOP_WORDS.has(t));
     const hit =
-      (species && species !== 'human' && new RegExp(`\\b${escapeRegexToken(species)}s?\\b`, 'i').test(text)) ||
-      nameTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(text)) ||
-      aliasTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(text)) ||
-      roleTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(text)) ||
-      idTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(text));
-    if (hit) matched.push(c.id);
+      (species && species !== 'human' && new RegExp(`\\b${escapeRegexToken(species)}s?\\b`, 'i').test(safeText)) ||
+      nameTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(safeText)) ||
+      aliasTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(safeText)) ||
+      roleTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(safeText)) ||
+      idTokens.some((t) => new RegExp(`\\b${escapeRegexToken(t)}\\b`, 'i').test(safeText));
+    if (hit && c.id) matched.push(c.id);
   }
   return matched;
 }
 
 export function recommendBiomeFromScript(script: string): EnvironmentBiome {
-  const text = script.toLowerCase();
+  const text = String(script ?? '').toLowerCase();
   if (/\b(gas\s*station|fuel\s*pump|filling\s*station|petrol\s*station|motel|sheriff.*roadside|isolated.*station|1994.*sheriff)\b/i.test(text)) {
     return 'highway_gas_station';
   }
@@ -417,6 +420,38 @@ export function analyzeSentenceVisuals(
     requiredVisuals.push('structure:streetlight');
   }
 
+  // Rich procedural 3D item extraction from arbitrary narration sentences
+  const SENTENCE_3D_ITEMS: Array<[RegExp, string]> = [
+    [/\b(anvil)\b/i, 'Iron Anvil'],
+    [/\b(forge|smithy|hearth)\b/i, 'Blacksmith Forge Hearth'],
+    [/\b(brick\s+oven|bakery\s+oven|oven|kiln)\b/i, 'Brick Bakery Oven'],
+    [/\b(pastry|display\s+case|bakery\s+counter)\b/i, 'Pastry Display Counter'],
+    [/\b(locomotive|steam\s+train|train\s+engine|caboose)\b/i, 'Steam Locomotive'],
+    [/\b(judge\s+bench|podium|lectern|gavel)\b/i, 'Judge Bench'],
+    [/\b(telescope|spyglass|astrolabe)\b/i, 'Brass Telescope'],
+    [/\b(cauldron|campfire|kettle)\b/i, 'Campfire Cauldron Tripod'],
+    [/\b(grandfather\s+clock|pendulum\s+clock|clock)\b/i, 'Grandfather Clock'],
+    [/\b(grand\s+piano|piano|organ)\b/i, 'Grand Piano'],
+    [/\b(bookcase|bookshelf)\b/i, 'Library Bookcase'],
+    [/\b(throne|royal\s+chair|altar)\b/i, 'Royal Throne'],
+    [/\b(windmill|watermill)\b/i, 'Stone Windmill'],
+    [/\b(market\s+stall|stall|booth|awning)\b/i, 'Market Stall Awning'],
+    [/\b(carriage|wagon|stagecoach)\b/i, 'Covered Wagon'],
+    [/\b(tavern\s+bar|bar\s+counter|saloon\s+bar)\b/i, 'Tavern Bar Counter'],
+    [/\b(barrel|keg|cask)\b/i, 'Oak Barrel'],
+    [/\b(treasure\s+chest|chest|strongbox)\b/i, 'Treasure Chest'],
+  ];
+  for (const [rx, itemName] of SENTENCE_3D_ITEMS) {
+    if (rx.test(narration)) {
+      const token = `custom_3d:${itemName}`;
+      if (!structures.includes(token)) {
+        structures.push(token);
+        minStructureCount += 1;
+        requiredVisuals.push(`structure:${itemName}`);
+      }
+    }
+  }
+
   // Environment hint
   let environmentHint: EnvironmentBiome | null = null;
   if (/\b(gas\s*station|fuel\s*pump|highway.*station)\b/i.test(narration)) {
@@ -627,13 +662,16 @@ export function validateShotVisualCompleteness(
     }
   }
 
-  // 8. Structures (potato_patch, crops, tent, camp)
+  // 8. Structures (potato_patch, crops, tent, camp, custom_3d)
   for (const st of analysis.structures) {
+    const stStr = String(st ?? '');
+    const customLabel = stStr.startsWith('custom_3d:') ? stStr.slice(10) : null;
     const matches = (shot.sceneObjects || []).filter(
       (o) =>
         o.kind === st ||
         (st === 'tent' && o.kind === 'camp') ||
-        (st === 'potato_patch' && o.kind === 'crops')
+        (st === 'potato_patch' && o.kind === 'crops') ||
+        (customLabel !== null && o.kind === 'custom_3d' && (o.label === customLabel || o.modelSpec?.name === customLabel))
     );
     if (matches.length === 0) {
       missing.push(`Missing structure "${st}" in sceneObjects`);
@@ -971,11 +1009,46 @@ export function repairShotWithVisualAnalysis(
     });
   }
 
-  // 7. Repair structures within clean 9:16 composition
+  // 7. Repair structures within clean 9:16 composition anchored near the shot's active actors/focus
+  const objAnchorX = actors.length
+    ? actors.reduce((s, a) => s + a.x, 0) / actors.length
+    : Number.isFinite(shot.camStartLook?.[0])
+      ? shot.camStartLook[0]
+      : anchorX;
+  const objAnchorZ = actors.length
+    ? actors.reduce((s, a) => s + a.z, 0) / actors.length
+    : Number.isFinite(shot.camStartLook?.[2])
+      ? shot.camStartLook[2]
+      : anchorZ;
+  let customIdx = 0;
   for (const st of analysis.structures) {
-    const has = sceneObjects.some((o) => o.kind === st || (st === 'tent' && o.kind === 'camp'));
+    const stStr = String(st ?? '');
+    const customLabel = stStr.startsWith('custom_3d:') ? stStr.slice(10) : null;
+    const has = sceneObjects.some(
+      (o) =>
+        o.kind === st ||
+        (st === 'tent' && o.kind === 'camp') ||
+        (customLabel !== null && o.kind === 'custom_3d' && (o.label === customLabel || o.modelSpec?.name === customLabel))
+    );
     if (!has) {
-      if (st === 'tent' && analysis.requiredVisuals.includes('structure:two_military_camps')) {
+      if (customLabel) {
+        const modelSpec = synthesizeProceduralModel({
+          name: customLabel,
+          description: `${customLabel} for scene "${analysis.narration.slice(0, 80)}"`,
+        });
+        const sideOffset = customIdx % 2 === 0 ? -1.65 : 1.75;
+        customIdx++;
+        sceneObjects.push({
+          id: `${modelSpec.id}_${shot.index}_${customIdx}`,
+          kind: 'custom_3d',
+          label: customLabel,
+          modelId: modelSpec.id,
+          modelSpec,
+          x: Number((objAnchorX + sideOffset).toFixed(2)),
+          z: Number((objAnchorZ - 1.25).toFixed(2)),
+          scale: 1.0,
+        });
+      } else if (st === 'tent' && analysis.requiredVisuals.includes('structure:two_military_camps')) {
         sceneObjects.push(
           { id: `tent_l1_${shot.index}`, kind: 'tent', x: anchorX - 3.4, z: anchorZ - 3.6, scale: 0.95, rotY: 0.25, faction: 'american' },
           { id: `tent_l2_${shot.index}`, kind: 'tent', x: anchorX - 4.8, z: anchorZ - 2.2, scale: 0.85, rotY: 0.4, faction: 'american' },

@@ -8,7 +8,17 @@ import JSZip from 'jszip';
 import { compileShotPlanFrameState } from '../src/engine/storyCompiler';
 import { groundAt } from '../src/engine/terrain';
 import { resolvePresetSettings } from '../src/shared/blenderPresets';
-import { buildSubtitleChunks, captionStyleForPlan, generateSrt } from '../src/shared/timing';
+import { normalizeFrameStep } from '../src/shared/renderSpeed';
+import { buildSubtitleChunks, generateSrt } from '../src/shared/timing';
+import {
+  buildMasterTimeline,
+  exportTimingsJson,
+  SPRITE_CELL_HEIGHT,
+  SPRITE_CELL_WIDTH,
+  SPRITE_SHEET_CELLS,
+  SPRITE_SHEET_COLS,
+  SPRITE_SHEET_ROWS,
+} from '../src/shared/pipeline';
 import type {
   BlenderEngine,
   BlenderQualityPreset,
@@ -23,6 +33,7 @@ import type {
 } from '../src/shared/types';
 import { buildProjectAudio } from './audioSynth';
 import { getBlenderKitReadme, getBlenderSceneBuilderScript, getBlenderWorkerScript } from './blenderScripts';
+import { bakeProjectCharacterSpriteSheets, loadSpriteSheetPngBase64Map } from './characterSpriteSheet';
 import {
   getBlenderStatePath,
   getFfmpegExecutable,
@@ -55,6 +66,7 @@ export interface BlenderRenderJob {
   samples: number;
   device: 'auto' | 'gpu' | 'cpu';
   resolution: BlenderResolution;
+  frameStep?: 1 | 2;
   totalFrames: number;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   workerId?: string;
@@ -126,7 +138,7 @@ function sanitizeLocalSettings(raw?: Partial<LocalBlenderSettings> | null): Loca
       bridgeUrl = DEFAULT_LOCAL_BRIDGE_URL;
     }
   }
-  return {
+  const baseSettings: LocalBlenderSettings = {
     autoRenderEnabled: Boolean(raw?.autoRenderEnabled),
     bridgeUrl,
     engine,
@@ -135,6 +147,10 @@ function sanitizeLocalSettings(raw?: Partial<LocalBlenderSettings> | null): Loca
     device,
     resolution: validRes,
   };
+  if (raw?.frameStep !== undefined) {
+    baseSettings.frameStep = normalizeFrameStep(raw.frameStep, 2);
+  }
+  return baseSettings;
 }
 
 async function loadState(): Promise<PersistedBridgeState> {
@@ -313,9 +329,40 @@ export function buildTerrainGrid(biome: EnvironmentBiome, progress = 1) {
   return { xMin, xMax, zMin, zMax, nx, nz, heights };
 }
 
+export async function ensureSpriteSheetsForProject(
+  projectId: string,
+  port?: number
+): Promise<{
+  project: Project;
+  spritePngMap: Record<string, { fileName: string; pngBase64: string }>;
+}> {
+  let project = await getProject(projectId);
+  if (!project) throw new Error('Project not found');
+  const chars = project.shotPlan?.characters || [];
+  let spritePngMap = await loadSpriteSheetPngBase64Map(projectId, chars);
+  const missingAny = chars.some((ch, idx) => {
+    const chId = String(ch?.id || ch?.name || `char_${idx}`).trim();
+    const safeId = chId.replace(/[^a-zA-Z0-9_-]/g, '_') || `char_${idx}`;
+    return !spritePngMap[chId] && !spritePngMap[safeId];
+  });
+  if (missingAny && chars.length > 0) {
+    try {
+      const baked = await bakeProjectCharacterSpriteSheets(projectId, port);
+      project = baked.project;
+      spritePngMap = await loadSpriteSheetPngBase64Map(projectId, project.shotPlan?.characters || chars);
+    } catch (err) {
+      console.warn(
+        `[blender-bridge] Sprite sheet pre-bake skipped (${err instanceof Error ? err.message : String(err)}); Blender procedural 2D card fallback stays active.`
+      );
+    }
+  }
+  return { project, spritePngMap };
+}
+
 export function buildBlenderSceneManifest(
   project: Project,
-  config?: Partial<BlenderRenderConfig>
+  config?: Partial<BlenderRenderConfig>,
+  spritePngMap?: Record<string, { fileName: string; pngBase64: string }>
 ) {
   const plan = project.shotPlan;
   if (!plan || !plan.shots?.length) {
@@ -325,11 +372,12 @@ export function buildBlenderSceneManifest(
   const totalFrames = plan.totalFrames;
   const qualityPreset: BlenderQualityPreset =
     config?.qualityPreset === 'balanced' || config?.qualityPreset === 'high' ? config.qualityPreset : 'draft';
-  const engine: BlenderEngine = config?.engine === 'CYCLES' ? 'CYCLES' : config?.engine === 'EEVEE' ? 'EEVEE' : 'CYCLES';
+  const engine: BlenderEngine = config?.engine === 'CYCLES' ? 'CYCLES' : 'EEVEE';
   const presetDefaults = resolvePresetSettings(qualityPreset, engine);
   const resolution: BlenderResolution = config?.resolution || project.render.resolution || presetDefaults.resolution;
-  const samples = Math.max(8, Math.min(512, Number(config?.samples) || (engine === 'CYCLES' ? 64 : presetDefaults.samples)));
+  const samples = Math.max(8, Math.min(512, Number(config?.samples) || presetDefaults.samples));
   const device = config?.device || 'auto';
+  const frameStep = normalizeFrameStep(config?.frameStep, 2);
 
   const frames = [];
   for (let f = 0; f < totalFrames; f++) {
@@ -377,16 +425,46 @@ export function buildBlenderSceneManifest(
     );
   }
 
-  const subtitles = buildSubtitleChunks(project.timing, plan.shots, fps, captionStyleForPlan(plan));
+  const subtitles = buildSubtitleChunks(project.timing, plan.shots, fps);
+  const spriteSheets: Record<string, Record<string, unknown>> = {};
+  for (let idx = 0; idx < (plan.characters || []).length; idx++) {
+    const ch = plan.characters[idx];
+    const chId = String(ch?.id || ch?.name || `char_${idx}`).trim();
+    const safeId = chId.replace(/[^a-zA-Z0-9_-]/g, '_') || `char_${idx}`;
+    const meta = project.spriteSheets?.[chId] || project.spriteSheets?.[safeId];
+    const loaded = spritePngMap?.[chId] || spritePngMap?.[safeId];
+    spriteSheets[chId] = {
+      characterId: chId,
+      characterName: ch?.name || chId,
+      fileName: loaded?.fileName || meta?.localFileName || `${safeId}_sheet.png`,
+      cols: meta?.cols || SPRITE_SHEET_COLS,
+      rows: meta?.rows || SPRITE_SHEET_ROWS,
+      cellWidth: meta?.cellWidth || SPRITE_CELL_WIDTH,
+      cellHeight: meta?.cellHeight || SPRITE_CELL_HEIGHT,
+      cells: meta?.cells || SPRITE_SHEET_CELLS,
+      ...(loaded?.pngBase64 ? { pngBase64: loaded.pngBase64 } : {}),
+    };
+  }
+
+  const masterTimeline =
+    project.masterTimeline ||
+    (project.timing ? buildMasterTimeline(project) : null);
 
   return {
-    version: 1,
+    version: 2,
     projectId: project.id,
     title: project.title,
     biome: plan.biome,
     fps,
     totalFrames,
     characters: plan.characters,
+    spriteSheets,
+    styleBible: project.styleBible || null,
+    masterTimeline,
+    customEnvironment: plan.customEnvironment || null,
+    proceduralModels: plan.proceduralModels || [],
+    motionBlur: { enabled: Boolean(config?.motionBlur), shutter: 0.45 },
+    dof: { enabled: true },
     shots: plan.shots.map((s) => ({
       id: s.id,
       index: s.index,
@@ -395,6 +473,11 @@ export function buildBlenderSceneManifest(
       endFrame: s.endFrame,
       environment: s.environment,
       lighting: s.lighting,
+      roomBounds: s.roomBounds || null,
+      customEnvironmentId: s.customEnvironmentId || null,
+      cameraShotType: s.shotType || 'medium',
+      cameraMovement: s.cameraMovement,
+      focalLengthMm: s.focalLengthMm,
       sceneObjects: (s.sceneObjects || []).map((o) => ({
         ...o,
         groundY: roundNum(groundAt(o.x, o.z, s.terrainProgress ?? 1, plan.biome)),
@@ -409,6 +492,7 @@ export function buildBlenderSceneManifest(
       samples,
       device,
       resolution,
+      frameStep,
     },
     frames,
   };
@@ -419,18 +503,39 @@ export async function buildOfflineBlenderKitZip(
   options?: Partial<BlenderRenderConfig>
 ): Promise<Buffer> {
   const resolution = options?.resolution || project.render.resolution || '1080x1920';
-  const manifest = buildBlenderSceneManifest(project, { ...options, resolution });
-  const fps = project.shotPlan?.fps || 30;
-  const srt = generateSrt(
-    buildSubtitleChunks(project.timing, project.shotPlan?.shots || [], fps, captionStyleForPlan(project.shotPlan))
-  );
-  const paths = projectPaths(project.id);
+  const ensured = await ensureSpriteSheetsForProject(project.id).catch(() => ({
+    project,
+    spritePngMap: {} as Record<string, { fileName: string; pngBase64: string }>,
+  }));
+  const activeProject = ensured.project || project;
+  const manifest = buildBlenderSceneManifest(activeProject, { ...options, resolution }, ensured.spritePngMap);
+  const fps = activeProject.shotPlan?.fps || 30;
+  const srt = generateSrt(buildSubtitleChunks(activeProject.timing, activeProject.shotPlan?.shots || [], fps));
+  const paths = projectPaths(activeProject.id);
 
   const zip = new JSZip();
   zip.file('scene_manifest.json', JSON.stringify(manifest));
   zip.file('build_in_blender.py', getBlenderSceneBuilderScript());
   zip.file('subtitles.srt', srt);
-  zip.file('README.txt', getBlenderKitReadme(project.title, resolution));
+  zip.file('script.txt', activeProject.script || '');
+  if (activeProject.timing) {
+    zip.file(
+      'timings.json',
+      JSON.stringify(
+        exportTimingsJson(
+          activeProject.timing,
+          activeProject.masterTimeline || buildMasterTimeline(activeProject),
+          activeProject.title
+        ),
+        null,
+        2
+      )
+    );
+  }
+  for (const sheet of Object.values(ensured.spritePngMap)) {
+    zip.file(`sprites/${sheet.fileName}`, Buffer.from(sheet.pngBase64, 'base64'));
+  }
+  zip.file('README.txt', getBlenderKitReadme(activeProject.title, resolution));
 
   if (fsSync.existsSync(paths.masterWav)) {
     const wav = await fs.readFile(paths.masterWav);
@@ -467,6 +572,7 @@ export async function queueBlenderJob(
     samples: Math.max(8, Math.min(512, Number(config.samples) || 64)),
     device: config.device || 'auto',
     resolution: config.resolution || '1080x1920',
+    frameStep: normalizeFrameStep(config.frameStep, 2),
     totalFrames,
     status: 'queued',
     renderedFrames: 0,
@@ -515,7 +621,7 @@ export async function claimNextBlenderJob(workerId: string): Promise<BlenderRend
 }
 
 export async function getBlenderJob(jobId: string): Promise<BlenderRenderJob | null> {
-  const safeId = jobId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeId = String(jobId || '').replace(/[^a-zA-Z0-9_-]/g, '');
   if (!safeId) return null;
   const s = await loadState();
   return s.jobs[safeId] || null;
@@ -526,7 +632,7 @@ export async function updateBlenderJobProgress(
   payload: { renderedFrames?: unknown; totalFrames?: unknown; etaSeconds?: unknown; error?: unknown }
 ): Promise<{ cancelled: boolean; job: BlenderRenderJob }> {
   const s = await loadState();
-  const safeId = jobId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeId = String(jobId || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const job = s.jobs[safeId];
   if (!job) throw new Error('Blender job not found.');
 
@@ -593,7 +699,7 @@ export async function cancelBlenderJobsForProject(projectId: string): Promise<bo
 }
 
 export function safeFrameFilename(entryName: string): { index: number; ext: 'jpg' | 'png' } | null {
-  const normalized = entryName.replace(/\\/g, '/');
+  const normalized = String(entryName || '').replace(/\\/g, '/');
   if (!normalized || normalized.startsWith('/') || normalized.includes('\0')) return null;
   const segments = normalized.split('/');
   if (segments.some((seg) => seg === '..' || seg === '.')) return null;
@@ -670,9 +776,11 @@ async function muxFramesAndPublish(
     '-c:v',
     'libx264',
     '-preset',
-    'slow',
+    'fast',
     '-crf',
-    '15',
+    '16',
+    '-threads',
+    '0',
     '-pix_fmt',
     'yuv420p',
     '-c:a',
@@ -728,6 +836,12 @@ async function muxFramesAndPublish(
     error: undefined,
   });
   if (!updated) throw new Error('Project not found after publish.');
+  try {
+    const { scheduleAutonomousQcOnRenderComplete } = await import('./autonomousQcLoop');
+    scheduleAutonomousQcOnRenderComplete(projectId, {});
+  } catch (qcErr) {
+    console.warn('[blender-bridge] Auto-QC trigger failed:', qcErr);
+  }
   return updated;
 }
 
@@ -740,6 +854,8 @@ export async function ingestBlenderFramesZip(
     resolution?: BlenderResolution;
     batchIndex?: number;
     finalize?: boolean;
+    preserveExisting?: boolean;
+    skipMux?: boolean;
   }
 ): Promise<Project> {
   const proj = await getProject(projectId);
@@ -762,10 +878,10 @@ export async function ingestBlenderFramesZip(
 
   const batchIndex = options?.batchIndex ?? 0;
   const finalize = options?.finalize !== false;
-  const isBatched = options?.batchIndex !== undefined || options?.finalize !== undefined;
+  const isBatched = options?.batchIndex !== undefined || options?.finalize !== undefined || Boolean(options?.preserveExisting);
 
-  // Clear previous cached frames on the initial batch (or single-shot upload)
-  if (batchIndex === 0) {
+  // Clear previous cached frames on initial full batch only when not preserving existing frames
+  if (batchIndex === 0 && !options?.preserveExisting) {
     const oldFiles = await fs.readdir(paths.framesDir).catch(() => []);
     await Promise.all(oldFiles.map((f) => fs.unlink(path.join(paths.framesDir, f)).catch(() => undefined)));
   }
@@ -773,31 +889,36 @@ export async function ingestBlenderFramesZip(
   const tmpRawDir = path.join(paths.dir, `.blender_tmp_${Date.now()}`);
   await fs.mkdir(tmpRawDir, { recursive: true });
   try {
-    let seq = 0;
-    for (const item of entries) {
-      const buf = await item.entry.async('nodebuffer');
-      if (!hasValidImageMagic(buf, item.ext)) {
-        throw new Error(`Invalid image signature on frame ${item.entry.name}`);
-      }
-      const frameIndex = isBatched ? item.index : seq;
-      const normalizedName = `f${String(frameIndex).padStart(4, '0')}.jpg`;
-      const destPath = path.join(paths.framesDir, normalizedName);
-      if (item.ext === 'jpg') {
-        await atomicWriteFile(destPath, buf);
-      } else {
-        const ffmpegBin = await getFfmpegExecutable();
-        const rawPng = path.join(tmpRawDir, `${frameIndex}.png`);
-        await atomicWriteFile(rawPng, buf);
-        await execFileAsync(ffmpegBin, ['-y', '-v', 'error', '-i', rawPng, '-q:v', '2', destPath]);
-      }
-      seq++;
+    const ffmpegBin = entries.some((e) => e.ext === 'png') ? await getFfmpegExecutable() : '';
+    const WRITE_CHUNK = 16;
+    for (let offset = 0; offset < entries.length; offset += WRITE_CHUNK) {
+      const slice = entries.slice(offset, offset + WRITE_CHUNK);
+      await Promise.all(
+        slice.map(async (item, localIdx) => {
+          const seq = offset + localIdx;
+          const buf = await item.entry.async('nodebuffer');
+          if (!hasValidImageMagic(buf, item.ext)) {
+            throw new Error(`Invalid image signature on frame ${item.entry.name}`);
+          }
+          const frameIndex = isBatched ? item.index : seq;
+          const normalizedName = `f${String(frameIndex).padStart(4, '0')}.jpg`;
+          const destPath = path.join(paths.framesDir, normalizedName);
+          if (item.ext === 'jpg') {
+            await atomicWriteFile(destPath, buf);
+          } else {
+            const rawPng = path.join(tmpRawDir, `${frameIndex}.png`);
+            await atomicWriteFile(rawPng, buf);
+            await execFileAsync(ffmpegBin, ['-y', '-v', 'error', '-i', rawPng, '-q:v', '2', destPath]);
+          }
+        })
+      );
     }
   } finally {
     await fs.rm(tmpRawDir, { recursive: true, force: true }).catch(() => undefined);
   }
 
-  if (!finalize) {
-    return proj;
+  if (!finalize || options?.skipMux) {
+    return (await getProject(projectId)) || proj;
   }
 
   const finalFiles = (await fs.readdir(paths.framesDir)).filter((f) => /^f\d{4}\.jpg$/.test(f)).sort();
@@ -892,6 +1013,12 @@ export async function ingestBlenderMp4Upload(
     error: undefined,
   });
   if (!updated) throw new Error('Project not found');
+  try {
+    const { scheduleAutonomousQcOnRenderComplete } = await import('./autonomousQcLoop');
+    scheduleAutonomousQcOnRenderComplete(projectId, {});
+  } catch (qcErr) {
+    console.warn('[blender-bridge] Auto-QC trigger failed on MP4 import:', qcErr);
+  }
   return updated;
 }
 
@@ -1143,7 +1270,15 @@ export async function cancelServerLocalBridgeJob(projectId: string): Promise<boo
 
 export async function renderProjectViaServerLocalBridge(
   projectId: string,
-  configOverride?: Partial<BlenderRenderConfig> & { allowInstrumental?: boolean }
+  configOverride?: Partial<BlenderRenderConfig> & {
+    allowInstrumental?: boolean;
+    resume?: boolean;
+    frameStart?: number;
+    frameEnd?: number;
+    preserveExisting?: boolean;
+    skipMux?: boolean;
+    overwriteAllFrames?: boolean;
+  }
 ): Promise<Project> {
   const s = await loadState();
   const token = s.localBridgeToken;
@@ -1164,10 +1299,12 @@ export async function renderProjectViaServerLocalBridge(
     samples: configOverride?.samples || s.localSettings.samples,
     device: configOverride?.device || s.localSettings.device,
     resolution: configOverride?.resolution || s.localSettings.resolution,
+    frameStep: normalizeFrameStep(configOverride?.frameStep ?? s.localSettings.frameStep, 2),
+    motionBlur: Boolean(configOverride?.motionBlur),
   };
 
   const paths = await ensureProjectDirs(projectId);
-  if (!fsSync.existsSync(paths.masterWav)) {
+  if (!configOverride?.skipMux && !fsSync.existsSync(paths.masterWav)) {
     const audioRes = await buildProjectAudio(project);
     if (!audioRes.hasVoice && !configOverride?.allowInstrumental && !project.audio.hasVoiceAudio) {
       throw new Error('No voiceover audio found. Generate AI narration in Stage 3 or enable instrumental render.');
@@ -1183,18 +1320,63 @@ export async function renderProjectViaServerLocalBridge(
     await saveProject(project);
   }
 
-  const manifest = buildBlenderSceneManifest(project, cfg);
-  const engineLabel = `Local Blender ${cfg.engine} (${cfg.samples} samples)`;
+  const ensuredSprites = await ensureSpriteSheetsForProject(projectId);
+  project = ensuredSprites.project;
+  const manifest = buildBlenderSceneManifest(project, cfg, ensuredSprites.spritePngMap);
+  const engineLabel = `Local Blender ${cfg.engine} (${cfg.samples} samples${cfg.frameStep === 2 ? ' · On-2s' : ''})`;
+
+  const isPartialRange =
+    typeof configOverride?.frameStart === 'number' &&
+    typeof configOverride?.frameEnd === 'number' &&
+    configOverride.frameStart >= 0 &&
+    configOverride.frameEnd >= configOverride.frameStart;
+  const preserveExisting = Boolean(
+    configOverride?.preserveExisting || configOverride?.resume || isPartialRange
+  );
+
+  // If resuming from saved project checkpoint on disk without specifying a frame range, find first missing frame
+  let resolvedStart = isPartialRange ? configOverride!.frameStart! : -1;
+  const resolvedEnd = isPartialRange ? configOverride!.frameEnd! : -1;
+  let resumeCount = 0;
+  if (configOverride?.resume && !isPartialRange) {
+    const existing = await fs.readdir(paths.framesDir).catch(() => [] as string[]);
+    const frameEntries = existing.filter((f) => /^f(\d{4})\.jpg$/.test(f));
+    const validSet = new Set<number>();
+    const STAT_CHUNK = 64;
+    for (let i = 0; i < frameEntries.length; i += STAT_CHUNK) {
+      const slice = frameEntries.slice(i, i + STAT_CHUNK);
+      await Promise.all(
+        slice.map(async (f) => {
+          const st = await fs.stat(path.join(paths.framesDir, f)).catch(() => null);
+          if (st && st.size > 2000) validSet.add(Number(f.slice(1, 5)));
+        })
+      );
+    }
+    resumeCount = validSet.size;
+    let firstMissing = 0;
+    while (firstMissing < manifest.totalFrames && validSet.has(firstMissing)) {
+      firstMissing++;
+    }
+    if (firstMissing > 0 && firstMissing < manifest.totalFrames) {
+      resolvedStart = firstMissing;
+    }
+  }
 
   await updateRenderStatus(projectId, {
     state: 'frames',
-    stageLabel: `Sending ${manifest.totalFrames}-frame scene to Local Blender (${cfg.engine} · ${cfg.resolution})...`,
+    stageLabel:
+      resolvedStart > 0
+        ? `Resuming Local Blender (${cfg.engine}) from frame ${resolvedStart}/${manifest.totalFrames}...`
+        : isPartialRange
+          ? `Rendering frames ${resolvedStart}–${resolvedEnd} in Local Blender (${cfg.engine})...`
+          : `Sending ${manifest.totalFrames}-frame scene to Local Blender (${cfg.engine} · ${cfg.resolution}${cfg.frameStep === 2 ? ' · On-2s' : ''})...`,
     progress: 4,
-    renderedFrames: 0,
+    renderedFrames: resumeCount,
     totalFrames: manifest.totalFrames,
     etaSeconds: null,
     resolution: cfg.resolution,
     renderEngineLabel: engineLabel,
+    canResume: false,
     error: undefined,
   });
 
@@ -1211,11 +1393,16 @@ export async function renderProjectViaServerLocalBridge(
       samples: cfg.samples,
       device: cfg.device,
       resolution: cfg.resolution,
+      frameStep: cfg.frameStep,
+      resume: Boolean(configOverride?.resume),
+      frameStart: resolvedStart >= 0 ? resolvedStart : undefined,
+      frameEnd: resolvedEnd >= 0 ? resolvedEnd : undefined,
       manifest,
     }),
   });
   const submitJson = (await submitResp.json().catch(() => ({}))) as LocalBridgeJobState & { error?: string };
   if (!submitResp.ok || !submitJson.jobId) {
+    await updateRenderStatus(projectId, { canResume: resumeCount > 0, completedFramesCount: resumeCount });
     throw new Error(submitJson.error || `Local Blender Bridge rejected job (HTTP ${submitResp.status}).`);
   }
 
@@ -1223,13 +1410,14 @@ export async function renderProjectViaServerLocalBridge(
   const tracker = { bridgeUrl, bridgeJobId, cancelRequested: false };
   activeLocalServerJobs.set(projectId, tracker);
 
+  let lastObservedRendered = resumeCount;
+  let lastObservedShotIdx: number | undefined;
   try {
     await updateRenderStatus(projectId, {
       blenderJobId: bridgeJobId,
       renderEngineLabel: engineLabel,
     });
 
-    // Poll job progress until completed, failed, or cancelled
     let finalJobState: LocalBridgeJobState | null = null;
     while (true) {
       if (tracker.cancelRequested) {
@@ -1242,6 +1430,12 @@ export async function renderProjectViaServerLocalBridge(
       const jobState = (await pollResp.json().catch(() => ({}))) as LocalBridgeJobState & { error?: string };
       if (!pollResp.ok) {
         throw new Error(jobState.error || `Failed to query bridge job status (${pollResp.status})`);
+      }
+      if (typeof jobState.renderedFrames === 'number') {
+        lastObservedRendered = Math.max(lastObservedRendered, jobState.renderedFrames);
+      }
+      if (typeof jobState.currentShotIndex === 'number') {
+        lastObservedShotIdx = jobState.currentShotIndex;
       }
       if (jobState.status === 'cancelled') {
         throw new Error('Cancelled by user');
@@ -1271,21 +1465,21 @@ export async function renderProjectViaServerLocalBridge(
       await new Promise((r) => setTimeout(r, 1100));
     }
 
-    // Download frames in batches of 60 and feed into existing FFmpeg mux + contact sheet pipeline
-    const batchSize = 60;
+    // Pull completed batch frames while job completes; partial frames preserve existing cache
+    const batchSize = 240;
     let start = 0;
     let batchIndex = 0;
     let publishedProject = project;
-    const totalFrames = finalJobState.totalFrames;
+    const expectedBatchTotal = Math.max(1, finalJobState.renderedFrames || finalJobState.totalFrames);
 
     await updateRenderStatus(projectId, {
       state: 'muxing',
-      stageLabel: `Transferring ${totalFrames} rendered Blender frames to Studio...`,
+      stageLabel: `Transferring ${expectedBatchTotal} rendered Blender frames to Studio...`,
       progress: 88,
       etaSeconds: null,
     });
 
-    while (start < totalFrames) {
+    while (true) {
       if (tracker.cancelRequested) throw new Error('Cancelled by user');
       const framesResp = await fetch(
         `${bridgeUrl}/jobs/${encodeURIComponent(bridgeJobId)}/frames?format=zip&start=${start}&limit=${batchSize}`,
@@ -1296,24 +1490,34 @@ export async function renderProjectViaServerLocalBridge(
       }
       const hasMore = framesResp.headers.get('X-Has-More') === '1';
       const batchCount = Number(framesResp.headers.get('X-Batch-Count') || '0');
+      if (batchCount === 0) break;
       const zipBuf = Buffer.from(await framesResp.arrayBuffer());
-      const finalize = !hasMore || start + batchCount >= totalFrames;
+      const finalize = !hasMore && !configOverride?.skipMux;
 
       publishedProject = await ingestBlenderFramesZip(projectId, zipBuf, {
         engineLabel: `${engineLabel}${finalJobState.hardwareUsed ? ` · ${finalJobState.hardwareUsed}` : ''}`,
         resolution: cfg.resolution,
         batchIndex,
         finalize,
+        preserveExisting,
+        skipMux: configOverride?.skipMux,
       });
 
-      start += Math.max(1, batchCount);
+      start += batchCount;
       batchIndex++;
+      if (!hasMore) break;
     }
 
     return publishedProject;
+  } catch (err) {
+    await updateRenderStatus(projectId, {
+      canResume: true,
+      completedFramesCount: lastObservedRendered,
+      failedShotIndex: lastObservedShotIdx,
+    }).catch(() => undefined);
+    throw err;
   } finally {
     activeLocalServerJobs.delete(projectId);
-    // Clean up temporary frame directory inside local bridge to conserve laptop disk & RAM
     await fetch(`${bridgeUrl}/jobs/${encodeURIComponent(bridgeJobId)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },

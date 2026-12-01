@@ -14,11 +14,13 @@ import {
   Loader2,
   Lock,
   Play,
+  RefreshCw,
   RotateCcw,
   Square,
   Upload,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { AutonomousQcPanel } from './AutonomousQcPanel';
 import { BlenderBridgeSettings } from './BlenderBridgeSettings';
 import { isQcExportUnlocked, QcValidationPanel } from './QcValidationPanel';
 import { VersionHistoryDrawer } from './VersionHistoryDrawer';
@@ -36,7 +38,12 @@ function toWebglResolution(res?: BlenderResolution): '1080x1920' | '540x960' {
 
 interface StageExportProps {
   project: Project;
-  onStartRender: (resolution: '1080x1920' | '540x960', allowInstrumental: boolean) => Promise<boolean | void>;
+  onStartRender: (
+    resolution: '1080x1920' | '540x960',
+    allowInstrumental: boolean,
+    renderMode?: 'local_blender' | 'cloud'
+  ) => Promise<boolean | void>;
+  onResumeRender: (allowInstrumental: boolean) => Promise<boolean | void>;
   onQueueBlenderRender: (config: BlenderRenderConfig) => Promise<boolean | void>;
   onImportBlenderRender: (file: File) => Promise<boolean | void>;
   onCancelRender: () => Promise<boolean | void>;
@@ -49,6 +56,7 @@ interface StageExportProps {
 export function StageExport({
   project,
   onStartRender,
+  onResumeRender,
   onQueueBlenderRender,
   onImportBlenderRender,
   onCancelRender,
@@ -59,13 +67,15 @@ export function StageExport({
 }: StageExportProps) {
   const [resolution, setResolution] = useState<'1080x1920' | '540x960'>(toWebglResolution(project.render.resolution));
   const [allowInstrumental, setAllowInstrumental] = useState(false);
-  const [renderTarget, setRenderTarget] = useState<'cloud' | 'blender'>('cloud');
-  const [blenderEngine, setBlenderEngine] = useState<BlenderEngine>('CYCLES');
-  const [blenderSamples, setBlenderSamples] = useState<number>(64);
+  const [renderTarget, setRenderTarget] = useState<'blender' | 'cloud'>('blender');
+  const [blenderEngine, setBlenderEngine] = useState<BlenderEngine>('EEVEE');
+  const [blenderSamples, setBlenderSamples] = useState<number>(32);
   const [blenderDevice, setBlenderDevice] = useState<'auto' | 'gpu' | 'cpu'>('auto');
+  const [blenderFrameStep, setBlenderFrameStep] = useState<1 | 2>(2);
   const [starting, setStarting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [dirtyRegenBusy, setDirtyRegenBusy] = useState(false);
   const [bridgeStatus, setBridgeStatus] = useState<BlenderBridgeStatus | null>(null);
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [tokenBusy, setTokenBusy] = useState(false);
@@ -134,9 +144,38 @@ export function StageExport({
   const handleStartCloud = async () => {
     setStarting(true);
     try {
-      await onStartRender(resolution, allowInstrumental);
+      await onStartRender(resolution, allowInstrumental, 'cloud');
     } finally {
       setStarting(false);
+    }
+  };
+
+  const handleStartPrimaryBlender = async () => {
+    setStarting(true);
+    try {
+      await onStartRender(resolution, allowInstrumental, 'local_blender');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleResumeBlender = async () => {
+    setStarting(true);
+    try {
+      await onResumeRender(allowInstrumental || Boolean(project.audio.hasVoiceAudio));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleRegenerateDirty = async () => {
+    setDirtyRegenBusy(true);
+    try {
+      const idx = project.render.dirtyScenes?.[0] ?? 0;
+      const updated = await api.regenerateCachedScene(project.id, idx);
+      onProjectUpdate(updated);
+    } finally {
+      setDirtyRegenBusy(false);
     }
   };
 
@@ -148,6 +187,7 @@ export function StageExport({
         samples: blenderSamples,
         device: blenderDevice,
         resolution,
+        frameStep: blenderFrameStep,
       });
     } finally {
       setStarting(false);
@@ -215,7 +255,7 @@ export function StageExport({
         <div>
           <h2 className="font-display text-xl font-semibold text-white">Stage 6: Render &amp; MP4 Export</h2>
           <p className="text-xs text-slate-400 mt-1">
-            Render {totalFrames} frames @ 30 fps via built-in Cloud WebGL or offload to Blender (Cycles / EEVEE), pass Automated QC, and export MP4.
+            Render {totalFrames} frames @ 30 fps via Primary Blender Engine (Cycles / EEVEE), inspect 2D sprite &amp; scene QA, and export MP4.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -249,22 +289,22 @@ export function StageExport({
               <div className="flex items-center gap-1 p-1 bg-[#0B0D12] border border-white/[0.08] rounded-md">
                 <button
                   type="button"
-                  onClick={() => setRenderTarget('cloud')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
-                    renderTarget === 'cloud' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  Cloud WebGL
-                </button>
-                <button
-                  type="button"
                   onClick={() => setRenderTarget('blender')}
                   className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors ${
                     renderTarget === 'blender' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   <Laptop className="w-3.5 h-3.5" />
-                  Laptop Blender
+                  Primary Blender
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRenderTarget('cloud')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                    renderTarget === 'cloud' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Secondary WebGL Preview
                 </button>
               </div>
             </div>
@@ -392,16 +432,16 @@ export function StageExport({
               </div>
             ) : (
               <div className="space-y-4 border-t border-white/[0.08] pt-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-medium text-slate-400 mb-1">Blender Engine</label>
                     <select
                       value={blenderEngine}
                       onChange={(e) => setBlenderEngine(e.target.value === 'EEVEE' ? 'EEVEE' : 'CYCLES')}
-                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-2 text-xs text-white"
+                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 pr-7 py-2 text-xs text-white"
                     >
-                      <option value="CYCLES">Cycles (Path Traced)</option>
                       <option value="EEVEE">EEVEE (Fast PBR)</option>
+                      <option value="CYCLES">Cycles (Path)</option>
                     </select>
                   </div>
                   <div>
@@ -409,11 +449,15 @@ export function StageExport({
                     <select
                       value={blenderSamples}
                       onChange={(e) => setBlenderSamples(Number(e.target.value))}
-                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-2 text-xs text-white font-mono tabular-nums"
+                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 pr-7 py-2 text-xs text-white font-mono tabular-nums"
                     >
-                      <option value={32}>32 (Fast Draft)</option>
-                      <option value={64}>64 (High Quality)</option>
-                      <option value={128}>128 (Cinematic Ultra)</option>
+                      <option value={16}>16 (Turbo)</option>
+                      <option value={24}>24 (Quick)</option>
+                      <option value={32}>32 (Fast Default)</option>
+                      <option value={48}>48 (Balanced)</option>
+                      <option value={64}>64 (High)</option>
+                      <option value={96}>96 (Fine)</option>
+                      <option value={128}>128 (Ultra)</option>
                     </select>
                   </div>
                   <div>
@@ -421,11 +465,22 @@ export function StageExport({
                     <select
                       value={blenderDevice}
                       onChange={(e) => setBlenderDevice(e.target.value as 'auto' | 'gpu' | 'cpu')}
-                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-2 text-xs text-white"
+                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 pr-7 py-2 text-xs text-white"
                     >
-                      <option value="auto">Auto (GPU / CPU)</option>
+                      <option value="auto">Auto (GPU/CPU)</option>
                       <option value="gpu">GPU Preferred</option>
                       <option value="cpu">CPU Only</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">Frame Cadence</label>
+                    <select
+                      value={blenderFrameStep}
+                      onChange={(e) => setBlenderFrameStep(e.target.value === '1' ? 1 : 2)}
+                      className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 pr-7 py-2 text-xs text-white"
+                    >
+                      <option value={2}>On-2s (2× Faster)</option>
+                      <option value={1}>30 fps (1:1 Full)</option>
                     </select>
                   </div>
                 </div>
@@ -498,7 +553,7 @@ export function StageExport({
                     </div>
                   ) : null}
 
-                  <div className="flex items-center gap-3 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
                     {isRunning ? (
                       <button
                         type="button"
@@ -509,17 +564,28 @@ export function StageExport({
                         Cancel Blender Job
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={starting || !hasShots}
-                        onClick={handleQueueBlender}
-                        className="w-full py-2.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-white/[0.08] disabled:text-slate-400 disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
-                      >
-                        {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Laptop className="w-3.5 h-3.5" />}
-                        {onlineWorkers.length > 0
-                          ? `Render in Laptop Blender (${blenderEngine})`
-                          : `Queue for Laptop Blender (${blenderEngine})`}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={starting || !hasShots || (!project.audio.hasVoiceAudio && !allowInstrumental)}
+                          onClick={handleStartPrimaryBlender}
+                          className="flex-1 min-w-[200px] py-2.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-white/[0.08] disabled:text-slate-400 disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                        >
+                          {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                          {r.hasVideo ? `Render in Primary Blender (${resolution})` : `Start Primary Blender Render (${resolution})`}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={starting || !hasShots}
+                          onClick={handleQueueBlender}
+                          className="px-3.5 py-2.5 rounded border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-45 text-slate-200 font-medium text-xs flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                        >
+                          <Laptop className="w-3.5 h-3.5 text-amber-400" />
+                          {onlineWorkers.length > 0
+                            ? `Queue Worker (${blenderEngine})`
+                            : `Queue Worker`}
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -528,11 +594,11 @@ export function StageExport({
                 <div className="rounded bg-[#0B0D12] border border-white/[0.08] p-3.5 space-y-2.5 text-xs">
                   <div className="font-semibold text-white">Offline Blender Scene Kit (GUI or Manual CLI)</div>
                   <p className="text-[11px] text-slate-400">
-                    Download the complete animated 3D scene (.py + manifest + audio) to inspect or render in Blender on your laptop, then upload the rendered frames (.zip) or .mp4 back here.
+                    Download the complete animated 3D scene (.py + 2D character sprite sheets + manifest + timings.json + audio) to render locally, then import rendered frames (.zip) or .mp4.
                   </p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <a
-                      href={`/api/projects/${encodeURIComponent(project.id)}/blender/kit?engine=${blenderEngine}&samples=${blenderSamples}&resolution=${resolution}`}
+                      href={`/api/projects/${encodeURIComponent(project.id)}/blender/kit?engine=${blenderEngine}&samples=${blenderSamples}&resolution=${resolution}&frameStep=${blenderFrameStep}`}
                       download={`${project.id}-blender-kit.zip`}
                       className={`px-3 py-2 rounded border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 font-medium text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                         !hasShots ? 'pointer-events-none opacity-40' : ''
@@ -562,7 +628,7 @@ export function StageExport({
               </div>
             )}
 
-            {/* Progress Card */}
+            {/* Progress & Checkpoint Card */}
             <div className="rounded bg-[#0B0D12] border border-white/[0.08] p-4 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-white flex items-center gap-2">
@@ -586,6 +652,7 @@ export function StageExport({
               <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">
                 <span>
                   Frames: {r.renderedFrames} / {r.totalFrames}
+                  {r.completedFramesCount ? ` (saved ${r.completedFramesCount})` : ''}
                 </span>
                 <span>
                   {r.etaSeconds !== null && isRunning
@@ -594,7 +661,17 @@ export function StageExport({
                 </span>
               </div>
               {r.error ? (
-                <div className="text-xs text-rose-300 pt-1 border-t border-rose-500/20">{r.error}</div>
+                <div className="text-xs text-rose-300 pt-2 border-t border-rose-500/20 space-y-1">
+                  <div className="font-semibold text-rose-200">
+                    {renderTarget === 'blender' ? 'Blender Render Error (No Silent Fallback)' : 'Render Error'}
+                  </div>
+                  <div>{r.error}</div>
+                  {r.failedShotIndex !== undefined ? (
+                    <div className="text-[11px] font-mono text-rose-300/80">
+                      Interrupted at Scene {r.failedShotIndex + 1} · Checkpoint preserved
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
               {r.qaSummary ? (
                 <div
@@ -607,12 +684,39 @@ export function StageExport({
                   {r.qaSummary}
                 </div>
               ) : null}
-              {(r.state === 'failed' || r.state === 'cancelled') && hasShots && !isRunning ? (
-                <div className="pt-1.5 border-t border-white/[0.06] flex items-center justify-end">
+              {(r.dirtyScenes?.length ?? 0) > 0 && !isRunning ? (
+                <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-amber-300 font-mono text-[11px]">
+                    Dirty Scenes Edited: {(r.dirtyScenes || []).map((idx) => `S${idx + 1}`).join(', ')}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={dirtyRegenBusy}
+                    onClick={handleRegenerateDirty}
+                    className="px-3 py-1.5 rounded border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-45 text-amber-200 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    {dirtyRegenBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                    Regenerate Dirty Scenes
+                  </button>
+                </div>
+              ) : null}
+              {(r.state === 'failed' || r.state === 'cancelled' || r.canResume) && hasShots && !isRunning ? (
+                <div className="pt-1.5 border-t border-white/[0.06] flex flex-wrap items-center justify-end gap-2">
+                  {r.canResume ? (
+                    <button
+                      type="button"
+                      disabled={starting}
+                      onClick={handleResumeBlender}
+                      className="px-3 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 text-emerald-200 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      Resume Interrupted Render
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     disabled={starting || (!project.audio.hasVoiceAudio && !allowInstrumental && renderTarget === 'cloud')}
-                    onClick={() => void (renderTarget === 'blender' ? handleQueueBlender() : handleStartCloud())}
+                    onClick={() => void (renderTarget === 'blender' ? handleStartPrimaryBlender() : handleStartCloud())}
                     className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -645,15 +749,18 @@ export function StageExport({
                   src={`/api/projects/${encodeURIComponent(project.id)}/video?t=${encodeURIComponent(r.updatedAt)}`}
                   className="w-full max-w-[320px] aspect-[9/16] rounded border border-white/[0.12] bg-black"
                 />
-                {!project.qcReport ? (
+                {!project.autonomousQc && !project.qcReport ? (
                   <button
                     type="button"
                     disabled={verifyingExport || !hasShots}
                     onClick={async () => {
                       setVerifyingExport(true);
                       try {
-                        const qc = await api.validateQc(project.id);
-                        onProjectUpdate(qc.project);
+                        const auto = await api.runAutonomousQc(project.id, {
+                          autoRepair: true,
+                          maxRounds: 3,
+                        });
+                        onProjectUpdate(auto.project);
                       } finally {
                         setVerifyingExport(false);
                       }
@@ -661,7 +768,7 @@ export function StageExport({
                     className="w-full py-2.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
                   >
                     {verifyingExport ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                    {verifyingExport ? 'Running Technical QC...' : 'Verify QC Before Downloading MP4'}
+                    {verifyingExport ? 'Starting Autonomous QC...' : 'Run Autonomous QC Before Downloading MP4'}
                   </button>
                 ) : isQcExportUnlocked(project) ? (
                   <a
@@ -675,7 +782,11 @@ export function StageExport({
                 ) : (
                   <div className="w-full rounded border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2">
                     <Lock className="w-4 h-4 text-rose-400 shrink-0" />
-                    Export locked by Technical QC ({project.qcReport.blockingErrorCount} error(s)). Fix issues or approve Director Override below.
+                    {project.autonomousQc?.active
+                      ? `Autonomous Video Inspection in progress (Round ${project.autonomousQc.currentRound}/${project.autonomousQc.maxRounds} — ${project.autonomousQc.stageLabel}).`
+                      : project.autonomousQc
+                      ? `Export blocked (${project.autonomousQc.remainingCount} open issue(s) · ${project.autonomousQc.stageLabel}). Repair or manually approve scenes below.`
+                      : `Export locked by Technical QC (${project.qcReport?.blockingErrorCount ?? 0} error(s)). Fix issues or approve Director Override below.`}
                   </div>
                 )}
                 <a
@@ -699,6 +810,29 @@ export function StageExport({
           </div>
         </div>
       </div>
+
+      {/* Changed-Scene Verification Contact Sheet */}
+      {r.hasChangedContactSheet ? (
+        <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-5 space-y-3">
+          <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+            <h3 className="font-display text-sm font-semibold text-white">
+              Changed-Scene Verification Contact Sheet
+            </h3>
+            <span className="text-[11px] font-mono text-emerald-300">Selective Dirty Scene Render</span>
+          </div>
+          <img
+            src={`/api/projects/${encodeURIComponent(project.id)}/changed-contact-sheet?v=${encodeURIComponent(r.updatedAt)}`}
+            alt="Changed scene contact sheet"
+            className="w-full rounded border border-white/[0.1] bg-black"
+          />
+        </div>
+      ) : null}
+
+      {/* Autonomous AI Video Self-Review & Repair System */}
+      <AutonomousQcPanel
+        project={project}
+        onProjectUpdate={onProjectUpdate}
+      />
 
       {/* Automated Technical QC Gate */}
       <QcValidationPanel

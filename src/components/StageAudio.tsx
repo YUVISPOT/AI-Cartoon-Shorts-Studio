@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, Loader2, Mic, Music2, Sliders, Upload, Volume2 } from 'lucide-react';
-import type { ElevenLabsVoiceOption } from '../lib/api';
+import { AlertTriangle, ArrowRight, Download, FileText, Loader2, Mic, Music2, Sliders, Upload, Volume2 } from 'lucide-react';
+import { api, type ElevenLabsVoiceOption } from '../lib/api';
 import type { Project, ShotPlan } from '../shared/types';
 
 interface StageAudioProps {
@@ -16,6 +16,7 @@ interface StageAudioProps {
   }) => Promise<boolean | void>;
   onUploadVoice: (file: File) => Promise<boolean | void>;
   onMixAudio: (musicEnabled: boolean, sfxEnabled: boolean, musicMood: ShotPlan['musicMood']) => Promise<boolean | void>;
+  onProjectUpdate?: (updated: Project) => void;
   onAdvance: () => void;
 }
 
@@ -42,6 +43,7 @@ export function StageAudio({
   onGenerateTts,
   onUploadVoice,
   onMixAudio,
+  onProjectUpdate,
   onAdvance,
 }: StageAudioProps) {
   const [mode, setMode] = useState<'elevenlabs' | 'tts' | 'upload'>(
@@ -60,8 +62,11 @@ export function StageAudio({
   const [busyTts, setBusyTts] = useState(false);
   const [busyUpload, setBusyUpload] = useState(false);
   const [busyMix, setBusyMix] = useState(false);
+  const [busyTimings, setBusyTimings] = useState(false);
+  const [timingsError, setTimingsError] = useState<string | null>(null);
   const [cacheBust, setCacheBust] = useState(0);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const timingsFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setMode(project.audio.mode || (elevenlabsConfigured ? 'elevenlabs' : 'tts'));
@@ -135,7 +140,26 @@ export function StageAudio({
     }
   };
 
+  const handleImportTimings = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusyTimings(true);
+    setTimingsError(null);
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw);
+      const updated = await api.importTimings(project.id, { timingsJson: parsed });
+      onProjectUpdate?.(updated);
+    } catch (err) {
+      setTimingsError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyTimings(false);
+    }
+  };
+
   const rep = project.audio.mixReport;
+  const alignmentLabel = project.timing?.alignmentEngine || 'rms_syllable_dp';
 
   return (
     <div className="space-y-6">
@@ -401,16 +425,61 @@ export function StageAudio({
         </div>
       </div>
 
-      {/* Aligned Phrase Timing Table */}
+      {/* Aligned Phrase Timing Table + Timings Import/Export */}
       <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-sm font-semibold text-white">Speech-to-Frame Alignment</h3>
-          {project.timing ? (
-            <span className="text-xs font-mono text-slate-400 tabular-nums">
-              {project.timing.duration.toFixed(2)}s · {project.timing.frames} frames @ 30 fps · {project.timing.rateSylPerSec.toFixed(2)} syl/s · {project.timing.phrases.length} phrases
-            </span>
-          ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+          <div>
+            <h3 className="font-display text-sm font-semibold text-white">
+              Word &amp; Speech-to-Frame Alignment
+            </h3>
+            {project.timing ? (
+              <div className="text-xs font-mono text-slate-400 tabular-nums mt-0.5">
+                Engine: <span className="text-amber-300">{alignmentLabel}</span> · {project.timing.duration.toFixed(2)}s · {project.timing.frames} frames @ 30 fps · {project.timing.rateSylPerSec.toFixed(2)} syl/s · {project.timing.phrases.length} phrases
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={timingsFileRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportTimings}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={busyTimings}
+              onClick={() => timingsFileRef.current?.click()}
+              className="px-2.5 py-1.5 rounded border border-white/[0.12] bg-[#0B0D12] hover:bg-white/[0.05] text-xs font-medium text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              {busyTimings ? <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" /> : <Upload className="w-3.5 h-3.5 text-amber-400" />}
+              Import timings.json
+            </button>
+            <a
+              href={`/api/projects/${encodeURIComponent(project.id)}/timings.json`}
+              download={`${project.id}-timings.json`}
+              className="px-2.5 py-1.5 rounded border border-white/[0.12] bg-[#0B0D12] hover:bg-white/[0.05] text-xs font-medium text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5 text-amber-400" />
+              Export timings.json
+            </a>
+            <a
+              href={`/api/projects/${encodeURIComponent(project.id)}/script.txt`}
+              download={`${project.id}-script.txt`}
+              className="px-2.5 py-1.5 rounded border border-white/[0.12] bg-[#0B0D12] hover:bg-white/[0.05] text-xs font-medium text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <FileText className="w-3.5 h-3.5 text-slate-300" />
+              script.txt
+            </a>
+          </div>
         </div>
+
+        {timingsError ? (
+          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            {timingsError}
+          </div>
+        ) : null}
 
         {project.timing?.phrases?.length ? (
           <div className="overflow-x-auto">
@@ -420,28 +489,40 @@ export function StageAudio({
                   <th className="py-2 pr-3">#</th>
                   <th className="py-2 pr-3">Time</th>
                   <th className="py-2 pr-3">Frames</th>
+                  <th className="py-2 pr-3">Voice Role</th>
                   <th className="py-2">Spoken Phrase</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05]">
-                {project.timing.phrases.map((ph, i) => (
-                  <tr key={i} className="text-slate-300">
-                    <td className="py-2 pr-3 font-mono text-amber-400">{i + 1}</td>
-                    <td className="py-2 pr-3 font-mono tabular-nums whitespace-nowrap">
-                      {ph.start.toFixed(2)}s – {ph.end.toFixed(2)}s
-                    </td>
-                    <td className="py-2 pr-3 font-mono tabular-nums whitespace-nowrap text-slate-400">
-                      {ph.f0}..{ph.f1}
-                    </td>
-                    <td className="py-2">{ph.text}</td>
-                  </tr>
-                ))}
+                {project.timing.phrases.map((ph, i) => {
+                  const matchedScene = project.masterTimeline?.scenes?.[i] || project.shotPlan?.shots?.[i];
+                  const speakerId = matchedScene?.speakerId;
+                  return (
+                    <tr key={i} className="text-slate-300">
+                      <td className="py-2 pr-3 font-mono text-amber-400 tabular-nums">{i + 1}</td>
+                      <td className="py-2 pr-3 font-mono tabular-nums whitespace-nowrap">
+                        {ph.start.toFixed(2)}s – {ph.end.toFixed(2)}s
+                      </td>
+                      <td className="py-2 pr-3 font-mono tabular-nums whitespace-nowrap text-slate-400">
+                        {ph.f0}..{ph.f1}
+                      </td>
+                      <td className="py-2 pr-3 font-mono text-[11px] whitespace-nowrap">
+                        {speakerId ? (
+                          <span className="text-emerald-300">Speaker: {speakerId} (Lip-Sync)</span>
+                        ) : (
+                          <span className="text-slate-400">Narrator (Mouths Closed)</span>
+                        )}
+                      </td>
+                      <td className="py-2">{ph.text}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         ) : (
           <div className="text-xs text-slate-500">
-            Generate AI narration or upload a voiceover above to analyze speech gaps and align every phrase to exact 30 fps frame boundaries.
+            Generate AI narration, upload audio, or import <code className="font-mono">timings.json</code> to align every word and sentence to exact 30 fps frame boundaries.
           </div>
         )}
       </div>

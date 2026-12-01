@@ -18,7 +18,8 @@ import {
   Terminal,
   Unlink,
 } from 'lucide-react';
-import { api, type LocalBridgeServerStateResponse } from '../lib/api';
+import { api, type DesktopArtifactInfo, type DesktopPackageStatus, type LocalBridgeServerStateResponse } from '../lib/api';
+import { downloadDesktopArtifact, type DesktopDownloadProgress } from '../lib/desktopDownload';
 import {
   cancelBrowserLocalBridgeJob,
   DEFAULT_LOCAL_BRIDGE_URL,
@@ -139,10 +140,30 @@ export function BlenderBridgeSettings({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showInstructions, setShowInstructions] = useState<boolean | null>(null);
 
+  const [desktopPkg, setDesktopPkg] = useState<DesktopPackageStatus | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<DesktopDownloadProgress | null>(null);
+  const [downloadKind, setDownloadKind] = useState<DesktopArtifactInfo['kind'] | null>(null);
+  const [downloadErr, setDownloadErr] = useState<string | null>(null);
   const [browserJobPhase, setBrowserJobPhase] = useState<'rendering' | 'uploading_frames' | null>(null);
   const [browserJobState, setBrowserJobState] = useState<LocalBridgeJobState | null>(null);
   const abortCtrlRef = useRef<AbortController | null>(null);
 
+  const handleDownloadDesktopArtifact = async (artifact: DesktopArtifactInfo) => {
+    if (downloadProgress) return;
+    setDownloadErr(null);
+    setDownloadKind(artifact.kind);
+    setDownloadProgress({ loadedBytes: 0, totalBytes: artifact.sizeBytes, percent: 0 });
+    try {
+      await downloadDesktopArtifact(artifact, (p) => setDownloadProgress(p));
+    } catch (err) {
+      setDownloadErr(err instanceof Error ? err.message : 'Download failed.');
+    } finally {
+      setDownloadProgress(null);
+      setDownloadKind(null);
+    }
+  };
+
+  const isElectron = typeof window !== 'undefined' && Boolean(window.desktopStudio?.isDesktop);
   const hostedHttps = isHostedHttpsContext();
 
   const refreshStatus = useCallback(async (forceHardwareProbe = false) => {
@@ -167,11 +188,14 @@ export function BlenderBridgeSettings({
 
   useEffect(() => {
     void refreshStatus(false);
+    if (!isElectron) {
+      void api.getDesktopPackage().then(setDesktopPkg).catch(() => undefined);
+    }
     const id = setInterval(() => {
       void refreshStatus(false);
     }, 5000);
     return () => clearInterval(id);
-  }, [refreshStatus]);
+  }, [refreshStatus, isElectron]);
 
   const effectiveHardware: LocalBridgeHardwareInfo | null =
     browserProbe?.hardware || serverState?.probe?.health?.hardware || null;
@@ -213,7 +237,7 @@ export function BlenderBridgeSettings({
   }
 
   const statusMeta = deriveStatusLabel(connectionStatus);
-  const instructionsVisible = showInstructions ?? !isReachable;
+  const instructionsVisible = showInstructions ?? (!isElectron && !isReachable);
   const hasShots = (project.shotPlan?.shots?.length || 0) > 0;
   const isAnyProjectRenderRunning =
     r.state === 'audio' ||
@@ -333,28 +357,28 @@ export function BlenderBridgeSettings({
     setPairingBusy(true);
     setActionError(null);
     try {
-      let pairedAny = false;
       if (serverReachable) {
         await api.pairLocalBridgeOnServer(code, settings.bridgeUrl);
         // Server proxy owns the Bearer token; clear any redundant client-side copy.
         setStoredLocalBridgeToken(null);
-        pairedAny = true;
-      } else if (browserReachable) {
+      } else {
+        // Attempt direct browser pairing on user click even if background probe failed or was PNA-blocked.
         await pairLocalBridgeFromBrowser(code, settings.bridgeUrl);
-        pairedAny = true;
-      }
-      if (!pairedAny) {
-        throw new Error(
-          hostedHttps
-            ? 'Browser could not reach http://127.0.0.1:17420. Run start_local_studio.ps1 locally or allow local loopback access.'
-            : 'Local Blender Bridge is not running on http://127.0.0.1:17420.'
-        );
       }
       setPairingCode('');
       setRePairOpen(false);
       await refreshStatus(true);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      if (rawMsg.toLowerCase().includes('failed to fetch') || rawMsg.toLowerCase().includes('networkerror')) {
+        setActionError(
+          hostedHttps
+            ? `Browser blocked or could not reach ${settings.bridgeUrl} from this HTTPS page. Allow Local Network Access for this site in your browser address bar, or run start_local_studio.ps1 locally on http://localhost:3000.`
+            : `Could not reach ${settings.bridgeUrl}. Ensure local_blender_bridge.py is running on port 17420.`
+        );
+      } else {
+        setActionError(rawMsg);
+      }
     } finally {
       setPairingBusy(false);
     }
@@ -392,6 +416,7 @@ export function BlenderBridgeSettings({
           samples: settings.samples,
           device: settings.device,
           resolution: settings.resolution,
+          frameStep: settings.frameStep ?? 2,
           allowInstrumental,
         });
         const fresh = await api.getProject(project.id);
@@ -415,6 +440,7 @@ export function BlenderBridgeSettings({
             samples: settings.samples,
             device: settings.device,
             resolution: settings.resolution,
+            frameStep: settings.frameStep ?? 2,
           },
           bridgeUrl: settings.bridgeUrl,
           signal: ctrl.signal,
@@ -658,22 +684,112 @@ export function BlenderBridgeSettings({
         </div>
       ) : null}
 
+      {/* Desktop Mode Zero-Setup Banner OR Web Download Card */}
+      {isElectron ? (
+        <div className="rounded border border-emerald-500/30 bg-emerald-500/[0.06] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>
+              <strong>Desktop Edition Active</strong> · Local Blender Bridge is auto-started and paired internally (no PowerShell or pairing code needed).
+            </span>
+          </div>
+        </div>
+      ) : desktopPkg && (desktopPkg.zip || desktopPkg.portable || desktopPkg.installer) ? (
+        <div className="rounded border border-amber-500/35 bg-amber-500/[0.07] p-3.5 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-[240px] flex-1">
+              <div className="font-semibold text-white flex items-center gap-1.5">
+                <Laptop className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                Skip PowerShell &amp; Pairing Codes — Run as a Desktop App
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                Extract and launch <span className="font-mono text-amber-200">AI Cartoon Shorts Studio.exe</span> directly on Windows 11. It auto-detects Blender &amp; FFmpeg and starts the bridge internally with zero scripts or codes.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {desktopPkg.installer ? (
+                <button
+                  type="button"
+                  disabled={Boolean(downloadProgress)}
+                  onClick={() => void handleDownloadDesktopArtifact(desktopPkg.installer!)}
+                  className="px-3 py-2 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-75 text-slate-950 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {downloadProgress && downloadKind === 'installer' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {downloadProgress && downloadKind === 'installer'
+                    ? `Downloading ${downloadProgress.percent}%...`
+                    : `Windows Installer (${(desktopPkg.installer.sizeBytes / (1024 * 1024)).toFixed(0)} MB)`}
+                </button>
+              ) : null}
+              {desktopPkg.portable ? (
+                <button
+                  type="button"
+                  disabled={Boolean(downloadProgress)}
+                  onClick={() => void handleDownloadDesktopArtifact(desktopPkg.portable!)}
+                  className="px-3 py-2 rounded border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-75 text-amber-200 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {downloadProgress && downloadKind === 'portable' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {downloadProgress && downloadKind === 'portable'
+                    ? `Downloading ${downloadProgress.percent}%...`
+                    : `Portable .exe (${(desktopPkg.portable.sizeBytes / (1024 * 1024)).toFixed(0)} MB)`}
+                </button>
+              ) : null}
+              {desktopPkg.zip ? (
+                <button
+                  type="button"
+                  disabled={Boolean(downloadProgress)}
+                  onClick={() => void handleDownloadDesktopArtifact(desktopPkg.zip!)}
+                  className="px-3 py-2 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-75 text-slate-950 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {downloadProgress && downloadKind === 'zip' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {downloadProgress && downloadKind === 'zip'
+                    ? `Downloading ${downloadProgress.percent}% (${Math.round(downloadProgress.loadedBytes / (1024 * 1024))}/${Math.max(1, Math.round(downloadProgress.totalBytes / (1024 * 1024)))} MB)`
+                    : `Windows Desktop App (.zip · ${(desktopPkg.zip.sizeBytes / (1024 * 1024)).toFixed(0)} MB)`}
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {downloadErr ? (
+            <div className="text-[11px] text-rose-300 font-mono">{downloadErr}</div>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Pairing Control */}
-      {(isReachable && !isPaired) || rePairOpen ? (
+      {!isPaired || rePairOpen ? (
         <div className="rounded bg-[#0B0D12] border border-amber-500/35 p-3.5 space-y-2.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-white flex items-center gap-1.5">
               <Link2 className="w-3.5 h-3.5 text-amber-400" />
               Pair Local Blender Bridge
             </span>
-            <span className="text-[11px] text-slate-400">Read 6-character code from terminal output</span>
+            <span className="text-[11px] text-slate-400">
+              Enter 6-character code from <span className="font-mono text-slate-300">install_local_blender_bridge.ps1</span> ({settings.bridgeUrl})
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <input
               type="text"
               value={pairingCode}
               onChange={(e) => setPairingCode(e.target.value.toUpperCase())}
-              placeholder="6-CHAR CODE"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && pairingCode.trim() && !pairingBusy) {
+                  e.preventDefault();
+                  void handlePair();
+                }
+              }}
+              placeholder="6-CHAR CODE (e.g. ZTEPRM)"
               maxLength={12}
               aria-label="Bridge pairing code"
               className="flex-1 rounded bg-[#13161E] border border-white/[0.12] px-3 py-2 text-xs font-mono tracking-widest text-white uppercase focus:border-amber-400 focus:outline-none"
@@ -706,7 +822,7 @@ export function BlenderBridgeSettings({
               AUTOMATIC LOCAL BLENDER RENDERING
             </div>
             <div className="text-[11px] text-slate-400">
-              Automatically send generated 3D scenes to local Blender when producing videos (Cloud WebGL remains fallback)
+              Primary Blender 3D rendering for environments, lighting, cameras, props &amp; 2D character sprites (explicit error reporting on failure; no silent WebGL fallback)
             </div>
           </div>
         </label>
@@ -735,8 +851,8 @@ export function BlenderBridgeSettings({
         ) : null}
       </div>
 
-      {/* Engine, Quality Preset, Compute Device, Resolution */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Engine, Quality Preset, Compute Device, Resolution, Cadence */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div>
           <label className="block text-[11px] font-medium text-slate-400 mb-1">Render Engine</label>
           <select
@@ -806,11 +922,28 @@ export function BlenderBridgeSettings({
             <option value="1280x720">1280 × 720 (16:9 HD)</option>
           </select>
         </div>
+
+        <div>
+          <label className="block text-[11px] font-medium text-slate-400 mb-1">Frame Cadence</label>
+          <select
+            value={settings.frameStep ?? 2}
+            disabled={savingSettings || isAnyProjectRenderRunning}
+            onChange={(e) =>
+              void patchSettings({
+                frameStep: e.target.value === '1' ? 1 : 2,
+              })
+            }
+            className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-2 text-xs text-white"
+          >
+            <option value={2}>On-2s (2× Faster)</option>
+            <option value={1}>30 fps (1:1 Full)</option>
+          </select>
+        </div>
       </div>
 
       <div className="text-[11px] text-slate-400 font-mono tabular-nums flex flex-wrap items-center justify-between gap-2">
         <span>
-          Active profile: {settings.engine} · {settings.samples} samples · {settings.resolution}
+          Active profile: {settings.engine} · {settings.samples} samples · {settings.resolution} · {settings.frameStep === 1 ? '30 fps (1:1)' : 'On-2s (2× fast)'}
         </span>
         <span>{BLENDER_QUALITY_PRESETS[settings.qualityPreset].description}</span>
       </div>

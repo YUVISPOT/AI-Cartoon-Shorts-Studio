@@ -24,7 +24,7 @@ Write-Host "[2/3] Compiling desktop application..." -ForegroundColor Yellow
 node scripts/build-desktop.mjs
 
 Write-Host "[3/3] Packaging Windows installer & portable EXE..." -ForegroundColor Yellow
-npx electron-builder --win --nsis --portable
+npx electron-builder --win
 
 Write-Host "========================================================" -ForegroundColor Green
 Write-Host " Build Complete! Check the 'release/' folder for:      " -ForegroundColor Green
