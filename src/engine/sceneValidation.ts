@@ -10,7 +10,7 @@ import type {
   ShotPlan,
   ShotSpec,
 } from '../shared/types';
-import { computeDirectedCameraForShot, resolveStoryShotType } from './cameraDirector';
+import { computeDirectedCameraForShot, enforceShotCameraFraming, resolveStoryShotType } from './cameraDirector';
 import { buildHistoricMarchCrowds } from './crowdSystem';
 import { getBiomeStageAnchor, sanitizeActorPosition, sanitizeShotSpec } from './sceneSanitizer';
 import { placeObjectCollisionFree } from './worldModules';
@@ -1156,10 +1156,10 @@ export function repairShotWithVisualAnalysis(
         fovStart = Math.max(fovStart || 46, 46);
         fovEnd = isStatic ? fovStart : 44;
       } else if (biome !== 'highway_gas_station') {
-        camStartLook = [anchorX, 1.4, anchorZ];
-        camEndLook = [anchorX, 1.4, anchorZ];
-        camStartPos = [anchorX - 3.2, 8.6, anchorZ + 28.0];
-        camEndPos = isStatic ? [...camStartPos] : [anchorX + 3.2, 7.4, anchorZ + 25.5];
+        camStartLook = [anchorX, 2.38, anchorZ];
+        camEndLook = [anchorX, 2.38, anchorZ];
+        camStartPos = [anchorX - 1.6, 2.3, anchorZ + 11.2];
+        camEndPos = isStatic ? [...camStartPos] : [anchorX + 1.4, 2.3, anchorZ + 9.8];
         fovStart = Math.max(fovStart || 46, 46);
         fovEnd = isStatic ? fovStart : 44;
       }
@@ -1169,12 +1169,12 @@ export function repairShotWithVisualAnalysis(
     const desk = sceneObjects.find((o) => o.kind === 'desk');
     const deskZ = desk?.z ?? signer.z + 1.05;
     const baseY = groundAt(signer.x, signer.z, shot.terrainProgress ?? 0, biome);
-    const badAngle = camStartPos[2] < deskZ + 2.0 || startDist > 8.5 || startDist < 2.2;
+    const badAngle = camStartPos[2] < deskZ + 2.4 || startDist > 7.5 || startDist < 2.2;
     if (badAngle) {
-      camStartLook = [signer.x, baseY + 1.15, signer.z + 0.45];
-      camEndLook = [signer.x, baseY + 1.15, signer.z + 0.45];
-      camStartPos = [signer.x + 0.55, baseY + 2.1, deskZ + 4.3];
-      camEndPos = isStatic ? [...camStartPos] : [signer.x + 0.2, baseY + 1.85, deskZ + 3.2];
+      camStartLook = [signer.x, baseY + 1.12, signer.z + 0.45];
+      camEndLook = [signer.x, baseY + 1.12, signer.z + 0.45];
+      camStartPos = [signer.x + 0.45, baseY + 1.04, deskZ + 3.4];
+      camEndPos = isStatic ? [...camStartPos] : [signer.x + 0.15, baseY + 1.02, deskZ + 2.8];
       fovStart = 38;
       fovEnd = isStatic ? 38 : 36;
     }
@@ -1182,27 +1182,27 @@ export function repairShotWithVisualAnalysis(
     const midX = (actors[0].x + actors[1].x) * 0.5;
     const midZ = (actors[0].z + actors[1].z) * 0.5;
     const baseY = groundAt(midX, midZ, shot.terrainProgress ?? 0, biome);
-    if (startDist < 9.5 || startDist > 18.0 || camStartPos[2] < midZ + 4.0) {
-      camStartLook = [midX, baseY + 1.0, midZ - 0.3];
-      camEndLook = [midX, baseY + 1.0, midZ - 0.3];
-      camStartPos = [midX - 0.9, baseY + 2.9, midZ + 12.8];
-      camEndPos = isStatic ? [...camStartPos] : [midX - 0.4, baseY + 2.45, midZ + 10.8];
-      fovStart = 42;
-      fovEnd = isStatic ? 42 : 40;
+    if (startDist < 4.5 || startDist > 9.0 || camStartPos[2] < midZ + 2.5) {
+      camStartLook = [midX, baseY + 1.08, midZ - 0.15];
+      camEndLook = [midX, baseY + 1.08, midZ - 0.15];
+      camStartPos = [midX - 0.55, baseY + 1.0, midZ + 6.4];
+      camEndPos = isStatic ? [...camStartPos] : [midX - 0.25, baseY + 0.98, midZ + 5.6];
+      fovStart = 40;
+      fovEnd = isStatic ? 40 : 38;
     }
   } else if (analysis.cameraFraming === 'closeup' && actors.length === 1) {
     const solo = actors[0];
     const ch = charById.get(solo.characterId);
     const isLow = ch?.outfit?.species === 'pig' || ch?.outfit?.species === 'frog' || ch?.outfit?.species === 'duck';
     const baseY = groundAt(solo.x, solo.z, shot.terrainProgress ?? 0, biome);
-    const targetY = baseY + (isLow ? 0.62 : 1.32);
-    if (startDist > 7.5 || startDist < 2.2) {
+    const targetY = baseY + (isLow ? 0.52 : 1.18);
+    if (startDist > 3.6 || startDist < 1.5) {
       camStartLook = [solo.x, targetY, solo.z];
       camEndLook = [solo.moveToX ?? solo.x, targetY, solo.moveToZ ?? solo.z];
-      camStartPos = [solo.x + 0.85, baseY + (isLow ? 1.35 : 1.75), solo.z + 3.6];
-      camEndPos = isStatic ? [...camStartPos] : [solo.x + 0.45, baseY + (isLow ? 1.85 : 2.1), solo.z + 5.2];
-      fovStart = 36;
-      fovEnd = isStatic ? 36 : 38;
+      camStartPos = [solo.x + (isLow ? 0.25 : 0.4), targetY - 0.06, solo.z + (isLow ? 1.9 : 2.9)];
+      camEndPos = isStatic ? [...camStartPos] : [solo.x + (isLow ? 0.15 : 0.2), targetY - 0.06, solo.z + (isLow ? 1.7 : 2.5)];
+      fovStart = 38;
+      fovEnd = isStatic ? 38 : 36;
     }
   }
 
@@ -1231,7 +1231,41 @@ export function repairShotWithVisualAnalysis(
     fovEnd,
   };
 
-  return sanitizeShotSpec(repaired, characters, biome);
+  const sanitized = sanitizeShotSpec(repaired, characters, biome);
+  const hasWarships = (sanitized.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
+  if (hasWarships || (biome === 'historic_street' && crowds.length >= 1)) {
+    return sanitized;
+  }
+
+  const enforced = enforceShotCameraFraming({
+    shot: sanitized,
+    characters,
+    biome,
+    terrP: sanitized.terrainProgress ?? 0,
+    allowRelocateActors: !signAction && !shootAction,
+  });
+
+  // Preserve +Z front framing for treaty desk scenes
+  const desk = (sanitized.sceneObjects || []).find((o) => o.kind === 'desk');
+  let finalStartPos = enforced.camStartPos;
+  let finalEndPos = enforced.camEndPos;
+  if (signAction && desk) {
+    const minZ = desk.z + 2.4;
+    if (finalStartPos[2] < minZ) finalStartPos = [finalStartPos[0], finalStartPos[1], minZ];
+    if (finalEndPos[2] < minZ) finalEndPos = [finalEndPos[0], finalEndPos[1], minZ];
+  }
+
+  return {
+    ...sanitized,
+    shotType: enforced.shotType,
+    camStartPos: finalStartPos,
+    camStartLook: enforced.camStartLook,
+    camEndPos: finalEndPos,
+    camEndLook: enforced.camEndLook,
+    fovStart: enforced.fovStart,
+    fovEnd: enforced.fovEnd,
+    actors: enforced.actors || sanitized.actors,
+  };
 }
 
 /**
@@ -1314,7 +1348,8 @@ export function ensurePlanCompleteness(plan: ShotPlan): ShotPlan {
 export function diversifyPlanCameras(
   shots: ShotSpec[],
   characters: CharacterDef[],
-  defaultBiome: EnvironmentBiome
+  defaultBiome: EnvironmentBiome,
+  convertStaticToPushIn = false
 ): ShotSpec[] {
   if (shots.length === 0) return shots;
   const presets: ShotSpec['cameraMovement'][] = [
@@ -1386,23 +1421,53 @@ export function diversifyPlanCameras(
       });
     }
 
-    // 2. Motivated shot transition inference when not explicitly set
+    if (convertStaticToPushIn && cur.cameraMovement === 'static') {
+      cur.cameraMovement = 'push_in';
+      const dx = cur.camEndPos[0] - cur.camStartPos[0];
+      const dz = cur.camEndPos[2] - cur.camStartPos[2];
+      if (Math.hypot(dx, cur.camEndPos[1] - cur.camStartPos[1], dz) < 0.35) {
+        const vx = cur.camStartPos[0] - cur.camStartLook[0];
+        const vz = cur.camStartPos[2] - cur.camStartLook[2];
+        cur.camEndPos = [
+          cur.camStartLook[0] + vx * 0.86,
+          cur.camStartPos[1],
+          cur.camStartLook[2] + vz * 0.86,
+        ];
+        cur.fovEnd = Math.min(cur.fovEnd || cur.fovStart || 40, (cur.fovStart || 40) - 2);
+      }
+    }
+
+    // 2. Motivated shot transition inference when not explicitly set:
+    //    hard cuts ONLY on big environment/camera jumps; all other same-scene cuts default to glide.
     if (!cur.transition && prev) {
       const text = `${cur.narration || ''} ${cur.sceneDescription || ''}`;
-      if (
+      const posJump = Math.hypot(
+        cur.camStartPos[0] - prev.camStartPos[0],
+        cur.camStartPos[1] - prev.camStartPos[1],
+        cur.camStartPos[2] - prev.camStartPos[2]
+      );
+      const lookJump = Math.hypot(
+        cur.camStartLook[0] - prev.camStartLook[0],
+        cur.camStartLook[1] - prev.camStartLook[1],
+        cur.camStartLook[2] - prev.camStartLook[2]
+      );
+      const isBigJump =
+        cur.environment !== prev.environment ||
+        posJump >= 6.5 ||
+        lookJump >= 4.5;
+
+      if (cur.isTwist || cur.cameraMovement === 'whip_dramatic') {
+        cur.transition = 'whip';
+      } else if (
         cur.lighting !== prev.lighting ||
         cur.lighting === 'memory' ||
         /\b(years?|months?|weeks?|later|meanwhile|finally|remember|once upon|flashback)\b/i.test(text)
       ) {
         cur.transition = 'dissolve';
-      } else if (cur.isTwist || cur.cameraMovement === 'whip_dramatic') {
-        cur.transition = 'whip';
-      } else if (
-        cur.cameraMovement !== 'static' &&
-        prev.cameraMovement !== 'static' &&
-        cur.environment === prev.environment
-      ) {
-        cur.transition = idx % 2 === 1 ? 'glide' : 'cut';
+      } else if (isBigJump) {
+        cur.transition = 'cut';
+      } else {
+        cur.transition = 'glide';
       }
     }
 
@@ -1414,7 +1479,7 @@ export function diversifyPlanCameras(
       (cur.visualAnalysis?.minActorCount || 0) >= 5 ||
       (cur.crowds?.length || 0) > 0;
 
-    if (idx > 0 && prev && cur.cameraMovement !== 'static' && !hasPinnedAction && !hasLargeFleetOrArmy) {
+    if (idx > 0 && prev && !hasPinnedAction && !hasLargeFleetOrArmy) {
       const dPrev = Math.hypot(
         prev.camStartPos[0] - prev.camStartLook[0],
         prev.camStartPos[1] - prev.camStartLook[1],
@@ -1492,7 +1557,42 @@ export function diversifyPlanCameras(
       }
     }
 
-    // 3. Ensure smooth curved camVia arcs on orbital / dolly / pan shots
+    // 3. Enforce strict Task B framing, horizon lower-half, and wall-clearance guarantees
+    const hasShipsOrAerial =
+      cur.cameraMovement === 'aerial_reveal' ||
+      cur.shotType === 'high_angle' ||
+      (cur.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
+    if (!hasShipsOrAerial) {
+      const enforced = enforceShotCameraFraming({
+        shot: cur,
+        characters,
+        biome,
+        terrP: cur.terrainProgress ?? 0,
+        shotType: cur.shotType,
+        allowRelocateActors: !hasPinnedAction && !hasLargeFleetOrArmy,
+      });
+      const desk = (cur.sceneObjects || []).find((o) => o.kind === 'desk');
+      let nextStartPos = enforced.camStartPos;
+      let nextEndPos = enforced.camEndPos;
+      if (hasPinnedAction && desk) {
+        const minZ = desk.z + 2.4;
+        if (nextStartPos[2] < minZ) nextStartPos = [nextStartPos[0], nextStartPos[1], minZ];
+        if (nextEndPos[2] < minZ) nextEndPos = [nextEndPos[0], nextEndPos[1], minZ];
+      }
+      cur = {
+        ...cur,
+        shotType: enforced.shotType,
+        camStartPos: nextStartPos,
+        camStartLook: enforced.camStartLook,
+        camEndPos: nextEndPos,
+        camEndLook: enforced.camEndLook,
+        fovStart: enforced.fovStart,
+        fovEnd: enforced.fovEnd,
+        actors: enforced.actors || cur.actors,
+      };
+    }
+
+    // 4. Ensure smooth curved camVia arcs on orbital / dolly / pan shots
     if (!cur.camVia && cur.cameraMovement !== 'static' && CURVED_MOVES.has(cur.cameraMovement)) {
       const arcSign = idx % 2 === 0 ? 1 : -1;
       const midX = (cur.camStartPos[0] + cur.camEndPos[0]) * 0.5 + arcSign * 0.85;
@@ -1518,7 +1618,7 @@ export function applyDirectorVarietyPass(plan: ShotPlan): ShotPlan {
   if (plan.usesMountainManDemo || !plan.shots?.length) return plan;
   return {
     ...plan,
-    shots: diversifyPlanCameras(plan.shots, plan.characters || [], plan.biome),
+    shots: diversifyPlanCameras(plan.shots, plan.characters || [], plan.biome, true),
   };
 }
 

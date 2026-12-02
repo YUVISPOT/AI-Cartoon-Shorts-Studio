@@ -44,9 +44,11 @@ import {
   compileInstancedCrowdGroup,
   type CompiledInstancedCrowdGroup,
 } from './crowdSystem';
+import { extractShotWordCueEvents } from '../shared/timing';
 import {
   add3,
   back,
+  blendLinearEase,
   blinkAt,
   camKeys,
   clamp,
@@ -496,12 +498,14 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     shotId = 'hook';
     p = 0.16;
     const ze = chanEnd(p);
-    const A: [number, number, number] = [0.25, 0, ze + 1.05];
+    const A: [number, number, number] = [0.25, 0, ze + 5.8];
     A[1] = ht(A[0], A[2], p);
+    const cy0 = ht(-0.25, ze + 1.4, p) + 0.72;
+    const cy1 = ht(-0.18, ze + 2.35, p) + 0.72;
     cam = camKeys(
       [
-        { f: 0, pos: add3(A, [2.5, 2.2, 9.2]), look: add3(A, [-0.35, 3.6, -3.0]), fov: 44 },
-        { f: 106, pos: add3(A, [2.3, 2.0, 8.2]), look: add3(A, [-0.3, 3.5, -2.8]), fov: 43, ease: (t) => t },
+        { f: 0, pos: [-0.25, cy0, ze + 1.4], look: [A[0], Math.max(cy0 + 0.14, A[1] + 1.15), A[2]], fov: 44 },
+        { f: 106, pos: [-0.18, cy1, ze + 2.35], look: [A[0], Math.max(cy1 + 0.14, A[1] + 1.15), A[2]], fov: 39, ease: (t) => t },
       ],
       f
     );
@@ -536,7 +540,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       { f: 35, a: 0.016 },
       { f: 72, a: 0.022 },
     ];
-    dof = { focus: dist(cam.pos, add3(A, [0, 1.4, 0])), cInf: 12 };
+    dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 10.5 };
     shadow = { c: A, r: 12 };
   } else if (f < 268) {
     shotId = 'setting';
@@ -549,8 +553,8 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     cam = camKeys(
       [
         { f: 106, pos: [30, 42, 150], look: [1, 6, 24], fov: 44 },
-        { f: 200, pos: [5.8, 2.4, 56.2], look: [0.4, 2.2, 45.8], fov: 41, ease: smoother, path: [[14, 16, 96]] },
-        { f: 268, pos: [4.8, 1.2, 50.8], look: [0.25, 2.0, 44.0], fov: 40, ease: (t) => smooth(t) },
+        { f: 200, pos: [5.8, 2.4, 56.2], look: [0.4, 2.2, 45.8], fov: 41, ease: blendLinearEase(smoother, 0.45), path: [[14, 16, 96]] },
+        { f: 268, pos: [4.55, 1.08, 51.8], look: [0.6, 1.45, 45.2], fov: 39, ease: blendLinearEase(smooth, 0.45) },
       ],
       f
     );
@@ -593,22 +597,24 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     }
     const wide = 1 - smooth(lin(150, 200, f));
     kicks = [{ f: 255, a: 0.01 }];
-    dof = { focus: dist(cam.pos, add3(A, [0, 1.4, 0])), cInf: 8 * (1 - wide) };
+    dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 0 };
     shadow = { c: lerp3([2, 0, 70], A, 1 - wide), r: lerp(16, 75, wide) };
   } else if (f < 384) {
     shotId = 'climb';
     p = 0;
-    const z0 = 29.5;
-    const z1 = 20.2;
+    const z0 = 33.5;
+    const z1 = 25.2;
     const fs = 334;
     const z = lerp(z0, z1, lin(268, fs, f));
     const A: [number, number, number] = [0.5, ht(0.5, z, p), z];
+    const climbT = blendLinearEase(smoother, 0.45)(lin(268, 384, f));
+    const rawPos = add3(A, lerp3([4.6, 1.08, -0.35], [3.5, 0.95, -0.35], climbT));
+    rawPos[1] = Math.max(rawPos[1], ht(rawPos[0], rawPos[2], p) + 0.72);
     cam = {
-      pos: add3(A, lerp3([6.4, 1.6, 3.4], [4.0, 0.9, 2.2], smoother(lin(268, 360, f)))),
-      look: add3(A, lerp3([-0.3, 1.3, -0.9], [-0.15, 1.35, -0.4], smoother(lin(268, 360, f)))),
-      fov: 40,
+      pos: rawPos,
+      look: [A[0], Math.max(rawPos[1] + 0.14, A[1] + 1.22), A[2]],
+      fov: lerp(41, 38, climbT),
     };
-    cam.pos[1] = Math.max(cam.pos[1], ht(cam.pos[0], cam.pos[2], p) + 1.2);
     const mir = mirrorOf(cam, [0, -1]);
     let opts: Record<string, unknown>;
     if (f < fs) {
@@ -625,15 +631,16 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       { f: 357, a: 0.018 },
       { f: 372, a: 0.01 },
     ];
-    dof = { focus: dist(cam.pos, add3(A, [0, 1.3, 0])), cInf: 6 };
+    dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 0 };
     shadow = { c: A, r: 14 };
   } else if (f < 476) {
     shotId = 'village';
     p = 0.04;
+    const gV = ht(4.0, 47.0, p);
     cam = camKeys(
       [
-        { f: 384, pos: [5.6, 1.72, 56.0], look: [5.0, 1.5, 46.0], fov: 38 },
-        { f: 476, pos: [4.8, 1.62, 55.2], look: [4.8, 1.48, 46.0], fov: 36, ease: (t) => smooth(t) },
+        { f: 384, pos: [5.2, 0.98, 53.8], look: [4.75, gV + 1.08, 47.4], fov: 39 },
+        { f: 476, pos: [4.65, 0.95, 51.8], look: [4.75, gV + 1.08, 47.4], fov: 35.5, ease: blendLinearEase(smooth, 0.45) },
       ],
       f
     );
@@ -659,9 +666,9 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
           look: 0.6,
         },
       },
-      { id: 'v2', kind: 'front', outfit: VIL_2, pos: [5.9, 49.2], opts: { expr: laugh ? 'laugh' : 'squint', armR: laugh ? 'belly' : 'hang', blink: blinkAt(f, 9), seed: 9, light: -2.2, tilt: bounce(2), bob: bob(2), look: -0.5 } },
-      { id: 'v3', kind: 'front', outfit: VIL_3, pos: [6.6, 45.4], opts: { expr: laugh ? 'grin' : 'neutral', armL: 'hip', armR: f >= 438 ? 'point' : 'hang', blink: blinkAt(f, 11), seed: 11, light: -2.2, tilt: bounce(3), bob: bob(3) } },
-      { id: 'kid', kind: 'front', outfit: KID_BIHAR, pos: [4.6, 51.0], opts: { expr: laugh ? 'laugh' : 'smile', armL: laugh ? 'belly' : 'hang', armR: laugh ? 'point' : 'hang', blink: blinkAt(f, 13), seed: 13, light: -2.2, tilt: bounce(4), bob: bob(4) } },
+      { id: 'v2', kind: 'front', outfit: VIL_2, pos: [5.9, 48.6], opts: { expr: laugh ? 'laugh' : 'squint', armR: laugh ? 'belly' : 'hang', blink: blinkAt(f, 9), seed: 9, light: -2.2, tilt: bounce(2), bob: bob(2), look: -0.5 } },
+      { id: 'v3', kind: 'front', outfit: VIL_3, pos: [6.4, 46.2], opts: { expr: laugh ? 'grin' : 'neutral', armL: 'hip', armR: f >= 438 ? 'point' : 'hang', blink: blinkAt(f, 11), seed: 11, light: -2.2, tilt: bounce(3), bob: bob(3) } },
+      { id: 'kid', kind: 'front', outfit: KID_BIHAR, pos: [4.7, 49.2], opts: { expr: laugh ? 'laugh' : 'smile', armL: laugh ? 'belly' : 'hang', armR: laugh ? 'point' : 'hang', blink: blinkAt(f, 13), seed: 13, light: -2.2, tilt: bounce(4), bob: bob(4) } },
     ];
     const zM = 19.6;
     const M: [number, number, number] = [0.6, ht(0.6, zM, p), zM];
@@ -669,15 +676,20 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     actors.push({ id: 'manjhi', kind: 'side', wide: true, outfit: MANJHI_Y, pos: [M[0], M[2]], dir: [0, -1], opts: { mode: 'hammer', k: q(k, 0.1), expr: 'stubborn', seed: 3, light: -2.2 } });
     const ph = (((f - 4) % 20) + 20) % 20;
     if (ph < 5) fx.push({ id: 'mspark', kind: 'burst', pos: headPt(cam, M, mirrorOf(cam, [0, -1]), 0.8, 0.95), size: 0.9, t: q((ph + 1) / 6, 0.17) });
-    dof = { focus: dist(cam.pos, [5.2, 1.5, 48.6]), cInf: 9 };
+    dof = { focus: dist(cam.pos, [4.7, gV + 1.5, 48.0]), cInf: 9 };
     shadow = { c: [5, 0, 46], r: 18 };
   } else if (f < 600) {
     shotId = 'timelapse';
-    p = lerp(0.1, 0.7, smooth(lin(476, 600, f)));
+    p = lerp(0.1, 0.7, blendLinearEase(smooth, 0.45)(lin(476, 600, f)));
     const ze = chanEnd(p);
-    const A: [number, number, number] = [0.3, 0, ze + 1.05];
+    const A: [number, number, number] = [0.25, 0, ze + 6.0];
     A[1] = ht(A[0], A[2], p);
-    cam = { pos: [-2.75, A[1] + 1.85, ze + 6.4], look: [0.6, A[1] + 1.9, ze - 0.7], fov: lerp(43, 40, lin(476, 600, f)) };
+    const cy = ht(-0.15, ze + 1.6, p) + 0.72;
+    cam = {
+      pos: [-0.15, cy, ze + 1.6],
+      look: [A[0], Math.max(cy + 0.16, A[1] + 1.15), A[2]],
+      fov: lerp(42, 37.5, lin(476, 600, f)),
+    };
     L = lightSeq(
       [
         [476, 'day'],
@@ -714,7 +726,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     if (ph < 8) fx.push({ id: 'tchip', kind: 'chips', pos: pullTo(cam.pos, headPt(cam, A, mir, 0.82, 0.92)), size: 1.0, t: q((ph + 1) / 8, 0.125), seed: (f / 9) | 0 });
     const fl = (c: number) => (f >= c - 2 && f < c + 6 ? [0.5, 1, 0.85, 0.6, 0.38, 0.22, 0.1, 0.04][f - c + 2] : 0);
     flash = Math.max(fl(526), fl(575));
-    dof = { focus: dist(cam.pos, add3(A, [0, 1.2, 0])), cInf: 5 };
+    dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 0 };
     shadow = { c: A, r: 16 };
   } else if (f < 712) {
     shotId = 'losing';
@@ -722,8 +734,8 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     const ze = chanEnd(p);
     cam = camKeys(
       [
-        { f: 600, pos: [44, 15, 66], look: [2, 6.5, 6], fov: 34 },
-        { f: 712, pos: [36, 19, 66], look: [3, 6, 7], fov: 33, ease: (t) => t },
+        { f: 600, pos: [44, 15, 66], look: [2, 6.5, 6], fov: 35 },
+        { f: 712, pos: [31, 20.5, 62], look: [3, 6, 7], fov: 32, ease: (t) => t },
       ],
       f
     );
@@ -776,8 +788,16 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     const A: [number, number, number] = [1.4, ht(1.4, z, p), z];
     const potLand: [number, number, number] = [1.5, 0, z - 1.75];
     potLand[1] = ht(potLand[0], potLand[2], p);
-    const base = { pos: add3(A, [4.0, 1.3, 1.6]), look: add3(A, [-0.3, 1.4, -0.7]), fov: 38 };
-    const fol = smoother(lin(776, 789, f));
+    const zEnd = z0 - (1.2 * (fs - 712)) / 30;
+    const gEnd = ht(1.4, zEnd, p);
+    const walkFrac = lin(712, fs, f);
+    const basePos: [number, number, number] = [
+      A[0] + lerp(3.75, 3.6, walkFrac),
+      Math.max(ht(A[0] + 3.6, A[2] - 1.4, p) + 0.58, A[1] + 1.02),
+      A[2] - lerp(1.45, 1.4, walkFrac),
+    ];
+    const base = { pos: basePos, look: [A[0], Math.max(basePos[1] + 0.1, A[1] + 1.15), A[2]] as [number, number, number], fov: lerp(39, 38, walkFrac) };
+    const fol = blendLinearEase(smoother, 0.45)(lin(776, 789, f));
     const potStart = add3(A, [0, 2.05, 0]);
     const potAt = (g: number): [number, number, number] => {
       const t = lin(fs, 792, g);
@@ -785,16 +805,26 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       pp[1] += 1.1 * Math.sin(t * Math.PI);
       return pp;
     };
-    const lk = lerp3(base.look, f < 792 ? potAt(f) : add3(potLand, [0, 0.4, 0]), fol);
-    const creep = smooth(lin(789, 815, f));
+    const fsCamPos: [number, number, number] = [1.4 + 3.6, Math.max(ht(1.4 + 3.6, zEnd - 1.4, p) + 0.58, gEnd + 1.02), zEnd - 1.4];
+    const midCamPos: [number, number, number] = [potLand[0] + 3.35, Math.max(ht(potLand[0] + 3.35, potLand[2] - 1.3, p) + 0.58, potLand[1] + 0.96), potLand[2] - 1.3];
+    const endCamPos: [number, number, number] = [potLand[0] + 2.85, Math.max(ht(potLand[0] + 2.85, potLand[2] - 1.2, p) + 0.58, potLand[1] + 0.88), potLand[2] - 1.2];
+    const creep = blendLinearEase(smooth, 0.45)(lin(789, 815, f));
+    const cPos = lerp3(lerp3(fsCamPos, midCamPos, fol), endCamPos, creep);
+    cPos[1] = Math.max(cPos[1], ht(cPos[0], cPos[2], p) + 0.56);
+    const lkRaw = lerp3(
+      [1.4, Math.max(fsCamPos[1] + 0.1, gEnd + 1.15), zEnd],
+      [potLand[0], Math.max(cPos[1] + 0.12, potLand[1] + 1.02), potLand[2]],
+      fol
+    );
     cam = {
-      pos: lerp3(lerp3(add3([1.4, 0, z0 - (1.2 * (fs - 712)) / 30], [4.0, 1.3 + ht(1.4, z0 - 2.56, p), 1.6]), add3(potLand, [3.0, 1.6, 2.2]), fol), add3(potLand, [2.3, 1.25, 1.7]), creep),
-      look: lk,
-      fov: lerp(38, 34, fol) - 2 * creep,
+      pos: cPos,
+      look: lkRaw,
+      fov: lerp(38, 34, fol) - 3.5 * creep,
     };
     if (f < fs) {
       cam.pos = base.pos;
       cam.look = base.look;
+      cam.fov = base.fov;
     }
     L = LIGHT_PRESETS.memory;
     const mir = mirrorOf(cam, [0, -1]);
@@ -824,17 +854,17 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     kicks = [{ f: 792, a: 0.012 }];
     vign = 0.32;
     flash = f < 716 ? [0.55, 0.32, 0.15, 0.05][f - 712] : 0;
-    dof = { focus: dist(cam.pos, fol > 0.5 ? potLand : add3(A, [0, 1.4, 0])), cInf: 9 };
+    dof = { focus: dist(cam.pos, fol > 0.5 ? add3(potLand, [0, 0.3, 0]) : add3(A, [0, 1.5, 0])), cInf: 9.5 };
     shadow = { c: A, r: 12 };
   } else if (f < 912) {
     shotId = 'around';
     p = 0;
-    const t = smoother(lin(815, 852, f));
+    const t = blendLinearEase(smoother, 0.45)(lin(815, 852, f));
     cam = camKeys(
       [
         { f: 815, pos: [16, 30, 60], look: [3, 0, 18], fov: 46 },
-        { f: 852, pos: MAPCAM.pos, look: MAPCAM.look, fov: MAPCAM.fov, ease: easeInOut, path: [[40, 160, 80]] },
-        { f: 912, pos: add3(MAPCAM.pos, [0, -14, -4]), look: MAPCAM.look, fov: MAPCAM.fov, ease: (x) => x },
+        { f: 852, pos: MAPCAM.pos, look: MAPCAM.look, fov: MAPCAM.fov, ease: blendLinearEase(easeInOut, 0.45), path: [[40, 160, 80]] },
+        { f: 912, pos: add3(MAPCAM.pos, [0, -78, -22]), look: MAPCAM.look, fov: MAPCAM.fov - 3, ease: (x) => x },
       ],
       f
     );
@@ -850,7 +880,11 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     p = 0;
     const A: [number, number, number] = [1.0, 0, 23.6];
     A[1] = ht(A[0], A[2], p);
-    cam = { pos: lerp3(add3(A, [0.7, 1.05, 2.7]), add3(A, [0.55, 1.0, 2.25]), smooth(lin(912, 958, f))), look: add3(A, [0, 1.0, 0]), fov: 34 };
+    const lT = blendLinearEase(smooth, 0.45)(lin(912, 958, f));
+    const lPos0: [number, number, number] = [A[0] + 3.3, Math.max(ht(A[0] + 3.3, A[2] - 1.6, p) + 0.68, A[1] + 0.88), A[2] - 1.6];
+    const lPos1: [number, number, number] = [A[0] + 2.75, Math.max(ht(A[0] + 2.75, A[2] - 1.35, p) + 0.68, A[1] + 0.85), A[2] - 1.35];
+    const lPos = lerp3(lPos0, lPos1, lT);
+    cam = { pos: lPos, look: [A[0], Math.max(lPos[1] + 0.12, A[1] + 0.96), A[2]], fov: lerp(37, 34, lT) };
     L = LIGHT_PRESETS.night;
     const up = smoother(lin(942, 954, f));
     actors = [
@@ -864,7 +898,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     ];
     fx = [{ id: 'shards', kind: 'shards', pos: add3(A, [-0.35, 0.05, 1.1]), size: 1.3, flat: true, rot: 0.6 }];
     vign = 0.34;
-    dof = { focus: dist(cam.pos, add3(A, [0, 1.0, 0])), cInf: 14 };
+    dof = { focus: dist(cam.pos, add3(A, [0, 0.96, 0])), cInf: 13 };
     shadow = { c: A, r: 8 };
   } else if (f < 1048) {
     shotId = 'break';
@@ -872,14 +906,16 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     const zP = -16.6;
     const A: [number, number, number] = [0.25, 0, zP + 2.1];
     A[1] = ht(A[0], A[2], p);
+    const breakT = lin(958, 1048, f);
     cam = camKeys(
       [
         { f: 958, pos: [2.95, A[1] + 1.75, zP + 7.4], look: [-0.4, A[1] + 1.9, zP], fov: 42 },
-        { f: 1018, pos: [2.75, A[1] + 1.6, zP + 6.2], look: [-0.3, A[1] + 1.8, zP], fov: 40, ease: (t) => smooth(t) },
-        { f: 1048, pos: [2.55, A[1] + 1.5, zP + 5.6], look: [-0.9, A[1] + 2.0, zP - 3.0], fov: 44, ease: easeOut },
+        { f: 1018, pos: [2.75, A[1] + 1.6, zP + 6.2], look: [-0.3, A[1] + 1.8, zP], fov: 40, ease: blendLinearEase(smooth, 0.45) },
+        { f: 1048, pos: [2.55, A[1] + 1.5, zP + 5.6], look: [-0.9, A[1] + 2.0, zP - 3.0], fov: 44, ease: blendLinearEase(easeOut, 0.45) },
       ],
       f
     );
+    cam.roll = Number((4.5 * Math.sin(breakT * Math.PI)).toFixed(2));
     const mir = mirrorOf(cam, [0, -1]);
     const fi = 1021;
     let k: number;
@@ -915,7 +951,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     flash = f >= fi && f < fi + 7 ? [0.9, 0.85, 0.7, 0.5, 0.3, 0.15, 0.05][f - fi] : f < 962 ? [0.5, 0.3, 0.15, 0.05][f - 958] : 0;
     worldExtra = { plug: { pos: [0, A[1] - 0.3, zP], t: f < fi ? 0 : (f - fi) / 30 } };
     kicks = [{ f: fi, a: 0.03 }];
-    dof = { focus: dist(cam.pos, add3(A, [0, 1.6, 0])), cInf: 7 };
+    dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 8 };
     shadow = { c: [0, 0, zP + 1], r: 14 };
   } else if (f < 1136) {
     shotId = 'route';
@@ -923,10 +959,10 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     const t = (f - 1048) / 30;
     cam = camKeys(
       [
-        { f: 1048, pos: [3.4, 3.2, -31], look: [0, 2.6, 2], fov: 46 },
-        { f: 1078, pos: [3.0, 3.6, -29], look: [0, 2.8, 2], fov: 46, ease: (x) => x },
-        { f: 1108, pos: MAPCAM.pos, look: MAPCAM.look, fov: MAPCAM.fov, ease: easeInOut, path: [[20, 60, -40]] },
-        { f: 1136, pos: add3(MAPCAM.pos, [0, -12, -3]), look: MAPCAM.look, fov: MAPCAM.fov, ease: (x) => x },
+        { f: 1048, pos: [2.3, 2.2, -24.5], look: [0.5, 2.35, -10.5], fov: 44 },
+        { f: 1078, pos: [1.8, 2.75, -22.2], look: [0.4, 2.6, -10.0], fov: 42, ease: (x) => x },
+        { f: 1108, pos: MAPCAM.pos, look: MAPCAM.look, fov: MAPCAM.fov, ease: blendLinearEase(easeInOut, 0.45), path: [[20, 60, -40]] },
+        { f: 1136, pos: add3(MAPCAM.pos, [0, -45, -14]), look: MAPCAM.look, fov: MAPCAM.fov - 2.5, ease: (x) => x },
       ],
       f
     );
@@ -964,10 +1000,10 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     A[1] = ht(A[0], A[2], p);
     cam = camKeys(
       [
-        { f: 1136, pos: add3(A, [0.9, 1.6, 5.4]), look: add3(A, [0, 1.5, 0]), fov: 36 },
-        { f: 1198, pos: add3(A, [0.65, 1.55, 3.9]), look: add3(A, [0, 1.5, 0]), fov: 35, ease: (t) => smooth(t) },
-        { f: 1246, pos: [0.9, 9.0, 64], look: [0.3, 6.6, 0], fov: 40, ease: easeInOut, path: [add3(A, [1.2, 2.6, 14]), [1.1, 6.5, 38]] },
-        { f: 1254, pos: [0.92, 9.1, 65.2], look: [0.3, 6.6, 0], fov: 40, ease: (t) => t },
+        { f: 1136, pos: add3(A, [0.9, 1.30, 4.9]), look: add3(A, [0, 1.42, 0]), fov: 36 },
+        { f: 1198, pos: add3(A, [0.65, 1.25, 3.9]), look: add3(A, [0, 1.38, 0]), fov: 34, ease: blendLinearEase(smooth, 0.45) },
+        { f: 1246, pos: [0.9, 11.2, 64], look: [0.3, 8.2, 0], fov: 40, ease: blendLinearEase(easeInOut, 0.45), path: [add3(A, [1.2, 2.6, 14]), [1.1, 7.6, 38]] },
+        { f: 1254, pos: [0.92, 11.4, 65.8], look: [0.3, 8.2, 0], fov: 39.5, ease: (t) => t },
       ],
       f
     );
@@ -1008,11 +1044,11 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       if (s > 0) fx.push({ id: `fb${i}`, kind: 'bird', pos: [(i - 3) * 2.2 + Math.sin(i * 1.7) * 2, 8 + s * 22 + (i % 3) * 1.5, -6 + s * 60], size: 1.5, t: q((f * 0.1 + i * 0.17) % 1, 0.125) });
     }
     const pull = smoother(lin(1198, 1240, f));
-    dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 12 * (1 - pull) };
+    dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 0 };
     shadow = { c: lerp3(A, [0, 0, 6], pull), r: lerp(10, 80, pull) };
   }
 
-  const [kx, ky] = kick(f, kicks);
+  const [kx, ky] = kick(f, kicks, 7);
   if (kx || ky) {
     const d = dist(cam.pos, cam.look);
     const R = camRight(cam);
@@ -1067,8 +1103,98 @@ export function findActiveShotForFrame(
   return { shot: shots[shots.length - 1], index: shots.length - 1 };
 }
 
+export function isSharpWideShot(shot: ShotSpec, camPos?: [number, number, number]): boolean {
+  const hint = `${shot.shotType || ''} ${shot.cameraAngle || ''}`.toLowerCase();
+  if (
+    shot.shotType === 'wide' ||
+    shot.shotType === 'establishing' ||
+    shot.shotType === 'high_angle' ||
+    shot.cameraMovement === 'aerial_reveal' ||
+    /\b(wide|establishing|aerial|bird'?s[- ]?eye|panorama)\b/.test(hint)
+  ) {
+    return true;
+  }
+  if (camPos && camPos[1] > 9.5) return true;
+  return false;
+}
+
 /**
- * Computes a stateless, non-overlapping smooth cross-dissolve or directional whip transition across shot boundaries.
+ * Allocates eye-focused lens blur across ~1/3 of screen time on close-ups, mids, and inserts
+ * while keeping wide/establishing/aerial shots crisp and sharp (cInf = 0).
+ */
+export function resolveShotDofSchedule(plan: ShotPlan): Map<number, { enabled: boolean; strength: number }> {
+  const result = new Map<number, { enabled: boolean; strength: number }>();
+  const shots = plan.shots || [];
+  if (!shots.length) return result;
+
+  let totalFrames = 0;
+  const candidates: { idx: number; dur: number; priority: number; strength: number }[] = [];
+
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i];
+    const dur = Math.max(1, s.endFrame - s.startFrame);
+    totalFrames += dur;
+
+    if (s.dofStrength !== undefined) {
+      result.set(i, { enabled: s.dofStrength > 0.01, strength: s.dofStrength });
+      continue;
+    }
+
+    if (isSharpWideShot(s, s.camStartPos)) {
+      result.set(i, { enabled: false, strength: 0 });
+      continue;
+    }
+
+    const camDist = Math.hypot(
+      s.camStartPos[0] - s.camStartLook[0],
+      s.camStartPos[1] - s.camStartLook[1],
+      s.camStartPos[2] - s.camStartLook[2]
+    );
+    const st = s.shotType || '';
+    const isClose = st === 'closeup' || st === 'extreme_closeup' || st === 'reaction' || /\b(close|insert)\b/i.test(s.cameraAngle || '') || camDist < 4.8;
+    const isOts = st === 'ots' || camDist < 7.2;
+    const isMid = st === 'medium' || st === 'two_shot' || camDist < 13.5;
+
+    if (!isClose && !isOts && !isMid) {
+      result.set(i, { enabled: false, strength: 0 });
+      continue;
+    }
+
+    const priority = isClose ? 3 : isOts ? 2 : 1;
+    const strength = isClose ? 10.5 : isOts ? 8.4 : 6.8;
+    candidates.push({ idx: i, dur, priority, strength });
+  }
+
+  if (!candidates.length || totalFrames <= 0) return result;
+
+  if (shots.length === 1) {
+    const only = candidates[0];
+    result.set(only.idx, { enabled: true, strength: only.strength });
+    return result;
+  }
+
+  const targetFrames = totalFrames / 3;
+  const ordered = [...candidates].sort((a, b) => (b.priority !== a.priority ? b.priority - a.priority : a.dur - b.dur));
+  let cum = 0;
+
+  for (const cand of ordered) {
+    const pick =
+      cum === 0
+        ? cand.dur <= targetFrames * 1.45 || ordered.length === 1
+        : Math.abs(cum + cand.dur - targetFrames) <= Math.abs(cum - targetFrames);
+    if (pick) {
+      result.set(cand.idx, { enabled: true, strength: cand.strength });
+      cum += cand.dur;
+    } else {
+      result.set(cand.idx, { enabled: false, strength: 0 });
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Computes a stateless, non-overlapping smooth cross-dissolve, 18-40f glide, or directional whip transition across shot boundaries.
  */
 export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransitionInfo | null {
   if (plan.usesMountainManDemo || !plan.shots || plan.shots.length < 2) {
@@ -1085,9 +1211,11 @@ export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransit
     const durA = Math.max(1, boundary - prevStart);
     const durB = Math.max(1, nextEnd - boundary);
     const isWhip = nextShot.transition === 'whip' || nextShot.cameraMovement === 'whip_dramatic';
-    const targetHalf = isWhip ? 3 : nextShot.flashAtStart || nextShot.isTwist ? 2 : 5;
-    const pre = Math.min(targetHalf, Math.floor(durA * 0.3));
-    const post = Math.min(targetHalf, Math.floor(durB * 0.3));
+    const isGlide = !isWhip && nextShot.transition === 'glide';
+    const targetHalf = isWhip ? 3 : isGlide ? 14 : nextShot.flashAtStart || nextShot.isTwist ? 2 : 5;
+    const spanRatio = isGlide ? 0.42 : 0.3;
+    const pre = Math.min(targetHalf, Math.floor(durA * spanRatio));
+    const post = Math.min(targetHalf, Math.floor(durB * spanRatio));
     if (pre < 1 && post < 1) continue;
     const tStart = boundary - pre;
     const tEnd = boundary + post;
@@ -1096,7 +1224,7 @@ export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransit
       const alpha = raw * raw * (3 - 2 * raw);
       const mode: ShotTransitionInfo['mode'] = isWhip
         ? 'whip'
-        : nextShot.transition === 'glide'
+        : isGlide
         ? 'glide'
         : 'dissolve';
       return {
@@ -1253,7 +1381,17 @@ export function compileShotPlanFrameForShotIndex(
   }
 
   const energy = shot.energy || classifyShotEnergy(shot);
-  const cam = computeShotCameraPose({ shot, frame: f, fps, biome, followOffset, energy });
+  const wordCues = extractShotWordCueEvents(shot, timing, fps);
+  const wordCueFrames = wordCues.map((wc) => wc.cueFrame);
+  const cam = computeShotCameraPose({
+    shot,
+    frame: f,
+    fps,
+    biome,
+    followOffset,
+    energy,
+    wordCueFrames,
+  });
 
   // Track shooting timing & target hit states so impact & muzzle FX match the action cleanly
   const crackCue = (shot.sfxCues || []).find(
@@ -1400,6 +1538,7 @@ export function compileShotPlanFrameForShotIndex(
       targetRelativeX,
       reactionEventFrame,
       energy,
+      wordCues,
     });
 
     const { inter } = item;
@@ -1881,26 +2020,42 @@ export function compileShotPlanFrameForShotIndex(
   }
 
   const flash = shot.flashAtStart && !hasShootingActor && f < a + 4 ? [0.55, 0.32, 0.15, 0.05][f - a] : 0;
-  const focus = shot.dofFocus ?? dist(cam.pos, cam.look);
-  const camDist = dist(cam.pos, cam.look);
-  const autoCInf =
-    camDist < 6.0
-      ? 7.6
-      : energy === 'calm' && camDist < 8.5
-      ? 7.8
-      : energy === 'dynamic' && camDist > 20
-      ? 2.2
-      : camDist < 7.0
-      ? 6.4
-      : 4.5;
-  const cInf = shot.dofStrength ?? autoCInf;
+
+  // Eye-focused lens blur on ~1/3 of screen time (closeups, mids, inserts; wides stay crisp)
+  const dofSchedule = resolveShotDofSchedule(plan);
+  const scheduledDof = dofSchedule.get(clampedIdx);
+  const focusActorIdx = activeSpeakerIdx >= 0 ? activeSpeakerIdx : 0;
+  const focusPlacement = resolvedPlacements[focusActorIdx];
+  let focusTarget: [number, number, number] = cam.look;
+  if (focusPlacement) {
+    const fGround = groundAt(focusPlacement.x, focusPlacement.z, terrP, biome);
+    const fScale = focusPlacement.act.scale ?? 1;
+    const fSpecies = focusPlacement.ch?.outfit?.species || 'human';
+    const eyeHeight = LOW_SPECIES.has(fSpecies)
+      ? 0.62 * fScale
+      : focusPlacement.act.mode === 'sit'
+      ? 0.96 * fScale
+      : focusPlacement.act.mode === 'fall'
+      ? 0.45 * fScale
+      : 1.5 * fScale;
+    focusTarget = [focusPlacement.x, fGround + eyeHeight, focusPlacement.z];
+  }
+  const focus = shot.dofFocus ?? dist(cam.pos, focusTarget);
+  const cInf =
+    shot.dofStrength !== undefined
+      ? shot.dofStrength
+      : isSharpWideShot(shot, cam.pos)
+      ? 0
+      : scheduledDof?.enabled
+      ? scheduledDof.strength
+      : 0;
 
   const minLookY = groundAt(cam.look[0], cam.look[2], terrP, biome) + 0.35;
   if (cam.look[1] < minLookY) {
     cam.look = [cam.look[0], minLookY, cam.look[2]];
   }
 
-  const [kx, ky] = kick(f, kicks, 9);
+  const [kx, ky] = kick(f, kicks, 7);
   if (kx || ky) {
     const d = dist(cam.pos, cam.look);
     const R = camRight(cam);

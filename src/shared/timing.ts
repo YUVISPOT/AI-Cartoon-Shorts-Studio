@@ -528,3 +528,111 @@ export function getLipSyncAtFrame(
   const openness = mouth === 'O' || mouth === 'grin' ? 0.9 : mouth === 'o' ? 0.65 : mouth === 'smile' ? 0.3 : 0.05;
   return { speaking: true, mouth, openness };
 }
+
+export interface WordCueEvent {
+  word: string;
+  cleanWord: string;
+  cueFrame: number;
+  endFrame: number;
+  kind: 'shock' | 'laugh' | 'sad' | 'look' | 'action' | 'emphasis';
+}
+
+const SHOCK_WORD_RE = /^(shock|gasp|suddenly|never|impossible|shattered|broke|crash|crushed|boom|shot|fired|dead|gone|exploded|smashed|struck|panic|wait|stop|no|what)$/i;
+const LAUGH_WORD_RE = /^(laugh|laughed|laughing|mock|mocked|joke|fool|crazy|insane|smiling|smile|joy|cheer|won|victory|celebrate)$/i;
+const SAD_WORD_RE = /^(died|loss|lost|alone|quiet|tears|cried|pain|tragic|grief|dark|night|shadow|fell|broken)$/i;
+const LOOK_WORD_RE = /^(look|looked|stared|watched|saw|seen|spotted|turned|noticed|glanced|point|pointed)$/i;
+const ACTION_WORD_RE = /^(swung|hit|hammered|chisel|carved|ran|rushed|charged|grabbed|stole|signed|pushed|built|twenty|two|one|until|finally|secret|truth|instead|because|then)$/i;
+
+/**
+ * Extracts word-level visual reaction and emphasis-camera cue frames from timing.words
+ * (or synthesized syllable-timed words from shot narration/dialogue when timing.words is absent).
+ */
+export function extractShotWordCueEvents(
+  shot: {
+    startFrame: number;
+    endFrame: number;
+    narration?: string;
+    dialogue?: string;
+    isTwist?: boolean;
+  },
+  timing: TimingSummary | null | undefined,
+  fps = 30
+): WordCueEvent[] {
+  const safeFps = Math.max(1, fps || 30);
+  const a = shot.startFrame;
+  const b = Math.max(a + 2, shot.endFrame);
+  const inShot: { word: string; f: number; endF: number }[] = [];
+
+  if (timing?.words && timing.words.length > 0) {
+    for (const w of timing.words) {
+      const f = Number.isFinite(w.f) ? Math.round(w.f) : Math.round(w.start * safeFps);
+      if (f >= a && f < b) {
+        inShot.push({
+          word: w.word,
+          f,
+          endF: Math.max(f + 2, Math.round(w.end * safeFps)),
+        });
+      }
+    }
+  }
+
+  if (inShot.length === 0) {
+    const text = (shot.dialogue || shot.narration || '').trim();
+    if (text) {
+      const distributed = distributeWordsAcrossWindow(text, a / safeFps, b / safeFps);
+      for (const w of distributed) {
+        inShot.push({
+          word: w.word,
+          f: Math.round(w.start * safeFps),
+          endF: Math.max(Math.round(w.start * safeFps) + 2, Math.round(w.end * safeFps)),
+        });
+      }
+    }
+  }
+
+  if (!inShot.length) return [];
+
+  const events: WordCueEvent[] = [];
+  let lastCueFrame = -999;
+
+  for (const w of inShot) {
+    const clean = w.word.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!clean) continue;
+    let kind: WordCueEvent['kind'] | null = null;
+    if (SHOCK_WORD_RE.test(clean)) kind = 'shock';
+    else if (LAUGH_WORD_RE.test(clean)) kind = 'laugh';
+    else if (SAD_WORD_RE.test(clean)) kind = 'sad';
+    else if (LOOK_WORD_RE.test(clean)) kind = 'look';
+    else if (ACTION_WORD_RE.test(clean) || /[!?]$/.test(w.word)) kind = 'action';
+    else if (clean.length >= 7) kind = 'emphasis';
+
+    if (kind && w.f - lastCueFrame >= 10) {
+      const clampedFrame = Math.min(b - 1, Math.max(a + 2, w.f));
+      events.push({
+        word: w.word,
+        cleanWord: clean,
+        cueFrame: clampedFrame,
+        endFrame: Math.min(b, Math.max(clampedFrame + 2, w.endF)),
+        kind,
+      });
+      lastCueFrame = clampedFrame;
+    }
+  }
+
+  // Ensure every spoken shot with 3+ words has at least one timed emphasis beat on its anchor word
+  if (events.length === 0 && inShot.length >= 2) {
+    const pick = inShot[Math.min(inShot.length - 1, Math.floor(inShot.length * (shot.isTwist ? 0.55 : 0.45)))];
+    const clean = pick.word.toLowerCase().replace(/[^a-z0-9]/g, '') || pick.word;
+    const clampedFrame = Math.min(b - 1, Math.max(a + 2, pick.f));
+    events.push({
+      word: pick.word,
+      cleanWord: clean,
+      cueFrame: clampedFrame,
+      endFrame: Math.min(b, Math.max(clampedFrame + 2, pick.endF)),
+      kind: shot.isTwist ? 'shock' : 'emphasis',
+    });
+  }
+
+  return events;
+}
+

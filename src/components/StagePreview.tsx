@@ -18,6 +18,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { CartoonEngine } from '../engine/CartoonEngine';
+import { computeSubtitleChunkSafeZones, getSubtitleChunkIndexAtFrame } from '../engine/subtitles';
 import { findActiveShotForFrame } from '../engine/storyCompiler';
 import { api } from '../lib/api';
 import { computeContactSheetGrid } from '../shared/contactSheet';
@@ -297,7 +298,14 @@ export function StagePreview({
     () => buildSubtitleChunks(project.timing, plan?.shots || [], fps),
     [project.timing, plan?.shots, fps]
   );
+  const subtitleChunkSafeZones = useMemo(() => {
+    if (!plan?.shots?.length || !subtitleChunks.length) return [];
+    return computeSubtitleChunkSafeZones(plan, subtitleChunks, fps, project.timing, 9 / 16);
+  }, [plan, subtitleChunks, fps, project.timing]);
   const activeSubtitle = getSubtitleAtFrame(subtitleChunks, frame, fps);
+  const activeChunkIndex = getSubtitleChunkIndexAtFrame(subtitleChunks, frame, fps);
+  const subtitleSafeZone =
+    activeChunkIndex >= 0 ? subtitleChunkSafeZones[activeChunkIndex] ?? null : null;
 
   const handleSheet = async () => {
     setSheetBusy(true);
@@ -526,7 +534,10 @@ export function StagePreview({
                   />
                 ) : null}
                 {!(viewMode === 'rendered' && renderedFrames.includes(frame)) && activeSubtitle ? (
-                  <div className="pointer-events-none absolute inset-x-4 bottom-[20%] flex justify-center">
+                  <div
+                    className="pointer-events-none absolute inset-x-4 flex justify-center -translate-y-1/2"
+                    style={{ top: `${Math.round((subtitleSafeZone?.centerYFraction ?? 0.755) * 1000) / 10}%` }}
+                  >
                     <div
                       className="px-2 py-1 text-center text-[15px] font-black leading-tight tracking-tight"
                       style={{

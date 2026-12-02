@@ -59,10 +59,11 @@ test('frameReview detects terrain clipping & frozen shots and autoRepairPlanIssu
   assert.equal(report2.issues.some((i) => i.code === 'TERRAIN_CLIPPING'), false);
 });
 
-test('Mountain Man demo remains untouched and passes frameReview cleanly', () => {
+test('Mountain Man demo passes frameReview with 0 framing or continuity errors across all 12 shots', () => {
   const mm = createMountainManDemoProject();
   const report = reviewShotPlanFrames(mm.shotPlan!, mm.timing);
-  assert.equal(report.passed, true);
+  assert.equal(report.passed, true, report.issues.map((i) => i.message).join(' | '));
+  assert.equal(report.issues.filter((i) => i.severity === 'error').length, 0);
   assert.equal(report.totalShots, 12);
 });
 
@@ -118,10 +119,10 @@ test('frameReview flags near-identical consecutive camera scales as REPETITIVE_F
     startFrame: idx * 60,
     endFrame: (idx + 1) * 60,
     cameraMovement: 'push_in',
-    camStartPos: [idx * 0.05, 2.2, 24],
-    camStartLook: [0, 1.2, 16],
-    camEndPos: [0, 2.0, 22],
-    camEndLook: [0, 1.2, 16],
+    camStartPos: [idx * 0.05, 1.05, 21],
+    camStartLook: [0, 1.12, 16],
+    camEndPos: [0, 1.05, 20.4],
+    camEndLook: [0, 1.12, 16],
     fovStart: 40,
     fovEnd: 38,
     crowds: undefined,

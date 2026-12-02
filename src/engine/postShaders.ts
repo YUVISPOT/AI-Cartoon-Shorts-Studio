@@ -1206,7 +1206,7 @@ uniform sampler2D tColor; uniform sampler2D tND;
 uniform sampler2D tAO; uniform sampler2D tBloom; uniform sampler2D tVol;
 uniform vec2 texel; uniform float px;
 uniform vec3 inkCol; uniform vec3 fogCol;
-uniform float expo; uniform float vign; uniform float flash; uniform float inkK; uniform float encodeSRGB;
+uniform float expo; uniform float vign; uniform float flash; uniform float inkK; uniform float uSilhouetteOnly; uniform float encodeSRGB;
 uniform float uAoStrength; uniform float uBloomStrength; uniform float uVolStrength; uniform float uContrast;
 uniform float uGradeKy[7]; uniform float uGradeKm[7];
 uniform vec3 uGradeSat; uniform vec3 uTintS; uniform vec3 uTintM; uniform vec3 uTintH;
@@ -1276,7 +1276,7 @@ void main(){
 
   float ink = 0.0;
   if (dot(nc, nc) > 0.25 && zc < 450.0) {
-    float w = mix(3.4, 2.2, smoothstep(1.8, 4.5, log(max(zc, 0.05)))) * px;
+    float w = 3.0 * px;
     float bD = 99.0, bC = 99.0;
     for (int d = 0; d < 4; d++) {
       vec2 st = d == 0 ? vec2(1.0, 0.0) : d == 1 ? vec2(0.0, 1.0) : d == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071);
@@ -1296,7 +1296,7 @@ void main(){
       }
     }
     float iD = 1.0 - smoothstep(w - 0.55, w + 0.35, bD);
-    float iC = (1.0 - smoothstep(w * 0.64 - 0.5, w * 0.64 + 0.35, bC)) * 0.78;
+    float iC = (1.0 - smoothstep(w * 0.64 - 0.5, w * 0.64 + 0.35, bC)) * 0.78 * (1.0 - clamp(uSilhouetteOnly, 0.0, 1.0));
     ink = max(iD, iC) * (1.0 - smoothstep(150.0, 450.0, zc)) * inkK;
   }
   vec3 ic = mix(inkCol, fogCol * 0.65, 0.38 * smoothstep(55.0, 360.0, zc));

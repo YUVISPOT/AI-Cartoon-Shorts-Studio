@@ -62,7 +62,7 @@ import {
 import { runProductionPipeline } from './server/pipelineOrchestrator';
 import { runExtendedVisualQa } from './server/qaAgent';
 import { analyzeAndPlanProject, buildDeterministicShotPlan, runScriptResearch } from './server/research';
-import { analyzeStyleBibleFromUpload } from './server/styleBible';
+import { analyzeStyleBibleFromUpload, createDefaultStyleBible } from './server/styleBible';
 import { createDefaultArtDirectionLock, deriveEnvironmentBlueprints } from './src/engine/scriptAnalysis';
 import {
   harmonizeEnvironmentSpec,
@@ -206,10 +206,13 @@ function createBlankProject(params: {
   const id = `proj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const dur = Math.max(15, Math.min(90, params.targetDurationSec || 40));
   const biome = params.biome || 'town_square';
+  const genre = params.genre?.trim() || 'Historical & Folklore';
+  const artDirectionLock = createDefaultArtDirectionLock(genre, 'day');
+  const styleBible = createDefaultStyleBible('toon_short');
   return {
     id,
     title: params.title?.trim() || 'Untitled Cartoon Short',
-    genre: params.genre?.trim() || 'Historical & Folklore',
+    genre,
     targetDurationSec: dur,
     createdAt: now,
     updatedAt: now,
@@ -219,6 +222,8 @@ function createBlankProject(params: {
     script: '',
     scriptApproved: false,
     visualPlanSummary: '',
+    styleBible,
+    artDirectionLock,
     audio: {
       mode: isElevenLabsConfigured() ? 'elevenlabs' : 'tts',
       voiceName: isElevenLabsConfigured() ? ELEVENLABS_VOICES[0].name : 'Charon',
@@ -240,9 +245,10 @@ function createBlankProject(params: {
       musicMood: biome === 'mountain_village' ? 'folk_march' : 'brass_parade',
       characters: [],
       shots: [],
+      artDirectionLock,
       artDirection: {
         environment: resolveDefaultEnvironmentArtSpec(biome),
-        texture: resolveDefaultTextureLightingSpec('crisp_hd_toon'),
+        texture: resolveDefaultTextureLightingSpec('storybook_painted'),
       },
     },
     agents: createDefaultAgentAssignments(),

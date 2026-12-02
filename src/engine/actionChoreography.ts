@@ -5,14 +5,16 @@ import type {
   ShotSpec,
 } from '../shared/types';
 import { getDialogueLipSync, getSpeechPulse } from '../shared/dialogue';
-import { spreadWords, type LipSyncState, SILENT_LIP } from '../shared/timing';
+import { spreadWords, type LipSyncState, type WordCueEvent, SILENT_LIP } from '../shared/timing';
 import { sanitizeActorPosition } from './sceneSanitizer';
 import {
+  blendLinearEase,
   blinkAt,
   camKeys,
   clamp,
   easeIn,
   easeOut,
+  emphasisPulseFactor,
   glanceAt,
   idle,
   leadAt,
@@ -438,6 +440,7 @@ export function computeActionReactionMods(params: {
   speakerRelativeX: number | null;
   targetRelativeX: number | null;
   reactionEventFrame?: number;
+  wordCues?: WordCueEvent[];
   energy?: ShotEnergy;
 }): ActionReactionMods {
   const {
@@ -452,6 +455,7 @@ export function computeActionReactionMods(params: {
     speakerRelativeX,
     targetRelativeX,
     reactionEventFrame,
+    wordCues,
     energy = 'balanced',
   } = params;
 
@@ -467,16 +471,64 @@ export function computeActionReactionMods(params: {
   let wave: number | undefined;
   let facing: number | undefined;
 
-  // 2-frame anticipation lead for reaction / shock beats
+  // Match spoken word cue triggering 0-3 frames (2 frames default lead) BEFORE the cue word
+  const activeWordCue = (wordCues || []).find((c) => {
+    const triggerF = leadAt(c.cueFrame, 2);
+    return frame >= triggerF && frame < c.cueFrame + 16;
+  });
+  const upcomingWordCue = (wordCues || []).find((c) => {
+    const triggerF = leadAt(c.cueFrame, 2);
+    return frame >= triggerF - 4 && frame < triggerF;
+  });
+
+  // 2-frame anticipation lead for reaction / shock beats (explicit event OR cue word)
   const reactionBeatF =
     reactionEventFrame !== undefined
       ? leadAt(reactionEventFrame, 2)
+      : activeWordCue
+      ? leadAt(activeWordCue.cueFrame, 2)
       : act.action === 'shock' || act.action === 'react'
       ? startFrame + 6
       : -1;
 
   const swapFrames: number[] = [];
   if (reactionBeatF > 0) swapFrames.push(reactionBeatF);
+  for (const wc of wordCues || []) {
+    const tf = leadAt(wc.cueFrame, 2);
+    if (tf > 0 && !swapFrames.includes(tf)) swapFrames.push(tf);
+  }
+
+  if (upcomingWordCue) {
+    // Subtle pre-cue anticipation dip right before swap
+    tilt += 1.2;
+    headTilt += 1.5;
+  }
+
+  if (activeWordCue && reactionEventFrame === undefined) {
+    const triggerF = leadAt(activeWordCue.cueFrame, 2);
+    const since = frame - triggerF;
+    const pulse = since >= 0 && since < 14 ? Math.sin(clamp(since / 11, 0, 1) * Math.PI) : 0;
+    if (activeWordCue.kind === 'shock') {
+      if (expr === 'neutral' || expr === 'calm' || expr === 'soft') expr = 'surprised';
+      tilt += -3.8 * pulse;
+      headTilt += -4.2 * pulse;
+      bob += -3.2 * pulse;
+    } else if (activeWordCue.kind === 'laugh') {
+      if (expr === 'neutral' || expr === 'calm') expr = 'laugh';
+      headTilt += 3.2 * pulse;
+      bob += -2.8 * pulse;
+    } else if (activeWordCue.kind === 'sad') {
+      if (expr === 'neutral' || expr === 'calm') expr = 'worried';
+      headTilt += 4.0 * pulse;
+      tilt += 1.8 * pulse;
+    } else if (activeWordCue.kind === 'look') {
+      look = look || 0.5;
+      headTilt += -2.5 * pulse;
+    } else {
+      headTilt += -2.8 * pulse;
+      tilt += -1.5 * pulse;
+    }
+  }
 
   // Orient eyes/head toward explicit look target or active speaker when front-facing
   if (targetRelativeX !== null && Math.abs(targetRelativeX) > 0.2) {
@@ -585,8 +637,8 @@ export function computeActionReactionMods(params: {
 
 /**
  * Evaluates camera pose for a shot frame using multi-key Catmull-Rom paths,
- * subtle forward breathing push on non-static holds, optional actor follow-tracking,
- * and terrain clearance safety.
+ * continuous slow push-in (0.15%-0.35%/frame, ~0.6%/frame on emphasis words),
+ * dramatic beat rolls (4-5 deg), optional actor follow-tracking, and terrain clearance.
  */
 export function computeShotCameraPose(params: {
   shot: ShotSpec;
@@ -595,12 +647,22 @@ export function computeShotCameraPose(params: {
   biome: EnvironmentBiome;
   followOffset?: [number, number, number];
   energy?: ShotEnergy;
+  wordCueFrames?: number[];
 }): { pos: [number, number, number]; look: [number, number, number]; fov: number; roll?: number } {
-  const { shot, frame, fps, biome, followOffset, energy } = params;
+  const { shot, frame, fps, biome, followOffset, energy, wordCueFrames = [] } = params;
   const a = shot.startFrame;
   const b = Math.max(a + 1, shot.endFrame);
   const mv = shot.cameraMovement;
   const resolvedEnergy = energy || classifyShotEnergy(shot);
+  const dur = Math.max(1, b - a);
+  const safeFps = Math.max(1, fps || 30);
+
+  const curveEase =
+    mv === 'whip_dramatic'
+      ? blendLinearEase(easeOut, 0.35)
+      : mv === 'dolly_smooth' || mv === 'dolly'
+      ? blendLinearEase(easeIn, 0.38)
+      : blendLinearEase(smoother, 0.42);
 
   const keys = shot.camVia
     ? [
@@ -612,12 +674,7 @@ export function computeShotCameraPose(params: {
           fov: shot.fovEnd,
           roll: shot.rollDeg || 0,
           path: [shot.camVia],
-          ease:
-            mv === 'whip_dramatic'
-              ? easeOut
-              : mv === 'dolly_smooth' || mv === 'dolly'
-              ? easeIn
-              : smoother,
+          ease: curveEase,
         },
       ]
     : [
@@ -628,7 +685,7 @@ export function computeShotCameraPose(params: {
           look: shot.camEndLook,
           fov: shot.fovEnd,
           roll: shot.rollDeg || 0,
-          ease: mv === 'whip_dramatic' ? easeOut : smoother,
+          ease: curveEase,
         },
       ];
 
@@ -650,34 +707,98 @@ export function computeShotCameraPose(params: {
     }
   }
 
-  // Prevent non-static shots (and boost non-static shots in the first 2s visual hook) from looking frozen
-  const isOpeningHookWindow = frame < Math.max(60, fps * 2);
+  // Enforce continuous slow push-in (0.15-0.35%/frame) + ~0.6%/frame emphasis pulses + 4.5deg dramatic roll
+  const isOpeningHookWindow = frame < Math.max(60, safeFps * 2);
   if (mv !== 'static') {
+    const baseDist = Math.max(
+      1.5,
+      Math.hypot(
+        shot.camStartPos[0] - shot.camStartLook[0],
+        shot.camStartPos[1] - shot.camStartLook[1],
+        shot.camStartPos[2] - shot.camStartLook[2]
+      )
+    );
     const camTravel = Math.hypot(
       shot.camEndPos[0] - shot.camStartPos[0],
       shot.camEndPos[1] - shot.camStartPos[1],
       shot.camEndPos[2] - shot.camStartPos[2]
     );
-    if (camTravel < 0.08) {
-      const creepRate = isOpeningHookWindow
-        ? 0.055
-        : resolvedEnergy === 'calm'
-        ? 0.022
+    const authoredPerFrame = camTravel / (dur * baseDist);
+    // Continuous 0.16%-0.31%/frame baseline + ~0.6%/frame emphasis pulses on word cues
+    const isMultiActor = (shot.actors?.length || 0) >= 2;
+    const isPullOut = mv === 'pull_back';
+    const targetPosPerFrame =
+      resolvedEnergy === 'calm'
+        ? 0.0017
         : resolvedEnergy === 'dynamic'
-        ? 0.044
-        : 0.032;
-      cam.pos = pushCam(cam.pos, cam.look, frame, a, creepRate, fps);
+        ? 0.0030
+        : isOpeningHookWindow
+        ? 0.0026
+        : 0.0021;
+    // On multi-actor wide two-shots or pull_back closeups cap radial zoom so subjects stay well framed
+    const maxSafePushPerFrame =
+      isMultiActor || isPullOut
+        ? Math.min(targetPosPerFrame, 0.06 / dur)
+        : Math.min(targetPosPerFrame, 0.22 / dur);
+    const residualPushPerFrame =
+      authoredPerFrame >= 0.0040
+        ? 0
+        : Math.max(0.0003, maxSafePushPerFrame - authoredPerFrame * 0.42);
+    const boostPerFrame = isMultiActor ? 0.0018 : 0.0036;
+
+    const clampedF = clamp(Math.round(frame), a, b);
+    let integratedPush = 0;
+    for (let k = a + 1; k <= clampedF; k++) {
+      const pulse = emphasisPulseFactor(k, wordCueFrames, 2, 5);
+      integratedPush += residualPushPerFrame + boostPerFrame * pulse;
     }
-    const dur = b - a;
-    if ((resolvedEnergy === 'dynamic' || isOpeningHookWindow) && dur >= 42) {
-      const t = clamp((frame - a) / dur, 0, 1);
+    if (integratedPush > 0) {
+      const pushScale = isPullOut
+        ? clamp(Math.exp(integratedPush), 1, 1.35)
+        : clamp(Math.exp(-integratedPush), 0.55, 1);
+      cam.pos = [
+        cam.look[0] + (cam.pos[0] - cam.look[0]) * pushScale,
+        cam.look[1] + (cam.pos[1] - cam.look[1]) * pushScale,
+        cam.look[2] + (cam.pos[2] - cam.look[2]) * pushScale,
+      ];
+    }
+
+    const t = clamp((frame - a) / dur, 0, 1);
+    const hasShootingActor = (shot.actors || []).some((act) => act.action === 'shoot' || act.action === 'aim');
+    const isDramaticBeat =
+      Boolean(shot.isTwist) ||
+      (Boolean(shot.flashAtStart) && !hasShootingActor) ||
+      mv === 'whip_dramatic' ||
+      shot.emotion === 'suspense' ||
+      shot.emotion === 'tension' ||
+      shot.emotion === 'shock' ||
+      (resolvedEnergy === 'dynamic' &&
+        !hasShootingActor &&
+        (shot.actors || []).some((act) => act.action === 'shock' || act.action === 'celebrate'));
+
+    // When framing constraints limit inward push-in, add a bounded orbital parallax float
+    // (starts at exact 0 offset on frame a, max deviation ~1.3% of baseDist) so framing/horizon stay faithful
+    if (authoredPerFrame < 0.0040 && residualPushPerFrame < targetPosPerFrame * 0.7) {
+      const neededSpeed = Math.max(0.0015, targetPosPerFrame - residualPushPerFrame);
+      const omega = 0.14;
+      const radius = (neededSpeed / omega) * baseDist;
+      const theta = (frame - a) * omega;
+      const offX = radius * Math.sin(theta);
+      const offY = radius * (1 - Math.cos(theta));
+      cam.pos = [cam.pos[0] + offX, cam.pos[1] + offY, cam.pos[2]];
+      cam.look = [cam.look[0] + offX * 0.55, cam.look[1] + offY * 0.55, cam.look[2]];
+    }
+
+    if ((resolvedEnergy === 'dynamic' || isOpeningHookWindow) && dur >= 36 && !isMultiActor) {
       const bell = Math.sin(clamp((t - 0.12) / 0.88, 0, 1) * Math.PI);
       if (Math.abs(shot.fovEnd - shot.fovStart) < 1.5) {
-        cam.fov = Math.max(26, cam.fov - (isOpeningHookWindow ? 2.6 : 2.2) * bell);
+        cam.fov = Math.max(26, cam.fov - (isOpeningHookWindow ? 2.4 : 2.0) * bell);
       }
-      if (!shot.rollDeg && (mv === 'whip_dramatic' || mv === 'dolly_smooth' || mv === 'dolly')) {
-        cam.roll = (cam.roll || 0) + 1.4 * Math.sin(t * Math.PI);
-      }
+    }
+
+    if (!shot.rollDeg && isDramaticBeat) {
+      const rollSign = shot.index % 2 === 0 ? 1 : -1;
+      cam.roll = (cam.roll || 0) + rollSign * 4.5 * Math.sin(t * Math.PI);
     }
   }
 

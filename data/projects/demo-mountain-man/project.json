@@ -4,7 +4,7 @@
   "genre": "Historical Triumph",
   "targetDurationSec": 41.8,
   "createdAt": "2026-11-26T12:24:12.881Z",
-  "updatedAt": "2026-11-26T12:24:12.891Z",
+  "updatedAt": "2026-12-02T09:35:36.171Z",
   "stage": 5,
   "isDemo": true,
   "selectedIdea": {
@@ -1137,6 +1137,69 @@
       "enabled": true,
       "focusNote": "Match musical instrumentation to the setting and place crisp SFX cues on physical action beats.",
       "status": "idle"
+    }
+  },
+  "qcReport": {
+    "generatedAt": "2026-12-02T09:35:36.159Z",
+    "passed": true,
+    "blockingErrorCount": 0,
+    "warningCount": 0,
+    "infoCount": 1,
+    "categories": [
+      {
+        "category": "scene",
+        "passed": true,
+        "errorCount": 0,
+        "warningCount": 0,
+        "infoCount": 0
+      },
+      {
+        "category": "camera",
+        "passed": true,
+        "errorCount": 0,
+        "warningCount": 0,
+        "infoCount": 0
+      },
+      {
+        "category": "animation",
+        "passed": true,
+        "errorCount": 0,
+        "warningCount": 0,
+        "infoCount": 1
+      },
+      {
+        "category": "video",
+        "passed": true,
+        "errorCount": 0,
+        "warningCount": 0,
+        "infoCount": 0
+      }
+    ],
+    "issues": [
+      {
+        "id": "anim-cartoon-cue-village",
+        "category": "animation",
+        "severity": "info",
+        "shotIndex": 3,
+        "shotId": "village",
+        "frame": 384,
+        "code": "CARTOON_EXAGGERATION_ALLOWED",
+        "cartoonExaggeration": true,
+        "message": "Shot \"Mockery: The Villagers Laugh\" uses intentional cartoon exaggeration (preserved without blocking QC).",
+        "timestampSec": 12.8,
+        "sceneIndex": 3,
+        "autoFixable": false
+      }
+    ],
+    "videoInspection": {
+      "checked": true,
+      "hasVideo": false,
+      "frameCountFound": 0,
+      "blackFrameSegments": 0,
+      "freezeSegments": 0,
+      "notes": [
+        "No rendered final.mp4 yet; plan & geometry validators ran directly on ShotPlan."
+      ]
     }
   }
 }

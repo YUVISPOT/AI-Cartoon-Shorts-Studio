@@ -498,6 +498,7 @@ Visual moments: ${params.idea.visualMoments.join('; ')}
 
 Requirements:
 - Spoken narration ONLY (no stage directions, no "[SFX]" brackets, no speaker prefixes, no markdown). Every sentence must read aloud cleanly via TTS.
+- Do NOT narrate what the viewer already sees on screen (no describing poses, expressions, actions, outfits, camera moves, or scenery that will be animated visually; let the visuals show the action while narration delivers the story, tension, irony, or inner motive).
 - Target length: ~${targetWords} words (between ${Math.round(targetWords * 0.85)} and ${Math.round(targetWords * 1.15)} words) for a tight ~${dur}s delivery at ~${wps} words/sec.
 - Follow the 5-beat short-form arc:
   1. Opening Hook (first sentence grabs attention visually at the climax or tension point)

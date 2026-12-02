@@ -913,7 +913,7 @@ export interface ResearchReport {
 
 export interface ArtDirectionLock {
   locked: boolean;
-  artStyle: '2d_cartoon_storybook' | 'vintage_cel' | 'noir_ink_cartoon';
+  artStyle: 'toon_short' | '2d_cartoon_storybook' | 'vintage_cel' | 'noir_ink_cartoon';
   lineStyle: string;
   outlinePx: number;
   shadingMode: 'flat_cel' | 'two_tone_painted';

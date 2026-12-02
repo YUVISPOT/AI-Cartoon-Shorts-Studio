@@ -23,30 +23,29 @@ export function createDefaultArtDirectionLock(
   timeOfDay: LightPresetId = 'day'
 ): ArtDirectionLock {
   const isNight = timeOfDay === 'night';
-  const artStyle: ArtDirectionLock['artStyle'] = isNight ? 'noir_ink_cartoon' : '2d_cartoon_storybook';
+  const artStyle: ArtDirectionLock['artStyle'] = 'toon_short';
   const paletteHex = isNight
-    ? ['#182032', '#2c3d59', '#f59e0b', '#cbd5e1', '#78350f']
-    : ['#385f8c', '#d97706', '#e7d7b8', '#4d6b3c', '#26242b'];
-  const lineStyle = isNight
-    ? 'Crisp black ink contour (3px outer silhouette, 1.5px inner fold lines)'
-    : 'Warm charcoal storybook ink outline (2.8px outer contour, clean hand-drawn taper)';
+    ? ['#241726', '#030303', '#385f8c', '#f59e0b', '#e7d7b8']
+    : ['#241726', '#030303', '#385f8c', '#d97706', '#e7d7b8'];
+  const lineStyle =
+    'Dark plum #241726 character ink contours and near-black #030303 world silhouette ink (3px at 1080w)';
   const lightingStyle = isNight
-    ? 'Cool midnight moon key with warm sodium practical highlights and crisp rim light'
-    : 'Three-quarter warm sunlight key, cool sky fill, and clear figure-ground separation';
+    ? 'Cool midnight moon key with warm practical bounce, 0.93 face brightness, zero blush or eye highlights'
+    : 'Lit painted 3D sunlight key with cool fill, 0.93 face brightness, zero blush or eye highlights';
   return {
     locked: true,
     artStyle,
     lineStyle,
-    outlinePx: isNight ? 3.0 : 2.8,
-    shadingMode: isNight ? 'flat_cel' : 'two_tone_painted',
+    outlinePx: 3.0,
+    shadingMode: 'two_tone_painted',
     paletteHex,
     lightingStyle,
     proportionPreset: 'storybook_3_5_head',
     stylePrompt:
-      `2D illustrated cartoon character matching ${eraLabel}, ` +
-      `proportions: 3.5-head stylized animation build, ${lineStyle}, ` +
-      `shading: ${isNight ? 'clean flat cel shading with warm rim bounce' : 'crisp two-tone painted cel shading'}, ` +
-      `lighting: ${lightingStyle}, solid pure-white or transparent background, full body head-to-toe clearly separated, NO 3D clay/CGI realism.`,
+      `Flat 2D cartoon character matching ${eraLabel} in a lit painted 3D world: ` +
+      `bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, ` +
+      `character outline dark plum (#241726), world ink near-black (#030303), ` +
+      `no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism.`,
   };
 }
 

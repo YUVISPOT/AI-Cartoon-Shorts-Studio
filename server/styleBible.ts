@@ -8,7 +8,19 @@ import { getAiClient } from './gemini';
 import { atomicWriteFile } from './renderer';
 import { ensureProjectDirs, getProject, saveProject } from './storage';
 
-const STYLE_PRESETS: Record<string, Omit<StyleBible, 'analyzedAt' | 'referenceImages' | 'source'>> = {
+export const STYLE_PRESETS: Record<string, Omit<StyleBible, 'analyzedAt' | 'referenceImages' | 'source'>> = {
+  toon_short: {
+    summary:
+      'Locked vertical cartoon short look: 2D bean-head characters (~0.94 h/w, 3.5-head adults, 0.055 stick limbs, dot hands, dark plum #241726 ink, 0.93 face brightness, zero blush/eye highlights) in a lit painted 3D world with #030303 silhouette ink.',
+    paletteHex: ['#241726', '#030303', '#385F8C', '#D97706', '#E7D7B8'],
+    outlineWeightPx: 3,
+    contrastLevel: 'balanced',
+    shadowSoftness: 1.4,
+    lightingMood: 'Lit painted 3D key light with #030303 world silhouettes and 0.93 face brightness',
+    proportionPreset: 'storybook_3_5_head',
+    surfaceStyle: 'storybook_painted',
+    captionPlacement: 'lower_third',
+  },
   storybook_warm: {
     summary: 'Warm hand-painted 2D storybook characters grounded inside atmospheric 3D lighting.',
     paletteHex: ['#E59F52', '#2E435A', '#F2DFC4', '#8B4A2F', '#4A6E4E'],
@@ -44,6 +56,16 @@ const STYLE_PRESETS: Record<string, Omit<StyleBible, 'analyzedAt' | 'referenceIm
   },
 };
 
+export function createDefaultStyleBible(presetKey = 'toon_short'): StyleBible {
+  const base = STYLE_PRESETS[presetKey] || STYLE_PRESETS.toon_short;
+  return {
+    ...base,
+    analyzedAt: new Date().toISOString(),
+    source: 'preset',
+    referenceImages: [],
+  };
+}
+
 export function syncStyleBibleToArtDirection(project: Project, styleBible: StyleBible): Project {
   const baseLock: ArtDirectionLock =
     project.artDirectionLock ||
@@ -52,11 +74,15 @@ export function syncStyleBibleToArtDirection(project: Project, styleBible: Style
       project.analysis?.timeOfDay || 'day'
     );
 
+  const isToonShort =
+    styleBible.paletteHex?.some((hex) => hex.toUpperCase() === '#241726') &&
+    styleBible.paletteHex?.some((hex) => hex.toUpperCase() === '#030303');
   const nextLock: ArtDirectionLock = {
     ...baseLock,
     locked: true,
-    artStyle:
-      styleBible.contrastLevel === 'noir'
+    artStyle: isToonShort
+      ? 'toon_short'
+      : styleBible.contrastLevel === 'noir'
         ? 'noir_ink_cartoon'
         : styleBible.surfaceStyle === 'storybook_painted'
           ? '2d_cartoon_storybook'
@@ -143,10 +169,12 @@ export async function analyzeStyleBibleFromUpload(params: {
     });
   }
 
-  const presetBase = STYLE_PRESETS[params.presetKey || 'storybook_warm'] || STYLE_PRESETS.storybook_warm;
+  const presetKey = params.presetKey || 'toon_short';
+  const presetBase = STYLE_PRESETS[presetKey] || STYLE_PRESETS.toon_short;
   let analyzedBible: StyleBible = {
     ...presetBase,
     ...project.styleBible,
+    ...(params.presetKey ? presetBase : {}),
     analyzedAt: now,
     source: params.imageBuffer ? 'reference_screenshot' : params.presetKey ? 'preset' : 'manual',
     referenceImages: existingRefs.slice(0, 6),

@@ -503,7 +503,7 @@ test('applyDirectorVarietyPass diversifies shot scale, assigns lookAtTargetId, i
     assert.ok(FACE[expr], `Missing FACE expression spec for "${expr}"`);
   }
 
-  // Subtitle layout stays in lower-third safe zone (~0.77 * height)
+  // Subtitle layout stays in lower y 0.70-0.80 safe zone (clear of Shorts bottom UI)
   const mockCtx = {
     font: '',
     measureText: (s: string) => ({ width: s.length * 14 }),
@@ -524,7 +524,7 @@ test('applyDirectorVarietyPass diversifies shot scale, assigns lookAtTargetId, i
     1080,
     1920
   );
-  assert.ok(subLayout.centerY > 1400 && subLayout.centerY < 1560);
+  assert.ok(subLayout.centerY >= 1344 && subLayout.centerY <= 1536);
   assert.ok(subLayout.lines.length >= 1);
 });
 

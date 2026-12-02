@@ -2,10 +2,24 @@ import type { CharacterOutfit, CharacterSpecies, ExpressionId } from '../shared/
 
 // Flat 2D cartoon cast + 2D effects drawn on a 600x1000 canvas (soles at y = 975).
 export const INK = '#241726';
+export const WORLD_INK = '#030303';
 export const SKIN = '#ffe2c2';
 export const WHITE = '#ffffff';
 export const MOUTH = '#5a1e28';
 export const TONGUE = '#e86e78';
+
+export const TOON_SHORT_SPEC = {
+  presetId: 'toon_short' as const,
+  headHeightRatio: 0.94,
+  adultHeadHeights: 3.5,
+  limbWidthRatio: 0.055,
+  handDotRatio: 0.055,
+  characterOutlineHex: INK,
+  worldInkHex: WORLD_INK,
+  noBlush: true,
+  noEyeHighlights: true,
+  faceBrightness: 0.93,
+};
 
 export const SH_SKIN: [number, number, number] = [0.96, 0.86, 0.84];
 export const SH_CLOTH: [number, number, number] = [0.64, 0.66, 0.74];
@@ -401,9 +415,9 @@ export const blobPts = (cx: number, cy: number, B: BlobSpec, n = 72): Pt[] => {
   return pts;
 };
 
-export const headBlob = (seed: number, a = 118, facing = 0): BlobSpec => ({
+export const headBlob = (seed: number, a = 118, facing = 0, lockedBeanRatio = true): BlobSpec => ({
   a,
-  b: a * (0.94 + 0.08 * (rnd(seed, 1) - 0.5)),
+  b: a * (lockedBeanRatio ? TOON_SHORT_SPEC.headHeightRatio : 0.94 + 0.08 * (rnd(seed, 1) - 0.5)),
   nTop: 1.75 + 0.3 * (rnd(seed, 2) - 0.5),
   nBot: 2.3 + 0.3 * (rnd(seed, 3) - 0.5),
   egg: -0.12 + 0.06 * (rnd(seed, 4) - 0.5),
@@ -684,12 +698,21 @@ const FACE_TINT_MAP: Record<string, string> = {
   orange: '#fb923c',
 };
 
-export const resolveFaceSkin = (baseSkin: string, faceTint?: string): string => {
-  if (!faceTint || !faceTint.trim()) return baseSkin;
-  const key = faceTint.trim().toLowerCase();
-  const target = FACE_TINT_MAP[key] || (key.startsWith('#') && /^#[0-9a-f]{6}$/i.test(key) ? key : '');
-  if (!target) return baseSkin;
-  return mix(baseSkin, target, 0.72);
+export const resolveFaceSkin = (
+  baseSkin: string,
+  faceTint?: string,
+  faceBrightness = 1.0
+): string => {
+  let col = baseSkin;
+  if (faceTint && faceTint.trim()) {
+    const key = faceTint.trim().toLowerCase();
+    const target = FACE_TINT_MAP[key] || (key.startsWith('#') && /^#[0-9a-f]{6}$/i.test(key) ? key : '');
+    if (target) {
+      col = mix(baseSkin, target, 0.72);
+    }
+  }
+  const brightness = clamp(Number.isFinite(faceBrightness) ? faceBrightness : TOON_SHORT_SPEC.faceBrightness, 0.7, 1.05);
+  return Math.abs(brightness - 1) < 0.002 ? col : shade(col, brightness);
 };
 
 const drawSteamEars = (p: Pen, cx: number, cy: number, W: number, phase: number) => {
@@ -1261,6 +1284,7 @@ export interface BodyFrontOpts {
   aimSlope?: number;
   talkMouth?: string;
   faceTint?: string;
+  faceBrightness?: number;
   steamEars?: boolean;
   sweatDrop?: boolean;
   hasCarriedObject?: boolean;
@@ -1622,12 +1646,13 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
     aimSlope = 0,
     talkMouth,
     faceTint,
+    faceBrightness = TOON_SHORT_SPEC.faceBrightness,
     steamEars = false,
     sweatDrop = false,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
-  const headSkin = resolveFaceSkin(skin, faceTint);
+  const headSkin = resolveFaceSkin(skin, faceTint, faceBrightness);
   const two = Math.PI * 2;
   const lid = lidOf(blink);
   const H = headBlob(seed, Bd.a, facing);
@@ -1659,7 +1684,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
   const legCol = mix(pants, INK, 0.55);
   const armCol = mix(jacket, INK, 0.5);
   const footCol = boots;
-  const legW = 5.8 * u;
+  const legW = 5.5 * u;
   const footW = 7.5 * u;
 
   p.rot = null;
@@ -1816,7 +1841,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
   }
 
   const drawArm = (a: { pts: [Pt, Pt, Pt]; finger?: boolean }) => {
-    p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.2 * u, armCol);
+    p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.5 * u, armCol);
     p.dot(a.pts[2][0], a.pts[2][1], 5.5 * u);
     p.dot(a.pts[2][0], a.pts[2][1], 3.6 * u, skin);
     if (a.finger) {
@@ -1989,7 +2014,7 @@ export const bodyFront = (p: Pen, o: CharacterOutfit, opts: BodyFrontOpts = {}) 
   hatBehind(p, o, H, 300, hc, light, thick, ow, false);
   animalHeadBehind(p, o, H, 300, hc, light, thick, ow, false);
   const hp = blobPts(300, hc, H);
-  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+  p.shadedFill(hp, headSkin, mul(headSkin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
   if (o.beard) {
     const k = o.beardSize ?? 1;
@@ -2058,6 +2083,7 @@ export interface BodySideOpts {
   wave?: number;
   bob?: number;
   faceTint?: string;
+  faceBrightness?: number;
   steamEars?: boolean;
   sweatDrop?: boolean;
   hasCarriedObject?: boolean;
@@ -2126,12 +2152,13 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     wave,
     bob: extraBob = 0,
     faceTint,
+    faceBrightness = TOON_SHORT_SPEC.faceBrightness,
     steamEars = false,
     sweatDrop = false,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
-  const headSkin = resolveFaceSkin(skin, faceTint);
+  const headSkin = resolveFaceSkin(skin, faceTint, faceBrightness);
   const two = Math.PI * 2;
   const lid = lidOf(blink);
   const H: BlobSpec = { ...headBlob(seed, Bd.a, 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5) + headTilt) };
@@ -2249,7 +2276,7 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
         ? [300 + l1 * 0.9 + (L.near ? 4 : -4) * u, hipY + 8 * u]
         : ik(hip, L.ank, l1, l2);
     const hp0: Pt = [300 + (L.near ? 0 : -5 * u), hipY];
-    p.stroke([hp0, knee, L.ank], 5.8 * u, L.near ? nearCol : farCol);
+    p.stroke([hp0, knee, L.ank], 5.5 * u, L.near ? nearCol : farCol);
     const c = Math.cos(L.pitch);
     const s = Math.sin(L.pitch);
     footStroke(
@@ -2367,7 +2394,7 @@ export const bodySide = (p: Pen, o: CharacterOutfit, opts: BodySideOpts = {}) =>
     far = isMoving ? swingArm(rad(-armAng) * nearFwd) : null;
   }
   if (far) {
-    p.stroke(curve(far[0], far[1], far[2]), 5.2 * u, farArm);
+    p.stroke(curve(far[0], far[1], far[2]), 5.5 * u, farArm);
     p.dot(far[2][0], far[2][1], 5.5 * u);
   }
   animalTail(p, o, hipY, tcx, T, u, HH, true, phase);

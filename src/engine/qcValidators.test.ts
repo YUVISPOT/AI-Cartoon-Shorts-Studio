@@ -34,12 +34,12 @@ function baseCleanPlan(): ShotPlan {
         lighting: 'day',
         cameraAngle: 'medium two-shot',
         cameraMovement: 'push_in',
-        camStartPos: [0, 2.2, 22],
-        camStartLook: [0, 1.1, 14],
-        camEndPos: [0, 2.0, 20.5],
-        camEndLook: [0, 1.1, 14],
+        camStartPos: [-2.4, 1.05, 19.2],
+        camStartLook: [-0.2, 1.12, 14],
+        camEndPos: [-1.8, 1.05, 18.8],
+        camEndLook: [-0.2, 1.12, 14],
         fovStart: 42,
-        fovEnd: 38,
+        fovEnd: 40,
         actors: [
           { characterId: 'hero', view: 'front', x: -1.1, z: 14, mode: 'stand', dirX: 0.4, action: 'wave', expression: 'smile' },
           { characterId: 'friend', view: 'front', x: 1.1, z: 14, mode: 'stand', dirX: -0.4, action: 'idle', expression: 'calm' },
@@ -109,10 +109,24 @@ describe('Automated Quality Control Validators', () => {
     assert.ok(comedyInfo && comedyInfo.severity !== 'error', 'cartoon exaggeration must never fail QC');
   });
 
-  it('preserves compatibility with built-in Mountain Man and Pig War demo projects', () => {
+  it('passes Mountain Man, Pig War, and Supermarket demos on framing & QC checks while rejecting synthetic cliff domination', () => {
     const mm = createMountainManDemoProject();
     const mmReport = validateShotPlanQuality(mm.shotPlan!);
-    assert.equal(mmReport.blockingErrorCount, 0, `Mountain Man demo QC errors: ${JSON.stringify(mmReport.issues.filter((i) => i.severity === 'error'))}`);
+    assert.equal(mmReport.passed, true, `Mountain Man demo QC errors: ${JSON.stringify(mmReport.issues.filter((i) => i.severity === 'error'))}`);
+    assert.equal(mmReport.blockingErrorCount, 0);
+
+    const badWallPlan = baseCleanPlan();
+    badWallPlan.biome = 'mountain_village';
+    badWallPlan.shots[0].environment = 'mountain_village';
+    badWallPlan.shots[0].terrainProgress = 0;
+    badWallPlan.shots[0].actors = [{ characterId: 'hero', view: 'side', x: 0.25, z: 18, mode: 'stand', expression: 'stubborn' }];
+    badWallPlan.shots[0].camStartPos = [0.25, 2.5, 28];
+    badWallPlan.shots[0].camStartLook = [0.25, 4.0, 12];
+    badWallPlan.shots[0].camEndPos = [0.25, 2.5, 27];
+    badWallPlan.shots[0].camEndLook = [0.25, 4.0, 12];
+    const wallReport = validateShotPlanQuality(badWallPlan);
+    assert.equal(wallReport.passed, false);
+    assert.ok(wallReport.issues.some((i) => i.code === 'WALL_DOMINATES_FRAME' && i.severity === 'error'));
 
     const pw = createPigWarDemoProject();
     const pwReport = validateShotPlanQuality(pw.shotPlan!);

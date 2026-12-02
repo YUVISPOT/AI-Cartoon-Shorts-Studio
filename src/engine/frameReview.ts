@@ -7,6 +7,8 @@ import {
 } from './sceneValidation';
 import { compileShotPlanFrameForShotIndex } from './storyCompiler';
 import { groundAt } from './terrain';
+import { enforceShotCameraFraming } from './cameraDirector';
+import { validateCameraFraming, validateCameraMotion } from './qcValidators';
 
 export interface FrameReviewIssue {
   shotIndex: number;
@@ -20,7 +22,16 @@ export interface FrameReviewIssue {
     | 'FROZEN_SHOT'
     | 'MISSING_VISUAL'
     | 'UNEXPECTED_LIPSYNC'
-    | 'REPETITIVE_FRAMING';
+    | 'REPETITIVE_FRAMING'
+    | 'SUBJECT_TOO_SMALL'
+    | 'SUBJECT_NOT_IN_MIDDLE_THIRD'
+    | 'HORIZON_OUT_OF_LOWER_HALF'
+    | 'WALL_DOMINATES_FRAME'
+    | 'CAPTION_OVERLAPS_CHARACTER'
+    | 'HEAD_CUTOFF'
+    | 'SUBJECT_OUT_OF_FRAME'
+    | 'INSUFFICIENT_CAMERA_MOTION'
+    | 'CAMERA_STATIC_HOLD';
   message: string;
 }
 
@@ -360,6 +371,23 @@ export function reviewShotPlanFrames(
     prevMove = shot.cameraMovement;
   }
 
+  // 6. Camera framing, horizon placement, wall occlusion, caption safe-zone & camera motion validation
+  const framingQcIssues = [
+    ...validateCameraFraming(plan, 9 / 16),
+    ...validateCameraMotion(plan, timing),
+  ];
+  for (const qi of framingQcIssues) {
+    if (qi.severity === 'info') continue;
+    issues.push({
+      shotIndex: qi.shotIndex,
+      shotId: qi.shotId,
+      frame: qi.frame ?? plan.shots[qi.shotIndex]?.startFrame ?? 0,
+      severity: qi.severity === 'error' ? 'error' : 'warning',
+      code: qi.code as FrameReviewIssue['code'],
+      message: qi.message,
+    });
+  }
+
   const errorCount = issues.filter((i) => i.severity === 'error').length;
   const warnCount = issues.filter((i) => i.severity === 'warning').length;
   const passed = errorCount === 0;
@@ -382,7 +410,7 @@ export function reviewShotPlanFrames(
  * without mutating MountainManDemo or breaking pinned action framing.
  */
 export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport): ShotPlan {
-  if (plan.usesMountainManDemo || !report.issues.length) return plan;
+  if (!report.issues.length) return plan;
   const shots = plan.shots.map((s) => ({ ...s }));
   let changed = false;
 
@@ -392,7 +420,7 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
     const biome = shot.environment || plan.biome || 'town_square';
     const terrP = shot.terrainProgress ?? 0;
 
-    if (issue.code === 'TERRAIN_CLIPPING') {
+    if (!plan.usesMountainManDemo && issue.code === 'TERRAIN_CLIPPING') {
       const g0 = groundAt(shot.camStartPos[0], shot.camStartPos[2], terrP, biome);
       const g1 = groundAt(shot.camEndPos[0], shot.camEndPos[2], terrP, biome);
       shot.camStartPos = [
@@ -406,22 +434,56 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
         shot.camEndPos[2],
       ];
       changed = true;
-    } else if (issue.code === 'FROZEN_SHOT') {
+    } else if (
+      !plan.usesMountainManDemo &&
+      (issue.code === 'FROZEN_SHOT' ||
+        issue.code === 'INSUFFICIENT_CAMERA_MOTION' ||
+        issue.code === 'CAMERA_STATIC_HOLD')
+    ) {
       const dx = shot.camStartPos[0] - shot.camStartLook[0];
+      const dy = shot.camStartPos[1] - shot.camStartLook[1];
       const dz = shot.camStartPos[2] - shot.camStartLook[2];
-      shot.cameraMovement = 'push_in';
+      const pushFactor = 0.78;
+      if (shot.cameraMovement === 'static' || issue.code === 'FROZEN_SHOT') {
+        shot.cameraMovement = 'push_in';
+      }
       shot.camEndPos = [
-        shot.camStartLook[0] + dx * 0.88 + 0.35,
-        shot.camStartPos[1] - 0.12,
-        shot.camStartLook[2] + dz * 0.88,
+        shot.camStartLook[0] + dx * pushFactor,
+        Math.max(groundAt(shot.camStartLook[0] + dx * pushFactor, shot.camStartLook[2] + dz * pushFactor, terrP, biome) + 0.65, shot.camStartLook[1] + dy * 0.9),
+        shot.camStartLook[2] + dz * pushFactor,
       ];
+      shot.fovEnd = Math.min(shot.fovEnd || shot.fovStart || 40, (shot.fovStart || 40) - 3);
+      changed = true;
+    } else if (
+      issue.code === 'SUBJECT_TOO_SMALL' ||
+      issue.code === 'SUBJECT_NOT_IN_MIDDLE_THIRD' ||
+      issue.code === 'HORIZON_OUT_OF_LOWER_HALF' ||
+      issue.code === 'WALL_DOMINATES_FRAME' ||
+      issue.code === 'CAPTION_OVERLAPS_CHARACTER' ||
+      issue.code === 'HEAD_CUTOFF'
+    ) {
+      const directed = enforceShotCameraFraming({
+        shot,
+        characters: plan.characters || [],
+        biome,
+        terrP,
+        dialogue: plan.dialogue,
+        fps: plan.fps || 30,
+      });
+      shot.camStartPos = directed.camStartPos;
+      shot.camStartLook = directed.camStartLook;
+      shot.camEndPos = directed.camEndPos;
+      shot.camEndLook = directed.camEndLook;
+      shot.fovStart = directed.fovStart;
+      shot.fovEnd = directed.fovEnd;
+      if (directed.actors) shot.actors = directed.actors;
       changed = true;
     }
   }
 
   let fixedShots = shots;
-  if (report.issues.some((i) => i.code === 'REPETITIVE_FRAMING')) {
-    fixedShots = diversifyPlanCameras(fixedShots, plan.characters || [], plan.biome);
+  if (!plan.usesMountainManDemo && report.issues.some((i) => i.code === 'REPETITIVE_FRAMING')) {
+    fixedShots = diversifyPlanCameras(fixedShots, plan.characters || [], plan.biome, true);
     changed = true;
   }
 

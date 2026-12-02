@@ -1,5 +1,9 @@
 import { CartoonEngine } from './engine/CartoonEngine';
-import { drawSubtitleOverlay } from './engine/subtitles';
+import {
+  computeSubtitleChunkSafeZones,
+  drawSubtitleOverlay,
+  getSubtitleChunkIndexAtFrame,
+} from './engine/subtitles';
 import { bodyFront, bodySide, Pen } from './engine/toonbase';
 import {
   SPRITE_CELL_HEIGHT,
@@ -285,6 +289,7 @@ async function boot() {
     const w = Math.max(270, Number(params.get('w')) || 1080);
     const h = Math.max(480, Number(params.get('h')) || 1920);
     const disableSubtitles = params.get('subtitles') === '0';
+    const asPng = params.get('format') === 'png';
 
     if (!projectId) {
       throw new Error('Missing projectId query parameter');
@@ -311,19 +316,27 @@ async function boot() {
 
     const fps = project.shotPlan.fps || 30;
     const chunks = buildSubtitleChunks(project.timing, project.shotPlan.shots, fps);
+    const chunkSafeZones =
+      !disableSubtitles && chunks.length
+        ? computeSubtitleChunkSafeZones(project.shotPlan, chunks, fps, project.timing, w / h)
+        : [];
     const engine = new CartoonEngine(webglCanvas, project.shotPlan, w, h, project.timing ?? null);
     await engine.prepareCharacterImages();
 
     window.TOTAL = project.shotPlan.totalFrames;
     window.renderFrame = (f: number) => {
       const sub = disableSubtitles ? null : getSubtitleAtFrame(chunks, f, fps);
-      if (!sub) {
+      if (!sub && !asPng) {
         return engine.renderFrame(f, true);
       }
       engine.renderFrame(f, false);
       compCtx.drawImage(webglCanvas, 0, 0);
-      drawSubtitleOverlay(compCtx, sub, w, h);
-      return compCanvas.toDataURL('image/jpeg', 0.85);
+      if (sub) {
+        const chunkIdx = getSubtitleChunkIndexAtFrame(chunks, f, fps);
+        const fixedZone = chunkIdx >= 0 ? chunkSafeZones[chunkIdx] : undefined;
+        drawSubtitleOverlay(compCtx, sub, w, h, engine.getActorScreenBoxes(), fixedZone);
+      }
+      return asPng ? compCanvas.toDataURL('image/png') : compCanvas.toDataURL('image/jpeg', 0.85);
     };
     window.sampleFrameStats = () => engine.sampleCanvasLumaStats();
     window.ready = true;

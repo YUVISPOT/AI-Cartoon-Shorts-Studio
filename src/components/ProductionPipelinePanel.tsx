@@ -90,17 +90,17 @@ export function ProductionPipelinePanel({
 
   // Editable Art Direction Lock draft
   const [artDraft, setArtDraft] = useState<ArtDirectionLock>(() => ({
-    locked: project.artDirectionLock?.locked ?? false,
-    artStyle: project.artDirectionLock?.artStyle ?? '2d_cartoon_storybook',
-    lineStyle: project.artDirectionLock?.lineStyle ?? 'Clean dark comic ink outlines with subtle hand-drawn weight variation',
+    locked: project.artDirectionLock?.locked ?? true,
+    artStyle: project.artDirectionLock?.artStyle ?? 'toon_short',
+    lineStyle: project.artDirectionLock?.lineStyle ?? 'Dark plum #241726 character ink contours and near-black #030303 world silhouette ink (3px at 1080w)',
     outlinePx: project.artDirectionLock?.outlinePx ?? 3,
     shadingMode: project.artDirectionLock?.shadingMode ?? 'two_tone_painted',
-    paletteHex: project.artDirectionLock?.paletteHex ?? ['#1E293B', '#F59E0B', '#E2E8F0', '#334155'],
-    lightingStyle: project.artDirectionLock?.lightingStyle ?? 'Atmospheric 3D cinematic key + crisp 2D character rim',
+    paletteHex: project.artDirectionLock?.paletteHex ?? ['#241726', '#030303', '#385f8c', '#d97706', '#e7d7b8'],
+    lightingStyle: project.artDirectionLock?.lightingStyle ?? 'Lit painted 3D sunlight key with cool fill, 0.93 face brightness, zero blush or eye highlights',
     proportionPreset: project.artDirectionLock?.proportionPreset ?? 'storybook_3_5_head',
     stylePrompt:
       project.artDirectionLock?.stylePrompt ??
-      '2D illustrated cartoon character sprite on clean transparent background, bold dark ink outlines, consistent proportions, two-tone cel shading',
+      'Flat 2D cartoon character with ~0.94 bean head, ~3.5-head adults, ~0.055 stick limbs, dot hands, dark plum (#241726) ink, near-black (#030303) world ink, zero blush or eye highlights, and 0.93 face brightness.',
   }));
 
   useEffect(() => {
@@ -682,6 +682,7 @@ export function ProductionPipelinePanel({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
+                        { id: 'toon_short', label: 'Toon Short (Locked)' },
                         { id: 'storybook_warm', label: 'Storybook Warm' },
                         { id: 'crisp_cel', label: 'Crisp Cel' },
                         { id: 'noir_ink', label: 'Noir Ink' },
@@ -742,6 +743,7 @@ export function ProductionPipelinePanel({
                     }
                     className="w-full rounded bg-[#0B0D12] border border-white/[0.1] px-2.5 py-1.5 text-slate-200"
                   >
+                    <option value="toon_short">Toon Short (2D/3D Locked)</option>
                     <option value="2d_cartoon_storybook">2D Cartoon Storybook</option>
                     <option value="vintage_cel">Vintage Cel Animation</option>
                     <option value="noir_ink_cartoon">Noir Ink Cartoon</option>

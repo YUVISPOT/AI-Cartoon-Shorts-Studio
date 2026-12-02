@@ -5,8 +5,19 @@ import type {
   QcValidationReport,
   QcVideoInspection,
   ShotPlan,
+  TimingSummary,
 } from '../shared/types';
-import { projectPointToNdc, type Vec3 } from './cameraDirector';
+import {
+  getActorWorldHeight,
+  getShotFramingBounds,
+  measureShotHorizonAndWall,
+  projectActorScreenBox,
+  projectPointToNdc,
+  resolveStoryShotType,
+  type ActorScreenBox,
+  type Vec3,
+} from './cameraDirector';
+import { resolveCaptionSafeZone, type CaptionAvoidBox } from './subtitles';
 import { compileShotPlanFrameForShotIndex } from './storyCompiler';
 import { groundAt } from './terrain';
 import { extractSceneObjectObstacles, getBiomeStaticObstacles } from './worldModules';
@@ -283,10 +294,18 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
     const b = Math.max(a + 1, shot.endFrame);
     const sampleFrames = Array.from(new Set([a, Math.round((a + b) * 0.5), Math.max(a, b - 1)]));
 
+    const shotType = resolveStoryShotType(shot, plan.dialogue, plan.fps || 30);
+    const framingBounds = getShotFramingBounds(shotType);
+
     let reportedHeadCutoff = false;
     let reportedOutOfFrame = false;
     let reportedWallHit = false;
     let reportedImpMissing = false;
+    let reportedTooSmall = false;
+    let reportedMiddleThird = false;
+    let reportedHorizon = false;
+    let reportedWallDominates = false;
+    let reportedCaptionOverlap = false;
 
     for (const f of sampleFrames) {
       const state = compileShotPlanFrameForShotIndex(plan, sIdx, f);
@@ -359,11 +378,13 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
           );
         }) || state.actors.find((x) => !isCrowdActor(x.id));
 
+      const angleLower = (shot.cameraAngle || '').toLowerCase();
       const isAerialOverview =
-        state.cam.pos[1] > 40 ||
-        (shot.cameraAngle || '').toLowerCase().includes('aerial') ||
-        (shot.cameraAngle || '').toLowerCase().includes('overhead') ||
-        (plan.usesMountainManDemo && shot.id === 'route');
+        state.cam.pos[1] > 10.5 ||
+        shot.cameraMovement === 'aerial_reveal' ||
+        shotType === 'high_angle' ||
+        angleLower.includes('aerial') ||
+        angleLower.includes('overhead');
 
       if (primary && primary.visible !== false && !isAerialOverview) {
         const ch = charById.get(primary.id);
@@ -374,6 +395,22 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
         const gy = groundAt(primary.pos[0], primary.pos[1], terrP, biome);
         const headY = gy + (isLow ? 0.78 : isSit ? 1.08 : 1.72) * sc;
         const chestY = gy + (isLow ? 0.42 : isSit ? 0.65 : 1.05) * sc;
+        const actorHeight = getActorWorldHeight(species, primary.opts?.mode as string | undefined, ch?.outfit?.build, sc);
+
+        const primaryBox = projectActorScreenBox({
+          id: primary.id,
+          x: primary.pos[0],
+          groundY: primary.y ?? gy,
+          z: primary.pos[1],
+          height: actorHeight,
+          camPos: state.cam.pos as Vec3,
+          camLook: state.cam.look as Vec3,
+          fovDeg: state.cam.fov,
+          aspect,
+          rollDeg: state.cam.roll || 0,
+          isPrimary: true,
+          isFocal: true,
+        });
 
         const headProj = projectPointToNdc(
           [primary.pos[0], headY, primary.pos[1]],
@@ -410,7 +447,7 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
           });
         }
 
-        if (!reportedHeadCutoff && headProj.depth > 0.25 && headProj.y > 0.96 && shot.shotType !== 'closeup') {
+        if (!reportedHeadCutoff && headProj.depth > 0.25 && headProj.y > 0.96 && shot.shotType !== 'closeup' && shot.shotType !== 'extreme_closeup') {
           reportedHeadCutoff = true;
           issues.push({
             id: `cam-head-cut-${shot.id}-${primary.id}`,
@@ -423,6 +460,138 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
             subjectId: primary.id,
             message: `Shot "${shot.title}" cuts off "${primary.id}"'s head near top edge (ndcY=${headProj.y.toFixed(2)}) at frame ${f}.`,
           });
+        }
+
+        if (
+          !reportedTooSmall &&
+          primaryBox.inFrame &&
+          primaryBox.heightFraction < framingBounds.minHeight - 0.005
+        ) {
+          reportedTooSmall = true;
+          issues.push({
+            id: `cam-small-${shot.id}-${primary.id}`,
+            category: 'camera',
+            severity: 'error',
+            shotIndex: sIdx,
+            shotId: shot.id,
+            frame: f,
+            code: 'SUBJECT_TOO_SMALL',
+            subjectId: primary.id,
+            autoFixable: true,
+            message: `Shot "${shot.title}" (${shotType}) frames "${primary.id}" at ${(primaryBox.heightFraction * 100).toFixed(1)}% height (min ${Math.round(framingBounds.minHeight * 100)}%) at frame ${f}.`,
+          });
+        }
+
+        if (
+          !reportedMiddleThird &&
+          framingBounds.requireMiddleThird &&
+          primaryBox.inFrame &&
+          (primaryBox.centerScreenY < 1 / 3 - 0.015 || primaryBox.centerScreenY > 2 / 3 + 0.015)
+        ) {
+          reportedMiddleThird = true;
+          issues.push({
+            id: `cam-middle-third-${shot.id}-${primary.id}`,
+            category: 'camera',
+            severity: 'error',
+            shotIndex: sIdx,
+            shotId: shot.id,
+            frame: f,
+            code: 'SUBJECT_NOT_IN_MIDDLE_THIRD',
+            subjectId: primary.id,
+            autoFixable: true,
+            message: `Shot "${shot.title}" (${shotType}) places "${primary.id}" at screenY=${primaryBox.centerScreenY.toFixed(2)} outside middle third [0.33, 0.67] at frame ${f}.`,
+          });
+        }
+      }
+
+      if (!isAerialOverview) {
+        const focusGroundY =
+          primary && primary.visible !== false
+            ? groundAt(primary.pos[0], primary.pos[1], terrP, biome)
+            : groundAt(state.cam.look[0], state.cam.look[2], terrP, biome);
+
+        const horizonWall = measureShotHorizonAndWall({
+          camPos: state.cam.pos as Vec3,
+          camLook: state.cam.look as Vec3,
+          fovDeg: state.cam.fov,
+          aspect,
+          biome,
+          terrP,
+          focusGroundY,
+          sceneObjects: state.sceneObjects || shot.sceneObjects,
+        });
+
+        if (!reportedHorizon && horizonWall.horizonScreenY < 0.48) {
+          reportedHorizon = true;
+          issues.push({
+            id: `cam-horizon-${shot.id}`,
+            category: 'camera',
+            severity: 'error',
+            shotIndex: sIdx,
+            shotId: shot.id,
+            frame: f,
+            code: 'HORIZON_OUT_OF_LOWER_HALF',
+            autoFixable: true,
+            message: `Shot "${shot.title}" horizon sits in upper half (screenY=${horizonWall.horizonScreenY.toFixed(2)} < 0.50) at frame ${f}.`,
+          });
+        }
+
+        if (!reportedWallDominates && horizonWall.wallCoverageFraction > 0.4) {
+          reportedWallDominates = true;
+          issues.push({
+            id: `cam-wall-dom-${shot.id}`,
+            category: 'camera',
+            severity: 'error',
+            shotIndex: sIdx,
+            shotId: shot.id,
+            frame: f,
+            code: 'WALL_DOMINATES_FRAME',
+            autoFixable: true,
+            message: `Shot "${shot.title}" wall/cliff dominates ${Math.round(horizonWall.wallCoverageFraction * 100)}% of frame (> 40% limit) at frame ${f}.`,
+          });
+        }
+
+        const hasSpokenOrNarration =
+          Boolean(shot.narration && shot.narration.trim()) ||
+          Boolean(shot.dialogue && shot.dialogue.trim());
+        if (!reportedCaptionOverlap && hasSpokenOrNarration && state.actors.length > 0) {
+          const primaryBoxes: ActorScreenBox[] = state.actors
+            .filter((a) => a.visible !== false && !isCrowdActor(a.id))
+            .map((a) => {
+              const ch = charById.get(a.id);
+              const sp = (a.outfit?.species as string | undefined) || ch?.outfit?.species || 'human';
+              const gy = groundAt(a.pos[0], a.pos[1], terrP, biome);
+              const h = getActorWorldHeight(sp, a.opts?.mode as string | undefined, ch?.outfit?.build, a.scale ?? 1);
+              return projectActorScreenBox({
+                id: a.id,
+                x: a.pos[0],
+                groundY: a.y ?? gy,
+                z: a.pos[1],
+                height: h,
+                camPos: state.cam.pos as Vec3,
+                camLook: state.cam.look as Vec3,
+                fovDeg: state.cam.fov,
+                aspect,
+                rollDeg: state.cam.roll || 0,
+                isPrimary: true,
+                isFocal: a.id === primary?.id,
+              });
+            });
+          const captionSafe = resolveCaptionSafeZone(primaryBoxes, 0.085);
+          if (captionSafe.overlapsActor) {
+            reportedCaptionOverlap = true;
+            issues.push({
+              id: `cam-caption-overlap-${shot.id}`,
+              category: 'camera',
+              severity: 'error',
+              shotIndex: sIdx,
+              shotId: shot.id,
+              frame: f,
+              code: 'CAPTION_OVERLAPS_CHARACTER',
+              autoFixable: true,
+              message: `Shot "${shot.title}" captions overlap primary character body in both lower and upper safe zones at frame ${f}.`,
+            });
+          }
         }
       }
 
@@ -457,6 +626,173 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
           }
         }
       }
+    }
+  }
+
+  return issues;
+}
+
+export function validateCaptionPlacementOverActors(
+  actorBoxes: ReadonlyArray<CaptionAvoidBox>,
+  captionRect: { x0: number; y0: number; x1: number; y1: number }
+): boolean {
+  for (const b of actorBoxes) {
+    if (b.isPrimary === false) continue;
+    const ox = Math.max(0, Math.min(captionRect.x1, b.x1) - Math.max(captionRect.x0, b.x0));
+    const oy = Math.max(0, Math.min(captionRect.y1, b.y1) - Math.max(captionRect.y0, b.y0));
+    if (ox > 0.005 && oy > 0.005) return false;
+  }
+  return true;
+}
+
+export interface ShotCameraMotionStats {
+  shotIndex: number;
+  shotId: string;
+  frameCount: number;
+  avgMovePctPerFrame: number;
+  maxStaticHoldFrames: number;
+  maxStaticRunStartFrame: number;
+}
+
+export const MIN_CAMERA_MOVE_PCT_PER_FRAME = 0.0015; // 0.15% per frame average minimum
+export const MAX_STATIC_HOLD_FRAMES = 4; // Fail on 4+ consecutive static frames
+
+/**
+ * Measures normalized frame-to-frame camera change across compiled frames for a shot.
+ */
+export function measureShotCameraMotion(
+  plan: ShotPlan,
+  shotIndex: number,
+  timing?: TimingSummary | null
+): ShotCameraMotionStats {
+  const shot = plan.shots[shotIndex];
+  if (!shot) {
+    return {
+      shotIndex,
+      shotId: `shot_${shotIndex}`,
+      frameCount: 0,
+      avgMovePctPerFrame: 0,
+      maxStaticHoldFrames: 0,
+      maxStaticRunStartFrame: 0,
+    };
+  }
+  const a = shot.startFrame;
+  const b = Math.max(a + 1, shot.endFrame);
+  const frameCount = b - a;
+  if (frameCount < 2) {
+    return {
+      shotIndex,
+      shotId: shot.id,
+      frameCount,
+      avgMovePctPerFrame: MIN_CAMERA_MOVE_PCT_PER_FRAME,
+      maxStaticHoldFrames: frameCount,
+      maxStaticRunStartFrame: a,
+    };
+  }
+
+  let sumDelta = 0;
+  let steps = 0;
+  let curHoldRun = 1;
+  let maxHold = 1;
+  let curRunStart = a;
+  let maxRunStart = a;
+
+  let prevCam = compileShotPlanFrameForShotIndex(plan, shotIndex, a, timing).cam;
+  for (let f = a + 1; f < b; f++) {
+    const cam = compileShotPlanFrameForShotIndex(plan, shotIndex, f, timing).cam;
+    const focusDist = Math.max(
+      1.5,
+      Math.hypot(
+        prevCam.pos[0] - prevCam.look[0],
+        prevCam.pos[1] - prevCam.look[1],
+        prevCam.pos[2] - prevCam.look[2]
+      )
+    );
+    const posDelta =
+      Math.hypot(
+        cam.pos[0] - prevCam.pos[0],
+        cam.pos[1] - prevCam.pos[1],
+        cam.pos[2] - prevCam.pos[2]
+      ) / focusDist;
+    const lookDelta =
+      Math.hypot(
+        cam.look[0] - prevCam.look[0],
+        cam.look[1] - prevCam.look[1],
+        cam.look[2] - prevCam.look[2]
+      ) / focusDist;
+    const fovDelta =
+      Math.abs((cam.fov || 40) - (prevCam.fov || 40)) / Math.max(20, prevCam.fov || 40);
+    const rollDelta =
+      Math.abs((cam.roll || 0) - (prevCam.roll || 0)) * (Math.PI / 180) * 0.25;
+    const delta = Math.max(posDelta, Math.hypot(posDelta, lookDelta * 0.5, fovDelta, rollDelta));
+
+    sumDelta += delta;
+    steps++;
+
+    if (delta < 0.0005) {
+      if (curHoldRun === 1) curRunStart = f - 1;
+      curHoldRun++;
+      if (curHoldRun > maxHold) {
+        maxHold = curHoldRun;
+        maxRunStart = curRunStart;
+      }
+    } else {
+      curHoldRun = 1;
+    }
+
+    prevCam = cam;
+  }
+
+  return {
+    shotIndex,
+    shotId: shot.id,
+    frameCount,
+    avgMovePctPerFrame: steps > 0 ? sumDelta / steps : 0,
+    maxStaticHoldFrames: maxHold,
+    maxStaticRunStartFrame: maxRunStart,
+  };
+}
+
+/**
+ * Task C Validator:
+ * Measures actual compiled camera path motion per shot and FAILS when average camera motion
+ * is below 0.15% per frame or when the camera holds static for 4+ consecutive frames.
+ */
+export function validateCameraMotion(plan: ShotPlan, timing?: TimingSummary | null): QcIssue[] {
+  const issues: QcIssue[] = [];
+  if (!plan.shots?.length) return issues;
+
+  for (let sIdx = 0; sIdx < plan.shots.length; sIdx++) {
+    const shot = plan.shots[sIdx];
+    const stats = measureShotCameraMotion(plan, sIdx, timing);
+    if (stats.frameCount < 4) continue;
+
+    if (stats.avgMovePctPerFrame < MIN_CAMERA_MOVE_PCT_PER_FRAME) {
+      issues.push({
+        id: `cam-motion-slow-${shot.id}`,
+        category: 'camera',
+        severity: 'error',
+        shotIndex: sIdx,
+        shotId: shot.id,
+        frame: shot.startFrame,
+        code: 'INSUFFICIENT_CAMERA_MOTION',
+        autoFixable: !plan.usesMountainManDemo,
+        message: `Shot "${shot.title}" average camera motion is ${(stats.avgMovePctPerFrame * 100).toFixed(3)}%/frame (minimum ${(MIN_CAMERA_MOVE_PCT_PER_FRAME * 100).toFixed(2)}%/frame).`,
+      });
+    }
+
+    if (stats.maxStaticHoldFrames >= MAX_STATIC_HOLD_FRAMES) {
+      issues.push({
+        id: `cam-motion-static-hold-${shot.id}`,
+        category: 'camera',
+        severity: 'error',
+        shotIndex: sIdx,
+        shotId: shot.id,
+        frame: stats.maxStaticRunStartFrame,
+        code: 'CAMERA_STATIC_HOLD',
+        autoFixable: !plan.usesMountainManDemo,
+        message: `Shot "${shot.title}" holds camera static for ${stats.maxStaticHoldFrames} consecutive frames at frame ${stats.maxStaticRunStartFrame} (max allowed ${MAX_STATIC_HOLD_FRAMES - 1}).`,
+      });
     }
   }
 
@@ -682,12 +1018,16 @@ export function validateShotPlanQuality(
   plan: ShotPlan,
   options?: {
     aspect?: number;
+    timing?: TimingSummary | null;
     videoInspection?: QcVideoInspection;
     videoIssues?: QcIssue[];
   }
 ): QcValidationReport {
   const sceneIssues = validateSceneGeometry(plan);
-  const cameraIssues = validateCameraFraming(plan, options?.aspect ?? 9 / 16);
+  const cameraIssues = [
+    ...validateCameraFraming(plan, options?.aspect ?? 9 / 16),
+    ...validateCameraMotion(plan, options?.timing),
+  ];
   const animIssues = validateAnimationContinuity(plan);
   const videoIssues = options?.videoIssues || [];
 

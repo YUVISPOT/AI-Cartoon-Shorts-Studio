@@ -691,9 +691,17 @@ export async function runProjectFrameReview(projectId: string): Promise<{
   }
   let report = reviewShotPlanFrames(project.shotPlan, project.timing);
   if (
-    !project.shotPlan.usesMountainManDemo &&
     report.issues.some(
-      (i) => i.code === 'TERRAIN_CLIPPING' || i.code === 'FROZEN_SHOT' || i.code === 'REPETITIVE_FRAMING'
+      (i) =>
+        i.code === 'TERRAIN_CLIPPING' ||
+        i.code === 'FROZEN_SHOT' ||
+        i.code === 'REPETITIVE_FRAMING' ||
+        i.code === 'SUBJECT_TOO_SMALL' ||
+        i.code === 'SUBJECT_NOT_IN_MIDDLE_THIRD' ||
+        i.code === 'HORIZON_OUT_OF_LOWER_HALF' ||
+        i.code === 'WALL_DOMINATES_FRAME' ||
+        i.code === 'CAPTION_OVERLAPS_CHARACTER' ||
+        i.code === 'HEAD_CUTOFF'
     )
   ) {
     project.shotPlan = autoRepairPlanIssues(project.shotPlan, report);

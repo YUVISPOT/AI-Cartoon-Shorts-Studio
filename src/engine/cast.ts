@@ -25,10 +25,12 @@ import {
   mix,
   mul,
   rad,
+  resolveFaceSkin,
   rnd,
   rotAbout,
   shade,
   thickAngle,
+  TOON_SHORT_SPEC,
   townsfolk,
   soldier,
   KID,
@@ -499,6 +501,8 @@ export interface BodyFrontXOpts {
   action?: string;
   aimSlope?: number;
   talkMouth?: string;
+  faceTint?: string;
+  faceBrightness?: number;
 }
 
 export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}) => {
@@ -541,9 +545,12 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     bob: extraBob = 0,
     pot = false,
     talkMouth,
+    faceTint,
+    faceBrightness = TOON_SHORT_SPEC.faceBrightness,
   } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
+  const headSkin = resolveFaceSkin(skin, faceTint, faceBrightness);
   const two = Math.PI * 2;
   const lid = lidOf(blink);
   const H = headBlob(seed, Bd.a, facing);
@@ -583,7 +590,7 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
       const k: Pt = [300 + side * 46 * u, hipY + 0.12 * HH];
       const f: Pt = [300 + side * 20 * u, sole - 8 * u];
       p.line([h, k], cloth, 13 * u);
-      p.stroke([k, f], 5.6 * u, skinLeg);
+      p.stroke([k, f], 5.5 * u, skinLeg);
       foot(f[0], f[1] + 4 * u, -side);
     }
     if (o.dhoti) p.ell(300, hipY + 0.03 * HH, 40 * u, 16 * u, o.dhoti, ow * 0.8);
@@ -605,7 +612,7 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
       const up = isWalky ? Math.max(0, Math.sin(two * (phase + ph))) * L : 0;
       const fx = 300 + side * (isRun ? 23 : 20) * u;
       const fy = sole - 4 * u - up;
-      p.stroke([[300 + side * 15 * u, hem - 10 * u], [fx, fy]], 5.6 * u, skinLeg);
+      p.stroke([[300 + side * 15 * u, hem - 10 * u], [fx, fy]], 5.5 * u, skinLeg);
       foot(fx, fy + 3 * u, side);
     }
     const lowCol = o.dhoti || o.shorts;
@@ -666,8 +673,8 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
   const arms = [pose(armL, -1), pose(armR, 1)];
   const armCol = o.sleeve === false ? skin : mix(top, INK, 0.38);
   const drawArm = (a: { pts: [Pt, Pt, Pt]; finger?: boolean }) => {
-    p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.2 * u, armCol);
-    if (o.sleeve === false || o.short) p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]).slice(4), 5.2 * u, skin);
+    p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.5 * u, armCol);
+    if (o.sleeve === false || o.short) p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]).slice(4), 5.5 * u, skin);
     p.dot(a.pts[2][0], a.pts[2][1], 5.5 * u, INK);
     p.dot(a.pts[2][0], a.pts[2][1], 3.6 * u, skin);
     if (a.finger) {
@@ -705,7 +712,7 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
   p.rot = Ah ? [rad(Ah), 300, chin, cpx - 300, cpy - chin] : null;
   if (o.sari) palluBehind(p, o, H, 300, hc, light, thick, ow, false);
   const hp = blobPts(300, hc, H);
-  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+  p.shadedFill(hp, headSkin, mul(headSkin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
   if (o.hairWhite) p.clip(hp, () => { for (const s of [-1, 1]) p.ell(300 + s * 0.9 * H.a, hc - 0.1 * H.b, 0.22 * H.a, 0.4 * H.b, o.hairWhite!, 0); });
   if (o.hair) {
@@ -713,7 +720,7 @@ export const bodyFrontX = (p: Pen, o: CharacterOutfit, opts: BodyFrontXOpts = {}
     p.arc(300, crown + 0.1 * HH, H.a * 1.0, 0.3 * HH, 20, 160, 2 * u, mix(o.hair, INK, 0.5));
   }
   beardOn(p, o, hp, H, 300, hc, false, facing);
-  faceFront(p, 300, hc, W, expr, facing, look, lid, false, skin, o.moustache, false, o, talkMouth);
+  faceFront(p, 300, hc, W, expr, facing, look, lid, false, headSkin, o.moustache, false, o, talkMouth);
   if (o.pagri) pagriOn(p, o, hp, H, 300, hc, light, false, facing);
   if (o.sari) palluFront(p, o, hp, H, 300, hc, light, false);
   if (pot) potDraw(p, 300 + 6 * u, crown + 0.06 * HH, 0.36 * HH);
@@ -755,6 +762,8 @@ export interface BodySideXOpts {
   tilt?: number;
   wave?: number;
   bob?: number;
+  faceTint?: string;
+  faceBrightness?: number;
 }
 
 export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) => {
@@ -777,9 +786,10 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
     bodySide(p, o, opts);
     return;
   }
-  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, k = 0, stride = 1, light = DEF_LIGHT, seed = 1, lean0 = 0, pot = false, talkMouth, headTilt = 0, tilt = 0, armR, wave, bob: extraBob = 0 } = opts;
+  const { phase = 0, expr = 'neutral', mode = 'walk', blink = false, k = 0, stride = 1, light = DEF_LIGHT, seed = 1, lean0 = 0, pot = false, talkMouth, headTilt = 0, tilt = 0, armR, wave, bob: extraBob = 0, faceTint, faceBrightness = TOON_SHORT_SPEC.faceBrightness } = opts;
   const Bd = BUILD[o.build ?? 'adult'];
   const skin = o.skin ?? SKIN;
+  const headSkin = resolveFaceSkin(skin, faceTint, faceBrightness);
   const two = Math.PI * 2;
   const lid = lidOf(blink);
   const H = { ...headBlob(seed, Bd.a, 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5) + headTilt) };
@@ -871,9 +881,9 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
     legs.forEach((L, i) => {
       const kn = knees[i];
       const hp0: Pt = [300 + (L.near ? 0 : -5 * u), hipY];
-      p.stroke([kn, L.ank], 5.4 * u, L.near ? skinLeg : skinFar);
+      p.stroke([kn, L.ank], 5.5 * u, L.near ? skinLeg : skinFar);
       if (o.dhoti) p.line([hp0, kn, lerp2(kn, L.ank, 0.18)], L.near ? o.dhoti : mul(o.dhoti, [0.8, 0.8, 0.86]), 13 * u);
-      else p.stroke([hp0, kn], 5.8 * u, mix(o.pants || '#555', INK, 0.5));
+      else p.stroke([hp0, kn], 5.5 * u, mix(o.pants || '#555', INK, 0.5));
       footS(L, L.near);
     });
     if (o.dhoti) p.poly([[300 + 6 * u, hipY - 0.04 * HH], [300 + 20 * u, hipY - 0.02 * HH], [300 + 16 * u, hipY + 0.42 * HH], [300 + 4 * u, hipY + 0.4 * HH]], mul(o.dhoti, [0.92, 0.92, 0.95]), 1.8 * u);
@@ -940,7 +950,7 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
   }
 
   if (far) {
-    p.stroke(curve(far[0], far[1], far[2]), 5.2 * u, farArm);
+    p.stroke(curve(far[0], far[1], far[2]), 5.5 * u, farArm);
     hand(far[2], skinFar);
   }
   if (mode === 'hammer' && k < 0.5) hammerDraw(p, grip, hAng, 0.95 * HH, u);
@@ -951,18 +961,18 @@ export const bodySideX = (p: Pen, o: CharacterOutfit, opts: BodySideXOpts = {}) 
   });
   p.inkRing(tp, ow, thick);
   if (mode === 'hammer' && k >= 0.5) hammerDraw(p, grip, hAng, 0.95 * HH, u);
-  p.stroke(curve(near[0], near[1], near[2]), 5.2 * u, armCol);
+  p.stroke(curve(near[0], near[1], near[2]), 5.5 * u, armCol);
   hand(near[2], skin);
 
   const hx = 300 + 4 * u;
   if (o.sari) palluBehind(p, o, H, hx, hc, light, thick, ow, true);
   const hp = blobPts(hx, hc, H);
-  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+  p.shadedFill(hp, headSkin, mul(headSkin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
   if (o.hairWhite) p.clip(hp, () => p.ell(hx - 0.75 * H.a, hc - 0.05 * H.b, 0.3 * H.a, 0.45 * H.b, o.hairWhite!, 0));
   if (o.hair) p.clip(hp, () => p.ell(hx - 10 * u, crown + 0.12 * HH, H.a * 1.1, 0.32 * HH, o.hair!, 0));
   beardOn(p, o, hp, H, hx, hc, true, 1);
-  faceSide(p, hx, hc, W, expr, lid, false, skin, o.moustache, false, o, talkMouth);
+  faceSide(p, hx, hc, W, expr, lid, false, headSkin, o.moustache, false, o, talkMouth);
   if (o.pagri) pagriOn(p, o, hp, H, hx, hc, light, true, 1);
   if (o.sari) palluFront(p, o, hp, H, hx, hc, light, true);
   if (pot) {

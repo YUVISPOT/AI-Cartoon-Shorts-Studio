@@ -61,14 +61,44 @@ export interface CamPose {
   roll?: number;
 }
 
-/** camera keys: [{f, pos, look, fov, roll, ease}] ; glides between consecutive keys with the key's ease */
+/** Blends any ease curve with linear t so camera motion never stalls completely at shot boundaries */
+export const blendLinearEase = (fn: (t: number) => number, linearWeight = 0.35): ((t: number) => number) => {
+  const lw = clamp(linearWeight, 0, 1);
+  return (t: number) => {
+    const ct = clamp(t, 0, 1);
+    return clamp(ct * lw + fn(ct) * (1 - lw), 0, 1);
+  };
+};
+
+/** Smooth 0..1 emphasis pulse window centered around cue words for ~0.6%/frame push-in bursts */
+export const emphasisPulseFactor = (
+  frame: number,
+  cueFrames: ReadonlyArray<number> = [],
+  leadFrames = 2,
+  tailFrames = 5
+): number => {
+  if (!cueFrames.length) return 0;
+  let peak = 0;
+  for (const cf of cueFrames) {
+    const start = cf - leadFrames;
+    const end = cf + tailFrames;
+    if (frame >= start && frame <= end && end > start) {
+      const u = (frame - start) / (end - start);
+      const val = Math.sin(u * Math.PI);
+      if (val > peak) peak = val;
+    }
+  }
+  return peak;
+};
+
+/** camera keys: [{f, pos, look, fov, roll, ease}] ; glides between consecutive keys with continuous motion */
 export const camKeys = (keys: CamKey[], f: number): CamPose => {
   if (f <= keys[0].f) return keys[0];
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i];
     const b = keys[i + 1];
     if (f <= b.f) {
-      const e = (b.ease || smoother)(lin(a.f, b.f, f));
+      const e = (b.ease || blendLinearEase(smoother, 0.35))(lin(a.f, b.f, f));
       return {
         pos: b.path ? catmull([a.pos, ...b.path, b.pos], e) : lerp3(a.pos, b.pos, e),
         look: lerp3(a.look, b.look, e),
@@ -165,11 +195,11 @@ export const pushCam = (
   look: [number, number, number],
   f: number,
   f0: number,
-  rate = 0.035,
+  rate = 0.06,
   fps = 30
 ): [number, number, number] => {
   const dt = Math.max(0, (f - f0) / (fps || 30));
-  const scale = clamp(Math.exp(-rate * dt), 0.78, 1);
+  const scale = clamp(Math.exp(-rate * dt), 0.5, 1);
   return [
     look[0] + (pos[0] - look[0]) * scale,
     look[1] + (pos[1] - look[1]) * scale,

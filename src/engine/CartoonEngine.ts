@@ -32,6 +32,12 @@ import {
 } from './storyCompiler';
 import { groundAt, ridgeH, sstep, terrainH } from './terrain';
 import { Pen, fxBurst, fxCreak, fxExplosion, fxHeat, fxNote, fxPuff, fxRing, fxSplash, fxStars } from './toonbase';
+import {
+  getActorWorldHeight,
+  projectActorScreenBox,
+  type ActorScreenBox,
+  type Vec3,
+} from './cameraDirector';
 import { analyzePixelLumaStats, type PixelLumaStats } from './frameReview';
 import { directShotLighting, type DirectedLightingRig } from './lightingDirector';
 import {
@@ -212,6 +218,7 @@ export class CartoonEngine {
   private blobTint: THREE.Color = new THREE.Color(0.49, 0.51, 0.62);
   private actorCastShadow = false;
   private latestFrameState: Pick<FrameState, 'fx' | 'sceneObjects' | 'actors'> | null = null;
+  private lastRenderedActorBoxes: ActorScreenBox[] = [];
 
   private shotPlan: ShotPlan;
   private timing: TimingSummary | null = null;
@@ -240,7 +247,7 @@ export class CartoonEngine {
     this.biome = shotPlan.biome || 'mountain_village';
     this.width = width;
     this.height = height;
-    this.px = width / 1080;
+    this.px = Math.max(0.1, height / 1920);
 
     canvas.width = width;
     canvas.height = height;
@@ -807,12 +814,13 @@ export class CartoonEngine {
         tVol: { value: this.dummyBlackTex },
         texel: { value: new THREE.Vector2(1 / width, 1 / height) },
         px: { value: this.px },
-        inkCol: { value: new THREE.Color(0x0b0a0c) },
+        inkCol: { value: new THREE.Color(0x030303) },
         fogCol: { value: new THREE.Color() },
         expo: { value: 1 },
         vign: { value: 0.18 },
         flash: { value: 0 },
-        inkK: { value: 0.58 },
+        inkK: { value: 0.72 },
+        uSilhouetteOnly: { value: 1.0 },
         encodeSRGB: { value: 0 },
         uAoStrength: { value: 0 },
         uBloomStrength: { value: 0 },
@@ -839,7 +847,7 @@ export class CartoonEngine {
         texel: { value: new THREE.Vector2(1 / width, 1 / height) },
         focus: { value: 10 },
         cInf: { value: 0 },
-        cMax: { value: 18 },
+        cMax: { value: 18 * this.px },
         encodeSRGB: { value: 1 },
       },
       vertexShader: FSV,
@@ -909,7 +917,7 @@ export class CartoonEngine {
     if (width === this.width && height === this.height) return;
     this.width = width;
     this.height = height;
-    this.px = width / 1080;
+    this.px = Math.max(0.1, height / 1920);
     this.canvas.width = width;
     this.canvas.height = height;
     this.renderer.setSize(width, height, false);
@@ -934,6 +942,7 @@ export class CartoonEngine {
     this.inkMat.uniforms.texel.value.set(1 / width, 1 / height);
     this.inkMat.uniforms.px.value = this.px;
     this.dofMat.uniforms.texel.value.set(1 / width, 1 / height);
+    this.dofMat.uniforms.cMax.value = 18 * this.px;
   }
 
   private addW = (mesh: THREE.Object3D, cast = true, recv = true) => {
@@ -2617,9 +2626,10 @@ export class CartoonEngine {
     this.bloomExtractMat.uniforms.expo.value = rig.exposure;
 
     this.inkMat.uniforms.px.value = this.px * texArt.inkWeight * artLockDefaults.outlineWeightScale;
-    this.inkMat.uniforms.inkK.value = Math.min(0.88, Math.max(0.24, 0.58 * (0.72 + 0.28 * texArt.inkWeight)));
+    this.inkMat.uniforms.inkK.value = Math.min(0.92, Math.max(0.32, 0.72 * (0.76 + 0.24 * texArt.inkWeight)));
+    this.inkMat.uniforms.uSilhouetteOnly.value = 1.0;
     this.inkMat.uniforms.inkCol.value.setHex(
-      artLock?.artStyle === 'noir_ink_cartoon' ? 0x090d14 : artLock?.artStyle === 'vintage_cel' ? 0x161210 : 0x0f0d12
+      artLock?.artStyle === 'noir_ink_cartoon' ? 0x090d14 : artLock?.artStyle === 'vintage_cel' ? 0x161210 : 0x030303
     );
     this.inkMat.uniforms.fogCol.value.copy(fog.color);
     this.inkMat.uniforms.expo.value = rig.exposure;
@@ -2643,8 +2653,14 @@ export class CartoonEngine {
   }
 
   private drawActor(p: Pen, a: FrameActor) {
-    if (a.kind === 'front') bodyFrontX(p, a.outfit, a.opts);
-    else bodySideX(p, a.outfit, a.opts);
+    const faceBrightness =
+      this.shotPlan?.artDirectionLock?.artStyle &&
+      this.shotPlan.artDirectionLock.artStyle !== 'toon_short'
+        ? 1.0
+        : 0.93;
+    const opts = { faceBrightness, ...(a.opts || {}) };
+    if (a.kind === 'front') bodyFrontX(p, a.outfit, opts);
+    else bodySideX(p, a.outfit, opts);
   }
 
   /** Preload and background-key the generated character models before frame rendering starts. */
@@ -4589,6 +4605,10 @@ export class CartoonEngine {
     return [this.rtTransA, this.rtTransB];
   }
 
+  getActorScreenBoxes(): ActorScreenBox[] {
+    return this.lastRenderedActorBoxes;
+  }
+
   sampleCanvasLumaStats(): PixelLumaStats {
     const gl = this.renderer.getContext();
     const w = this.width;
@@ -4811,6 +4831,31 @@ export class CartoonEngine {
       if (!actorTransforms.has(baseCharId)) actorTransforms.set(baseCharId, xform);
       actorPoseParts.push(`${a.id}:${a.pos[0].toFixed(2)},${a.pos[1].toFixed(2)},${mirror}:${key.length}:${c.mesh.rotation.y.toFixed(2)}`);
     }
+    this.lastRenderedActorBoxes = S.actors
+      .filter((a) => a.visible !== false && !String(a.id || '').includes('crowd_'))
+      .map((a) => {
+        const gy = groundAt(a.pos[0], a.pos[1], S.world.progress, S.biome);
+        const h = getActorWorldHeight(
+          a.outfit?.species as string | undefined,
+          a.opts?.mode as string | undefined,
+          a.outfit?.build as string | undefined,
+          a.scale ?? 1
+        );
+        return projectActorScreenBox({
+          id: a.id,
+          x: a.pos[0],
+          groundY: a.y ?? gy,
+          z: a.pos[1],
+          height: h,
+          camPos: [this.camera.position.x, this.camera.position.y, this.camera.position.z] as Vec3,
+          camLook: S.cam.look as Vec3,
+          fovDeg: this.camera.fov,
+          aspect: this.width / Math.max(1, this.height),
+          rollDeg: S.cam.roll || 0,
+          isPrimary: true,
+          isFocal: true,
+        });
+      });
     for (const [id, c] of this.cards) {
       if (!seenCards.has(id)) {
         c.mesh.visible = false;
