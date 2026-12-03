@@ -4,8 +4,12 @@ import { createMountainManDemoProject, createPigWarDemoProject, createSupermarke
 import { compileShotPlanFrameForShotIndex } from './storyCompiler';
 import type { ShotPlan } from '../shared/types';
 import {
+  isExplicitMapOrAerialShot,
+  measureShotCameraMotion,
+  sampleShotFrames,
   validateAnimationContinuity,
   validateCameraFraming,
+  validateCameraMotion,
   validateSceneGeometry,
   validateShotPlanQuality,
 } from './qcValidators';
@@ -144,5 +148,64 @@ describe('Automated Quality Control Validators', () => {
         assert.equal(act.rigMode, '2d', `Expected strictly 2D actor rigMode for ${act.id}`);
       }
     }
+  });
+
+  it('samples >=8 frames per shot, flags SUBJECT_OUT_OF_FRAME after >6 consecutive absent frames, and fails unmarked shots <8% height', () => {
+    const samples = sampleShotFrames(0, 90);
+    assert.ok(samples.length >= 8, `Expected >=8 samples, got ${samples.length}`);
+
+    const motionPlan = baseCleanPlan();
+    const motionStats = measureShotCameraMotion(motionPlan, 0);
+    assert.ok(motionStats.sampledFrames >= 8, `Expected validateCameraMotion to inspect >=8 frames, got ${motionStats.sampledFrames}`);
+
+    // Actor walks far out of frame (x: 0 -> 10) and stays absent for > 6 consecutive frames -> MUST flag SUBJECT_OUT_OF_FRAME
+    const briefExitPlan = baseCleanPlan();
+    briefExitPlan.shots[0].endFrame = 70;
+    briefExitPlan.totalFrames = 70;
+    briefExitPlan.shots[0].camStartPos = [0, 1.05, 19.2];
+    briefExitPlan.shots[0].camStartLook = [0, 1.12, 14];
+    briefExitPlan.shots[0].camEndPos = [0, 1.05, 18.8];
+    briefExitPlan.shots[0].camEndLook = [0, 1.12, 14];
+    briefExitPlan.shots[0].actors = [
+      { characterId: 'hero', view: 'front', x: 0, z: 14, moveToX: 8.5, moveToZ: 14, mode: 'walk', expression: 'calm' },
+    ];
+    const oofIssues = validateCameraFraming(briefExitPlan);
+    assert.ok(oofIssues.some((i) => i.code === 'SUBJECT_OUT_OF_FRAME' && i.severity === 'error'));
+
+    // Actor exits right at the very end for <= 6 consecutive frames -> MUST NOT flag SUBJECT_OUT_OF_FRAME
+    const shortExitPlan = baseCleanPlan();
+    shortExitPlan.shots[0].endFrame = 70;
+    shortExitPlan.totalFrames = 70;
+    shortExitPlan.shots[0].camStartPos = [0, 1.05, 19.2];
+    shortExitPlan.shots[0].camStartLook = [0, 1.12, 14];
+    shortExitPlan.shots[0].camEndPos = [0, 1.05, 18.8];
+    shortExitPlan.shots[0].camEndLook = [0, 1.12, 14];
+    shortExitPlan.shots[0].actors = [
+      { characterId: 'hero', view: 'front', x: 0, z: 14, moveToX: 1.14, moveToZ: 14, mode: 'walk', expression: 'calm' },
+    ];
+    const okIssues = validateCameraFraming(shortExitPlan);
+    assert.equal(okIssues.some((i) => i.code === 'SUBJECT_OUT_OF_FRAME'), false);
+
+    // Unmarked high shot (cam.pos.y = 14 > 10.5) where hero is ~6% height (< 8%) MUST FAIL
+    const unmarkedTinyPlan = baseCleanPlan();
+    unmarkedTinyPlan.shots[0].shotType = 'wide';
+    unmarkedTinyPlan.shots[0].cameraAngle = 'Distant canyon shot';
+    unmarkedTinyPlan.shots[0].camStartPos = [0, 14, 52];
+    unmarkedTinyPlan.shots[0].camStartLook = [0, 1.0, 14];
+    unmarkedTinyPlan.shots[0].camEndPos = [0, 13.5, 50];
+    unmarkedTinyPlan.shots[0].camEndLook = [0, 1.0, 14];
+    unmarkedTinyPlan.shots[0].actors = [{ characterId: 'hero', view: 'front', x: 0, z: 14, mode: 'stand', expression: 'calm' }];
+    assert.equal(isExplicitMapOrAerialShot(unmarkedTinyPlan.shots[0]), false);
+    const tinyIssues = validateCameraFraming(unmarkedTinyPlan);
+    assert.ok(tinyIssues.some((i) => i.code === 'SUBJECT_TOO_SMALL' && i.severity === 'error'));
+
+    // Explicitly marked aerial/map shot skips height check cleanly
+    unmarkedTinyPlan.shots[0].cameraMovement = 'aerial_reveal';
+    unmarkedTinyPlan.shots[0].cameraAngle = 'Aerial map view';
+    assert.equal(isExplicitMapOrAerialShot(unmarkedTinyPlan.shots[0]), true);
+    const aerialIssues = validateCameraFraming(unmarkedTinyPlan);
+    assert.equal(aerialIssues.some((i) => i.code === 'SUBJECT_TOO_SMALL'), false);
+    assert.equal(aerialIssues.some((i) => i.code === 'SUBJECT_OUT_OF_FRAME'), false);
+    assert.equal(validateCameraMotion(unmarkedTinyPlan).length, 0);
   });
 });

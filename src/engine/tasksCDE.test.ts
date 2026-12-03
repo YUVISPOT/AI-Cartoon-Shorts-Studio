@@ -20,6 +20,7 @@ import { createDefaultArtDirectionLock } from './scriptAnalysis';
 import {
   compileShotPlanFrameForShotIndex,
   isSharpWideShot,
+  mountainManFrameState,
   resolveShotDofSchedule,
   resolveTransitionAtFrame,
 } from './storyCompiler';
@@ -239,6 +240,33 @@ test('Task D: world ink silhouette shader avoids creases and DOF covers ~1/3 scr
   const mmWide = compileShotPlanFrameForShotIndex(mm, 1, 160);
   assert.ok(mmHook.dof.cInf > 0, 'Close/mid opening shot should apply eye-focused lens blur');
   assert.equal(mmWide.dof.cInf, 0, 'Mountain Man wide setting shot should stay sharp');
+
+  // Item 2: Shot 6 ("memory") keeps Falguni visible until the cut; Shot 7 ("around") starts sharp on aerial route
+  for (let f = 712; f < 815; f++) {
+    const st6 = compileShotPlanFrameForShotIndex(mm, 6, f);
+    assert.ok(
+      st6.actors.some((a) => a.id === 'falguni' && a.visible !== false),
+      `Mountain Man Shot 6 ("memory") missing Falguni at frame ${f}`
+    );
+  }
+  const st7Start = compileShotPlanFrameForShotIndex(mm, 7, 815);
+  assert.equal(st7Start.dof.cInf, 0, 'Shot 7 with no character subject must never blur');
+  assert.ok((st7Start.world.routeLong?.reveal ?? 0) >= 0);
+
+  // Generic plan: blur must only apply when a clear visible focus subject is in frame
+  const noSubjectPlan: ShotPlan = {
+    ...makeStaticBrokenPlan(),
+    shots: [
+      {
+        ...makeStaticBrokenPlan().shots[0],
+        shotType: 'closeup',
+        dofStrength: 10,
+        actors: [],
+      },
+    ],
+  };
+  const emptySt = compileShotPlanFrameForShotIndex(noSubjectPlan, 0, 20);
+  assert.equal(emptySt.dof.cInf, 0, 'Empty shot without a clear focus subject must have cInf=0');
 });
 
 test('Task E: toon_short style preset, bean proportions, word pre-cue timing, legacy safety, and script prompt rules', () => {
@@ -375,4 +403,43 @@ test('Task E: toon_short style preset, bean proportions, word pre-cue timing, le
   // Script prompt forbids narrating what the viewer already sees
   const geminiSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/gemini.ts'), 'utf8');
   assert.ok(geminiSrc.includes('Do NOT narrate what the viewer already sees on screen'));
+
+  // Item 5: Mountain Man demo per-shot reaction cues land 0-3 frames before their cue words
+  const mmProj = createMountainManDemoProject();
+  const mmTiming = mmProj.timing;
+  const mmShots = mmProj.shotPlan!.shots;
+  const cueChecks: Array<{
+    shotIdx: number;
+    cueWord: string;
+    findReaction: (a: number, b: number) => number;
+  }> = [
+    { shotIdx: 0, cueWord: 'chiseling', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.opts?.expr === 'strain') return f; return -1; } },
+    { shotIdx: 0, cueWord: 'hammer', findReaction: (_a, b) => { for (let f = 60; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.opts?.expr === 'strain') return f; return -1; } },
+    { shotIdx: 1, cueWord: 'nearest', findReaction: (_a, b) => { for (let f = 236; f < b; f++) if ((mountainManFrameState(f, mmTiming).actors[0]?.opts?.lean0 as number) !== 0) return f; return -1; } },
+    { shotIdx: 2, cueWord: 'struck', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.opts?.expr === 'strain') return f; return -1; } },
+    { shotIdx: 3, cueWord: 'laughed', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.opts?.expr === 'laugh') return f; return -1; } },
+    { shotIdx: 3, cueWord: 'madman', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.opts?.expr === 'mock') return f; return -1; } },
+    { shotIdx: 4, cueWord: 'turned', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.outfitKey === 'm') return f; return -1; } },
+    { shotIdx: 4, cueWord: 'deepened', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.outfitKey === 'o') return f; return -1; } },
+    { shotIdx: 5, cueWord: 'cracked', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.opts?.expr === 'shock') return f; return -1; } },
+    { shotIdx: 5, cueWord: 'crashed', findReaction: (a, b) => { for (let f = a; f < b; f++) if ((mountainManFrameState(f, mmTiming).world.slab?.pos[2] ?? -14.5) > -14.499) return f; return -1; } },
+    { shotIdx: 6, cueWord: 'fallen', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.opts?.expr === 'shock') return f; return -1; } },
+    { shotIdx: 7, cueWord: 'arrived', findReaction: (_a, b) => { for (let f = 865; f < b; f++) { const prev = mountainManFrameState(f - 1, mmTiming).fx[0]?.size ?? 0; const cur = mountainManFrameState(f, mmTiming).fx[0]?.size ?? 0; if (cur - prev > 1.5) return f; } return -1; } },
+    { shotIdx: 8, cueWord: 'suffer', findReaction: (a, b) => { const base = mountainManFrameState(a, mmTiming).actors[0]?.opts?.headTilt as number; for (let f = a + 1; f < b; f++) if ((mountainManFrameState(f, mmTiming).actors[0]?.opts?.headTilt as number) !== base) return f; return -1; } },
+    { shotIdx: 9, cueWord: 'gave', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).fx.some((x) => x.id === 'bb')) return f; return -1; } },
+    { shotIdx: 10, cueWord: 'shorter', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors.some((act) => act.opts?.expr === 'laugh')) return f; return -1; } },
+    { shotIdx: 11, cueWord: 'crazy', findReaction: (a, b) => { for (let f = a; f < b; f++) if (mountainManFrameState(f, mmTiming).actors[0]?.opts?.expr === 'soft') return f; return -1; } },
+  ];
+  for (const chk of cueChecks) {
+    const sh = mmShots[chk.shotIdx];
+    const cue = extractShotWordCueEvents(sh, mmTiming, 30).find((e) => e.cleanWord === chk.cueWord);
+    assert.ok(cue, `Missing cue word "${chk.cueWord}" in shot ${chk.shotIdx}`);
+    const rf = chk.findReaction(sh.startFrame, sh.endFrame);
+    const offset = rf - cue.cueFrame;
+    assert.ok(
+      offset >= -3 && offset <= 0,
+      `Shot ${chk.shotIdx} ("${chk.cueWord}" @${cue.cueFrame}) reaction landed at ${rf} (offset=${offset}, expected -3..0)`
+    );
+  }
 });
+

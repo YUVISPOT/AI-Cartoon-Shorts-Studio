@@ -8,6 +8,7 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 import { computeContactSheetGrid, type ContactSheetGrid } from '../src/shared/contactSheet';
 import { diffSceneCache } from '../src/shared/pipeline';
 import { planFrameRenderIndices, type RenderFrameStep } from '../src/shared/renderSpeed';
+import { resolveAutoProduceRenderTarget, type AutoProduceRenderTarget } from '../src/shared/renderTarget';
 import { buildSubtitleChunks } from '../src/shared/timing';
 import type {
   BlenderRenderConfig,
@@ -701,7 +702,9 @@ export async function runProjectFrameReview(projectId: string): Promise<{
         i.code === 'HORIZON_OUT_OF_LOWER_HALF' ||
         i.code === 'WALL_DOMINATES_FRAME' ||
         i.code === 'CAPTION_OVERLAPS_CHARACTER' ||
-        i.code === 'HEAD_CUTOFF'
+        i.code === 'HEAD_CUTOFF' ||
+        i.code === 'INSUFFICIENT_CAMERA_MOTION' ||
+        i.code === 'CAMERA_STATIC_HOLD'
     )
   ) {
     project.shotPlan = autoRepairPlanIssues(project.shotPlan, report);
@@ -1376,7 +1379,7 @@ export interface AutoProduceOptions {
   sfxEnabled: boolean;
   resolution: '1080x1920' | '540x960';
   deferRenderToClientBridge?: boolean;
-  renderTarget?: 'blender' | 'webgl_preview';
+  renderTarget?: AutoProduceRenderTarget;
 }
 
 export async function startAutoProduceJob(
@@ -1558,8 +1561,11 @@ export async function startAutoProduceJob(
 
       await requireActiveProject();
 
-      // Step 3: Dispatch to Primary Blender Engine (zero silent fallback to Three.js)
-      if (opts.deferRenderToClientBridge) {
+      // Step 3: Dispatch to Primary Blender Bridge when available/requested, or Built-in WebGL MP4 Engine in Auto mode
+      const serverBridgeReady = await canDispatchToServerLocalBridge();
+      const effectiveTarget = resolveAutoProduceRenderTarget(opts.renderTarget, serverBridgeReady);
+
+      if (opts.deferRenderToClientBridge && effectiveTarget === 'blender') {
         await updateRenderStatus(projectId, {
           state: 'idle',
           stageLabel: 'Scene, 2D sprites & audio prepared — ready for Local Blender Bridge.',
@@ -1571,14 +1577,18 @@ export async function startAutoProduceJob(
         return;
       }
 
-      if (opts.renderTarget === 'webgl_preview') {
+      if (effectiveTarget === 'webgl_preview') {
+        await updateRenderStatus(projectId, {
+          resolution: opts.resolution,
+          renderEngineLabel: 'Built-in WebGL Toon Engine (Three.js)',
+        });
         await renderFramesAndMux(projectId, opts.resolution, port);
         return;
       }
 
-      if (!(await canDispatchToServerLocalBridge())) {
+      if (!serverBridgeReady) {
         throw new Error(
-          'Blender Engine Required: Script, voiceover, 3D scene & 2D sprites are prepared, but Local Blender Bridge is not running or paired. Start local_blender_bridge.py and pair in Stage 6 to render in Blender.'
+          'Blender Engine Required: Script, voiceover, 3D scene & 2D sprites are prepared, but Local Blender Bridge is not running or paired. Start local_blender_bridge.py and pair in Stage 6 to render in Blender, or switch to Built-in WebGL Preview.'
         );
       }
 
@@ -1596,13 +1606,22 @@ export async function startAutoProduceJob(
     } catch (err) {
       const rawMessage = err instanceof Error ? err.message : String(err);
       const cancelled = rawMessage === 'Cancelled by user';
+      const bridgePause = rawMessage.includes('Blender Engine Required');
       const message = cancelled ? rawMessage : formatRenderError(err);
       if (!cancelled) {
-        console.error(`[renderer:auto-produce] ${projectId}:`, err instanceof Error ? err.stack || err.message : String(err));
+        if (bridgePause) {
+          console.warn(`[renderer:auto-produce] ${projectId}: ${message}`);
+        } else {
+          console.error(`[renderer:auto-produce] ${projectId}:`, err instanceof Error ? err.stack || err.message : String(err));
+        }
       }
       await updateRenderStatus(projectId, {
         state: cancelled ? 'cancelled' : 'failed',
-        stageLabel: cancelled ? 'Auto-production cancelled.' : 'Auto-production paused / Blender required.',
+        stageLabel: cancelled
+          ? 'Auto-production cancelled.'
+          : bridgePause
+          ? 'Auto-production paused / Blender required.'
+          : 'Auto-production failed.',
         etaSeconds: null,
         error: cancelled ? undefined : message,
       }).catch(() => undefined);

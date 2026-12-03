@@ -79,6 +79,7 @@ export function ProjectDashboard({
   const [autoMusic, setAutoMusic] = useState(true);
   const [autoSfx, setAutoSfx] = useState(true);
   const [autoRes, setAutoRes] = useState<'1080x1920' | '540x960'>('1080x1920');
+  const [autoRenderTarget, setAutoRenderTarget] = useState<'auto' | 'webgl_preview' | 'blender'>('auto');
   const [autoAgents, setAutoAgents] = useState<Record<AgentRoleId, AgentAssignment>>(() =>
     createDefaultAgentAssignments()
   );
@@ -150,6 +151,7 @@ export function ProjectDashboard({
         sfxEnabled: autoSfx,
         resolution: autoRes,
         agents: autoAgents,
+        renderTarget: autoRenderTarget,
       });
     } finally {
       setAutoStarting(false);
@@ -444,8 +446,23 @@ export function ProjectDashboard({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/[0.06]">
-              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-300">
+                <label className="flex items-center gap-2">
+                  <span className="text-slate-400">Render Engine</span>
+                  <select
+                    aria-label="Auto-Produce Render Engine"
+                    value={autoRenderTarget}
+                    onChange={(e) =>
+                      setAutoRenderTarget(e.target.value as 'auto' | 'webgl_preview' | 'blender')
+                    }
+                    className="rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value="auto">Auto (Blender or WebGL MP4)</option>
+                    <option value="webgl_preview">Built-in WebGL MP4</option>
+                    <option value="blender">Primary Blender Only</option>
+                  </select>
+                </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -466,7 +483,7 @@ export function ProjectDashboard({
                 </label>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 ml-auto">
                 <button
                   type="button"
                   onClick={() => setShowAutoScript(false)}

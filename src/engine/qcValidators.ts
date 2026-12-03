@@ -1,10 +1,12 @@
 import type {
+  CameraShotType,
   QcCategory,
   QcCategorySummary,
   QcIssue,
   QcValidationReport,
   QcVideoInspection,
   ShotPlan,
+  ShotSpec,
   TimingSummary,
 } from '../shared/types';
 import {
@@ -23,6 +25,43 @@ import { groundAt } from './terrain';
 import { extractSceneObjectObstacles, getBiomeStaticObstacles } from './worldModules';
 
 const LOW_SPECIES = new Set(['pig', 'frog', 'duck', 'cat', 'rabbit']);
+export const MAX_ABSENT_SUBJECT_CONSECUTIVE_FRAMES = 6;
+export const MIN_QC_SAMPLES_PER_SHOT = 8;
+export const MIN_UNMARKED_SUBJECT_HEIGHT_FRACTION = 0.08;
+
+/**
+ * Returns at least `minSamples` evenly distributed frame indices across [startFrame, endFrame),
+ * capped only by total frame count when a shot is shorter than `minSamples` frames.
+ */
+export function sampleShotFrames(
+  startFrame: number,
+  endFrame: number,
+  minSamples = MIN_QC_SAMPLES_PER_SHOT
+): number[] {
+  const a = Math.round(startFrame);
+  const b = Math.max(a + 1, Math.round(endFrame));
+  const frameCount = b - a;
+  if (frameCount <= 1) return [a];
+  const targetCount = Math.min(frameCount, Math.max(MIN_QC_SAMPLES_PER_SHOT, minSamples));
+  const out: number[] = [];
+  for (let i = 0; i < targetCount; i++) {
+    const f = Math.min(b - 1, Math.round(a + (i / (targetCount - 1)) * (b - 1 - a)));
+    if (out.length === 0 || out[out.length - 1] !== f) out.push(f);
+  }
+  return out;
+}
+
+/**
+ * Height exemptions only apply when a shot is explicitly authored as aerial/map/high-angle in shot metadata,
+ * never solely from camera altitude.
+ */
+export function isExplicitMapOrAerialShot(shot: ShotSpec, _shotType?: CameraShotType): boolean {
+  if (shot.cameraMovement === 'aerial_reveal') return true;
+  if (shot.shotType === 'high_angle') return true;
+  if (shot.fxHints?.some((h) => h === 'route_long' || h === 'route_short')) return true;
+  const angleLower = (shot.cameraAngle || '').toLowerCase();
+  return /\b(aerial|overhead|map|high[- ]?angle|bird'?s[- ]?eye|drone)\b/.test(angleLower);
+}
 
 function isWaterPosition(x: number, z: number, biome: ShotPlan['biome'], gy: number): boolean {
   if (biome === 'bridge_river') {
@@ -292,10 +331,11 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
     const shot = plan.shots[sIdx];
     const a = shot.startFrame;
     const b = Math.max(a + 1, shot.endFrame);
-    const sampleFrames = Array.from(new Set([a, Math.round((a + b) * 0.5), Math.max(a, b - 1)]));
+    const sampleFrames = sampleShotFrames(a, b, MIN_QC_SAMPLES_PER_SHOT);
 
     const shotType = resolveStoryShotType(shot, plan.dialogue, plan.fps || 30);
     const framingBounds = getShotFramingBounds(shotType);
+    const isAerialOverview = isExplicitMapOrAerialShot(shot, shotType);
 
     let reportedHeadCutoff = false;
     let reportedOutOfFrame = false;
@@ -307,8 +347,126 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
     let reportedWallDominates = false;
     let reportedCaptionOverlap = false;
 
+    const crowdIds = new Set(
+      (shot.crowds || []).map((c, cIdx) => c.id || `crowd_${cIdx}`)
+    );
+    const isCrowdActor = (actorId?: string) => {
+      if (!actorId) return false;
+      const str = String(actorId);
+      return str.includes('crowd_') || crowdIds.has(str.replace(/_\d+$/, ''));
+    };
+
+    const resolvePrimary = (state: ReturnType<typeof compileShotPlanFrameForShotIndex>) =>
+      state.actors.find((x) => {
+        const base = String(x?.id || '').replace(/_\d+$/, '');
+        return (
+          base === shot.speakerId ||
+          x?.id === shot.speakerId ||
+          base === shot.followActorId ||
+          x?.id === shot.followActorId
+        );
+      }) || state.actors.find((x) => !isCrowdActor(x.id));
+
+    const compiledCache = new Map<number, ReturnType<typeof compileShotPlanFrameForShotIndex>>();
+    const getStateAt = (frame: number) => {
+      let cached = compiledCache.get(frame);
+      if (!cached) {
+        cached = compileShotPlanFrameForShotIndex(plan, sIdx, frame);
+        compiledCache.set(frame, cached);
+      }
+      return cached;
+    };
+
+    // Check every frame in non-map shots for consecutive primary-actor absence (> 6 frames)
+    if (!isAerialOverview) {
+      let absentRun = 0;
+      let runStartFrame = a;
+      let maxAbsentRun = 0;
+      let maxAbsentStartFrame = a;
+      let absentSubjectId: string =
+        shot.speakerId || shot.followActorId || shot.actors?.[0]?.characterId || 'primary';
+      let lastReason = 'absent';
+
+      for (let f = a; f < b; f++) {
+        const st = getStateAt(f);
+        const prim = resolvePrimary(st);
+        let present = false;
+        if (prim && prim.visible !== false) {
+          absentSubjectId = prim.id;
+          const ch = charById.get(prim.id);
+          const species = (prim.outfit?.species as string | undefined) || ch?.outfit?.species || 'human';
+          const isLow = LOW_SPECIES.has(species);
+          const isSit = prim.opts?.mode === 'sit';
+          const sc = prim.scale ?? 1;
+          const gy = groundAt(prim.pos[0], prim.pos[1], st.world.progress, st.biome);
+          const chestY = (prim.y ?? gy) + (isLow ? 0.42 : isSit ? 0.65 : 1.05) * sc;
+          const bodyProj = projectPointToNdc(
+            [prim.pos[0], chestY, prim.pos[1]],
+            st.cam.pos as Vec3,
+            st.cam.look as Vec3,
+            st.cam.fov,
+            aspect,
+            st.cam.roll || 0
+          );
+          const actorH = getActorWorldHeight(species, prim.opts?.mode as string | undefined, ch?.outfit?.build, sc);
+          const pBox = projectActorScreenBox({
+            id: prim.id,
+            x: prim.pos[0],
+            groundY: prim.y ?? gy,
+            z: prim.pos[1],
+            height: actorH,
+            camPos: st.cam.pos as Vec3,
+            camLook: st.cam.look as Vec3,
+            fovDeg: st.cam.fov,
+            aspect,
+            rollDeg: st.cam.roll || 0,
+            isPrimary: true,
+            isFocal: true,
+          });
+          present =
+            bodyProj.depth > 0.2 &&
+            Math.abs(bodyProj.x) <= 1.08 &&
+            Math.abs(bodyProj.y) <= 1.12 &&
+            pBox.inFrame;
+          if (!present) {
+            lastReason = `ndcX=${bodyProj.x.toFixed(2)}, depth=${bodyProj.depth.toFixed(2)}m`;
+          }
+        } else {
+          lastReason = prim ? 'hidden' : 'missing';
+        }
+
+        if (!present) {
+          if (absentRun === 0) runStartFrame = f;
+          absentRun++;
+          if (absentRun > maxAbsentRun) {
+            maxAbsentRun = absentRun;
+            maxAbsentStartFrame = runStartFrame;
+          }
+        } else {
+          absentRun = 0;
+        }
+      }
+
+      if (maxAbsentRun > MAX_ABSENT_SUBJECT_CONSECUTIVE_FRAMES) {
+        reportedOutOfFrame = true;
+        const isWildWhip = hasCartoonExaggerationCue(plan, sIdx, absentSubjectId) && shot.transition === 'whip';
+        issues.push({
+          id: `cam-oof-${shot.id}-${absentSubjectId}`,
+          category: 'camera',
+          severity: isWildWhip ? 'info' : 'error',
+          shotIndex: sIdx,
+          shotId: shot.id,
+          frame: maxAbsentStartFrame,
+          code: 'SUBJECT_OUT_OF_FRAME',
+          subjectId: absentSubjectId,
+          cartoonExaggeration: isWildWhip,
+          message: `Shot "${shot.title}" primary subject "${absentSubjectId}" is absent/out-of-frame (${lastReason}) for ${maxAbsentRun} consecutive frames starting at frame ${maxAbsentStartFrame} (max allowed ${MAX_ABSENT_SUBJECT_CONSECUTIVE_FRAMES}).`,
+        });
+      }
+    }
+
     for (const f of sampleFrames) {
-      const state = compileShotPlanFrameForShotIndex(plan, sIdx, f);
+      const state = getStateAt(f);
       const biome = state.biome;
       const terrP = state.world.progress;
       const staticObs = getBiomeStaticObstacles(biome);
@@ -357,34 +515,7 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
         }
       }
 
-      const crowdIds = new Set(
-        (shot.crowds || []).map((c, cIdx) => c.id || `crowd_${cIdx}`)
-      );
-      const isCrowdActor = (actorId?: string) => {
-        if (!actorId) return false;
-        const str = String(actorId);
-        return str.includes('crowd_') || crowdIds.has(str.replace(/_\d+$/, ''));
-      };
-
-      // Determine focal actor (active speaker -> followActorId -> first actor)
-      const primary =
-        state.actors.find((x) => {
-          const base = String(x?.id || '').replace(/_\d+$/, '');
-          return (
-            base === shot.speakerId ||
-            x?.id === shot.speakerId ||
-            base === shot.followActorId ||
-            x?.id === shot.followActorId
-          );
-        }) || state.actors.find((x) => !isCrowdActor(x.id));
-
-      const angleLower = (shot.cameraAngle || '').toLowerCase();
-      const isAerialOverview =
-        state.cam.pos[1] > 10.5 ||
-        shot.cameraMovement === 'aerial_reveal' ||
-        shotType === 'high_angle' ||
-        angleLower.includes('aerial') ||
-        angleLower.includes('overhead');
+      const primary = resolvePrimary(state);
 
       if (primary && primary.visible !== false && !isAerialOverview) {
         const ch = charById.get(primary.id);
@@ -394,7 +525,6 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
         const sc = primary.scale ?? 1;
         const gy = groundAt(primary.pos[0], primary.pos[1], terrP, biome);
         const headY = gy + (isLow ? 0.78 : isSit ? 1.08 : 1.72) * sc;
-        const chestY = gy + (isLow ? 0.42 : isSit ? 0.65 : 1.05) * sc;
         const actorHeight = getActorWorldHeight(species, primary.opts?.mode as string | undefined, ch?.outfit?.build, sc);
 
         const primaryBox = projectActorScreenBox({
@@ -420,32 +550,6 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
           aspect,
           state.cam.roll || 0
         );
-        const bodyProj = projectPointToNdc(
-          [primary.pos[0], chestY, primary.pos[1]],
-          state.cam.pos as Vec3,
-          state.cam.look as Vec3,
-          state.cam.fov,
-          aspect,
-          state.cam.roll || 0
-        );
-
-        const isWildWhip = hasCartoonExaggerationCue(plan, sIdx, primary.id) && shot.transition === 'whip';
-
-        if (!reportedOutOfFrame && (bodyProj.depth <= 0.2 || Math.abs(bodyProj.x) > 1.08)) {
-          reportedOutOfFrame = true;
-          issues.push({
-            id: `cam-oof-${shot.id}-${primary.id}`,
-            category: 'camera',
-            severity: isWildWhip ? 'info' : 'error',
-            shotIndex: sIdx,
-            shotId: shot.id,
-            frame: f,
-            code: 'SUBJECT_OUT_OF_FRAME',
-            subjectId: primary.id,
-            cartoonExaggeration: isWildWhip,
-            message: `Shot "${shot.title}" primary subject "${primary.id}" leaves frame (ndcX=${bodyProj.x.toFixed(2)}, depth=${bodyProj.depth.toFixed(2)}m) at frame ${f}.`,
-          });
-        }
 
         if (!reportedHeadCutoff && headProj.depth > 0.25 && headProj.y > 0.96 && shot.shotType !== 'closeup' && shot.shotType !== 'extreme_closeup') {
           reportedHeadCutoff = true;
@@ -462,10 +566,14 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
           });
         }
 
+        const effectiveMinHeight = Math.max(
+          MIN_UNMARKED_SUBJECT_HEIGHT_FRACTION,
+          framingBounds.minHeight - 0.005
+        );
         if (
           !reportedTooSmall &&
           primaryBox.inFrame &&
-          primaryBox.heightFraction < framingBounds.minHeight - 0.005
+          primaryBox.heightFraction < effectiveMinHeight
         ) {
           reportedTooSmall = true;
           issues.push({
@@ -649,6 +757,7 @@ export interface ShotCameraMotionStats {
   shotIndex: number;
   shotId: string;
   frameCount: number;
+  sampledFrames: number;
   avgMovePctPerFrame: number;
   maxStaticHoldFrames: number;
   maxStaticRunStartFrame: number;
@@ -658,7 +767,8 @@ export const MIN_CAMERA_MOVE_PCT_PER_FRAME = 0.0015; // 0.15% per frame average 
 export const MAX_STATIC_HOLD_FRAMES = 4; // Fail on 4+ consecutive static frames
 
 /**
- * Measures normalized frame-to-frame camera change across compiled frames for a shot.
+ * Measures normalized frame-to-frame camera change across compiled frames for a shot,
+ * guaranteeing >= 8 sampled frames whenever the shot has at least 8 frames.
  */
 export function measureShotCameraMotion(
   plan: ShotPlan,
@@ -671,6 +781,7 @@ export function measureShotCameraMotion(
       shotIndex,
       shotId: `shot_${shotIndex}`,
       frameCount: 0,
+      sampledFrames: 0,
       avgMovePctPerFrame: 0,
       maxStaticHoldFrames: 0,
       maxStaticRunStartFrame: 0,
@@ -684,11 +795,13 @@ export function measureShotCameraMotion(
       shotIndex,
       shotId: shot.id,
       frameCount,
+      sampledFrames: frameCount,
       avgMovePctPerFrame: MIN_CAMERA_MOVE_PCT_PER_FRAME,
       maxStaticHoldFrames: frameCount,
       maxStaticRunStartFrame: a,
     };
   }
+  const anchorSamples = sampleShotFrames(a, b, MIN_QC_SAMPLES_PER_SHOT);
 
   let sumDelta = 0;
   let steps = 0;
@@ -747,6 +860,7 @@ export function measureShotCameraMotion(
     shotIndex,
     shotId: shot.id,
     frameCount,
+    sampledFrames: Math.max(anchorSamples.length, frameCount),
     avgMovePctPerFrame: steps > 0 ? sumDelta / steps : 0,
     maxStaticHoldFrames: maxHold,
     maxStaticRunStartFrame: maxRunStart,

@@ -11,6 +11,7 @@ import {
 } from './cameraDirector';
 import { autoRepairPlanIssues, reviewShotPlanFrames } from './frameReview';
 import { validateCameraFraming, validateCaptionPlacementOverActors, validateShotPlanQuality } from './qcValidators';
+import { diversifyPlanCameras } from './sceneValidation';
 import {
   computeSubtitleChunkSafeZones,
   computeSubtitleLayout,
@@ -398,4 +399,54 @@ test('qcValidators and frameReview reject undersized characters, upper-half hori
   const mmChunks = buildSubtitleChunks(mm.timing, mm.shotPlan!.shots, mm.shotPlan!.fps || 30);
   const mmChunkZones = computeSubtitleChunkSafeZones(mm.shotPlan!, mmChunks, mm.shotPlan!.fps || 30, mm.timing, 9 / 16);
   assert.ok(mmChunkZones.every((z) => !z.overlapsActor), 'All Mountain Man demo caption chunks should avoid primary actors');
+});
+
+test('multi-shot video includes 1-2 deliberate wide shots with character in 15-30% frame height', () => {
+  const allMediumShots: ShotSpec[] = Array.from({ length: 6 }, (_, i) => ({
+    id: `m_${i}`,
+    index: i,
+    title: `Medium Beat ${i + 1}`,
+    startFrame: i * 90,
+    endFrame: (i + 1) * 90,
+    narration: `Beat ${i + 1} continues in the plaza.`,
+    sceneDescription: 'Character stands in town square.',
+    environment: 'town_square',
+    lighting: 'day',
+    shotType: 'medium',
+    cameraAngle: 'Medium',
+    cameraMovement: 'push_in',
+    camStartPos: [0, 1.0, 18.2],
+    camStartLook: [0, 1.15, 14],
+    camEndPos: [0, 1.0, 17.8],
+    camEndLook: [0, 1.15, 14],
+    fovStart: 42,
+    fovEnd: 40,
+    actors: [{ characterId: 'hero', view: 'front', x: 0, z: 14, mode: 'stand', expression: 'calm' }],
+    sfxCues: [],
+  }));
+
+  const diversified = diversifyPlanCameras(allMediumShots, [HERO], 'town_square', true);
+  const wideShots = diversified.filter((s) => s.shotType === 'wide' || s.shotType === 'establishing');
+  assert.ok(
+    wideShots.length >= 1 && wideShots.length <= 2,
+    `Expected 1-2 deliberate wide shots across 6-shot video, got ${wideShots.length}`
+  );
+
+  for (const w of wideShots) {
+    const box = projectActorScreenBox({
+      id: 'hero',
+      x: w.actors[0].x,
+      groundY: groundAt(w.actors[0].x, w.actors[0].z, 0, 'town_square'),
+      z: w.actors[0].z,
+      height: getActorWorldHeight(undefined, 'stand'),
+      camPos: w.camStartPos,
+      camLook: w.camStartLook,
+      fovDeg: w.fovStart,
+      aspect: 9 / 16,
+    });
+    assert.ok(
+      box.heightFraction >= 0.15 && box.heightFraction <= 0.305,
+      `Expected deliberate wide shot "${w.id}" actor height in 15-30%, got ${(box.heightFraction * 100).toFixed(1)}%`
+    );
+  }
 });

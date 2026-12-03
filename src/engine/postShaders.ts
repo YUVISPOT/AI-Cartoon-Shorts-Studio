@@ -1295,11 +1295,11 @@ void main(){
         if (dot(b.xyz, b.xyz) > 0.25 && abs(b.a - zc) < zc * 0.028 && dot(b.xyz, nc) < 0.56) bC = min(bC, fl);
       }
     }
-    float iD = 1.0 - smoothstep(w - 0.55, w + 0.35, bD);
+    float iD = 1.0 - smoothstep(w - 0.85, w + 0.25, bD);
     float iC = (1.0 - smoothstep(w * 0.64 - 0.5, w * 0.64 + 0.35, bC)) * 0.78 * (1.0 - clamp(uSilhouetteOnly, 0.0, 1.0));
     ink = max(iD, iC) * (1.0 - smoothstep(150.0, 450.0, zc)) * inkK;
   }
-  vec3 ic = mix(inkCol, fogCol * 0.65, 0.38 * smoothstep(55.0, 360.0, zc));
+  vec3 ic = mix(inkCol, fogCol * 0.55, 0.35 * smoothstep(75.0, 360.0, zc));
   c = mix(c, ic, ink);
 
   // Additive HDR Bloom & Condition-dependent Volumetric Light Shafts BEFORE Filmic tone curve

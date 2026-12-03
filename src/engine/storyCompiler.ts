@@ -65,6 +65,7 @@ import {
   smoother,
 } from './motion';
 import { chanEnd, groundAt } from './terrain';
+import { getActorWorldHeight, projectActorScreenBox, type Vec3 } from './cameraDirector';
 
 export { gaitFor };
 
@@ -510,8 +511,8 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       f
     );
     const mir = mirrorOf(cam, [0, -1]);
-    const k = f < 40 ? strike(f, 35, 5, 28, 0.08) : strike(f, 72, 5, 22, 1);
-    const k2 = f >= 80 ? lerp(1, 0.15, smooth(lin(80, 104, f))) : k;
+    const k = f < 40 ? strike(f, 35, 5, 28, 0.08) : strike(f, 81, 5, 22, 1);
+    const k2 = f >= 89 ? lerp(1, 0.15, smooth(lin(89, 104, f))) : k;
     const id = idle(f, 3);
     actors = [
       {
@@ -525,7 +526,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
         opts: {
           mode: 'hammer',
           k: q(k2, 0.04),
-          expr: (f >= 33 && f < 44) || (f >= 70 && f < 80) ? 'strain' : 'stubborn',
+          expr: (f >= 33 && f < 44) || (f >= 79 && f < 89) ? 'strain' : 'stubborn',
           blink: blinkAt(f, 3),
           seed: 3,
           light: lightAng(cam, L, mir),
@@ -535,10 +536,10 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     ];
     const hp = headPt(cam, A, mir, 0.82, 0.92);
     fxHit(fx, cam.pos, 'h1', f, 35, hp, 1.0, 1);
-    fxHit(fx, cam.pos, 'h2', f, 72, hp, 1.25, 2);
+    fxHit(fx, cam.pos, 'h2', f, 81, hp, 1.25, 2);
     kicks = [
       { f: 35, a: 0.016 },
-      { f: 72, a: 0.022 },
+      { f: 81, a: 0.022 },
     ];
     dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 10.5 };
     shadow = { c: A, r: 12 };
@@ -644,9 +645,9 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       ],
       f
     );
-    const laugh = f >= 411;
-    const bounce = (s: number) => (laugh ? q(4 * Math.sin((f - 411) * 1.05 + s), 1) : q(idle(f, s).tilt, 0.5));
-    const bob = (s: number) => (laugh ? q(Math.abs(Math.sin((f - 411) * 0.52 + s)) * -6, 1) : 0);
+    const laugh = f >= 410;
+    const bounce = (s: number) => (laugh ? q(4 * Math.sin((f - 410) * 1.05 + s), 1) : q(idle(f, s).tilt, 0.5));
+    const bob = (s: number) => (laugh ? q(Math.abs(Math.sin((f - 410) * 0.52 + s)) * -6, 1) : 0);
     actors = [
       {
         id: 'v1',
@@ -654,14 +655,14 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
         outfit: VIL_1,
         pos: [4.0, 47.0],
         opts: {
-          expr: laugh ? (f >= 450 ? 'mock' : 'laugh') : 'smile',
+          expr: laugh ? (f >= 456 ? 'mock' : 'laugh') : 'smile',
           armL: laugh ? 'belly' : 'hang',
-          armR: f >= 451 ? 'temple' : laugh ? 'belly' : 'hip',
-          swirl: f >= 451 ? q(((f - 451) / 14) % 1, 0.08) : -1,
+          armR: f >= 456 ? 'temple' : laugh ? 'belly' : 'hip',
+          swirl: f >= 456 ? q(((f - 456) / 14) % 1, 0.08) : -1,
           blink: blinkAt(f, 7),
           seed: 7,
           light: -2.2,
-          tilt: f >= 451 ? q(bounce(1) * 0.4, 1) : bounce(1),
+          tilt: f >= 456 ? q(bounce(1) * 0.4, 1) : bounce(1),
           bob: bob(1),
           look: 0.6,
         },
@@ -705,7 +706,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       ],
       f
     );
-    const age = f < 526 ? MANJHI_Y : f < 575 ? MANJHI_M : MANJHI_O;
+    const age = f < 540 ? MANJHI_Y : f < 581 ? MANJHI_M : MANJHI_O;
     const mir = mirrorOf(cam, [0, -1]);
     const k = hammerCycle(f, 9, 2);
     actors = [
@@ -715,7 +716,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
         wide: true,
         pull: 0.9,
         outfit: age,
-        outfitKey: f < 526 ? 'y' : f < 575 ? 'm' : 'o',
+        outfitKey: f < 540 ? 'y' : f < 581 ? 'm' : 'o',
         pos: [A[0], A[2]],
         dir: [0, -1],
         opts: { mode: 'hammer', k: q(k, 0.1), expr: k > 0.9 ? 'strain' : 'stubborn', seed: 3, light: lightAng(cam, L, mir) },
@@ -725,65 +726,68 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     if (ph < 4) fx.push({ id: 'tspark', kind: 'burst', pos: pullTo(cam.pos, headPt(cam, A, mir, 0.82, 0.92)), size: 0.9, t: q((ph + 1) / 5, 0.2) });
     if (ph < 8) fx.push({ id: 'tchip', kind: 'chips', pos: pullTo(cam.pos, headPt(cam, A, mir, 0.82, 0.92)), size: 1.0, t: q((ph + 1) / 8, 0.125), seed: (f / 9) | 0 });
     const fl = (c: number) => (f >= c - 2 && f < c + 6 ? [0.5, 1, 0.85, 0.6, 0.38, 0.22, 0.1, 0.04][f - c + 2] : 0);
-    flash = Math.max(fl(526), fl(575));
+    flash = Math.max(fl(540), fl(581));
     dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 0 };
     shadow = { c: A, r: 16 };
   } else if (f < 712) {
     shotId = 'losing';
     p = 0.74;
     const ze = chanEnd(p);
+    const A: [number, number, number] = [0.3, 0, ze + 1.05];
+    A[1] = ht(A[0], A[2], p);
     cam = camKeys(
       [
-        { f: 600, pos: [44, 15, 66], look: [2, 6.5, 6], fov: 35 },
-        { f: 712, pos: [31, 20.5, 62], look: [3, 6, 7], fov: 32, ease: (t) => t },
+        { f: 600, pos: [2.5, 2.15, 2.8], look: [0.5, 2.28, A[2]], fov: 42 },
+        { f: 712, pos: [1.7, 2.1, 2.15], look: [0.5, 2.24, A[2]], fov: 39, ease: (t) => t },
       ],
       f
     );
-    const A: [number, number, number] = [0.3, 0, ze + 1.05];
-    A[1] = ht(A[0], A[2], p);
-    actors = [{ id: 'manjhi', kind: 'side', wide: true, outfit: MANJHI_O, outfitKey: 'o', pos: [A[0], A[2]], dir: [0, -1], opts: { mode: 'hammer', k: q(hammerCycle(f, 16, 0), 0.1), expr: 'stubborn', seed: 3, light: -2.4 } }];
-    const x0 = 6.8;
-    const z0 = 1.5;
-    const x1 = 10.5;
-    const z1 = 27;
+    const mir = mirrorOf(cam, [0, -1]);
+    actors = [{ id: 'manjhi', kind: 'side', wide: true, outfit: MANJHI_O, outfitKey: 'o', pos: [A[0], A[2]], dir: [0, -1], opts: { mode: 'hammer', k: q(hammerCycle(f, 16, 0), 0.1), expr: f >= 635 ? 'shock' : 'stubborn', seed: 3, light: lightAng(cam, L, mir) } }];
+    const x0 = 3.1;
+    const z0 = -14.5;
+    const x1 = 2.5;
+    const z1 = -9.5;
+    const slabBaseY = Math.min(ht(x0, z0, p) + 0.8, 7.6);
+    const slabLandY = ht(x1, z1, p) + 1.05;
     let sp: [number, number, number];
     let rot: [number, number, number];
-    if (f < 684) {
-      const j = f >= 676 ? 0.04 * Math.sin(f * 2.7) : 0;
-      sp = [x0 + j, ht(x0, z0, p) + 1.2, z0];
+    if (f < 660) {
+      const j = f >= 635 ? 0.05 * Math.sin(f * 2.7) : 0;
+      sp = [x0 + j, slabBaseY, z0];
       rot = [0.2, 0.4, 0.1 + j];
     } else {
-      const t = lin(684, 704, f);
+      const t = lin(660, 680, f);
       const e = easeIn(Math.min(1, t * 1.05));
       const x = lerp(x0, x1, e);
       const z = lerp(z0, z1, e);
-      const bounce = f > 700 ? 0.8 * Math.sin(lin(700, 708, f) * Math.PI) : 0;
-      sp = [x, ht(x, z, p) + 1.2 + bounce, z];
+      const bounce = f > 676 ? 0.65 * Math.sin(lin(676, 686, f) * Math.PI) : 0;
+      sp = [x, lerp(slabBaseY, slabLandY, e) + bounce, z];
       rot = [0.2 + e * 7.5, 0.4 + e * 1.5, 0.1 + e * 3];
     }
-    if (ext(f, 680, 692)) fx.push({ id: 'crk', kind: 'chips', pos: [x0, sp[1] + 0.5, z0 + 1], size: 3, t: q((f - 679) / 12, 0.08), seed: 7 });
+    if (ext(f, 635, 650)) fx.push({ id: 'crk', kind: 'chips', pos: [x0, sp[1] + 0.3, z0 + 0.6], size: 2.6, t: q((f - 634) / 15, 0.08), seed: 7 });
     for (const [fi, s, dx, dz] of [
-      [700, 6, 0, -1],
-      [701, 4.5, -2.5, 0.5],
-      [702, 5, 2.4, -2],
-      [704, 3.5, 0.5, 1.5],
+      [676, 5.2, 0, -0.6],
+      [677, 4.0, -1.4, 0.4],
+      [678, 4.4, 1.4, -1.0],
+      [680, 3.2, 0.4, 1.0],
     ]) {
-      if (ext(f, fi, fi + 30)) fx.push({ id: `dust${fi}`, kind: 'puff', pos: [x1 + dx, ht(x1 + dx, z1 + dz, p) + 1.4, z1 + dz], size: s, t: q((f - fi) / 30, 0.034), alpha: 0.55 });
+      if (ext(f, fi, fi + 30)) fx.push({ id: `dust${fi}`, kind: 'puff', pos: [x1 + dx, ht(x1 + dx, z1 + dz, p) + 1.2, z1 + dz], size: s, t: q((f - fi) / 30, 0.034), alpha: 0.55 });
     }
-    if (ext(f, 690, 704)) fx.push({ id: 'roll', kind: 'puff', pos: [sp[0], sp[1] - 0.6, sp[2]], size: 3, t: q((f - 690) / 14, 0.07) });
-    for (let i = 0; i < 4; i++) fx.push({ id: `bird${i}`, kind: 'bird', pos: [-30 + (f - 600) * 0.45 + i * 3, 26 + i * 2 + Math.sin(f * 0.05 + i) * 1.2, 20 - i * 4], size: 1.4, t: q((f * 0.08 + i * 0.25) % 1, 0.125) });
+    if (ext(f, 662, 678)) fx.push({ id: 'roll', kind: 'puff', pos: [sp[0], sp[1] - 0.5, sp[2]], size: 2.6, t: q((f - 662) / 16, 0.07) });
+    for (let i = 0; i < 4; i++) fx.push({ id: `bird${i}`, kind: 'bird', pos: [-16 + (f - 600) * 0.3 + i * 2.5, 16 + i * 1.6 + Math.sin(f * 0.05 + i) * 0.9, -18 - i * 3], size: 1.4, t: q((f * 0.08 + i * 0.25) % 1, 0.125) });
     worldExtra = { slab: { pos: sp, rot } };
     kicks = [
-      { f: 700, a: 0.022 },
-      { f: 704, a: 0.01 },
+      { f: 676, a: 0.022 },
+      { f: 680, a: 0.01 },
     ];
-    dof = { focus: 60, cInf: 0 };
-    shadow = { c: [6, 0, 12], r: 34 };
+    dof = { focus: dist(cam.pos, add3(A, [0, 1.4, 0])), cInf: 0 };
+    shadow = { c: [1.5, 0, -6], r: 28 };
   } else if (f < 815) {
     shotId = 'memory';
     p = 0;
     const z0 = 26.6;
-    const fs = 776;
+    const fs = 747;
     const z = z0 - (1.2 * (Math.min(f, fs) - 712)) / 30;
     const A: [number, number, number] = [1.4, ht(1.4, z, p), z];
     const potLand: [number, number, number] = [1.5, 0, z - 1.75];
@@ -797,29 +801,34 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       A[2] - lerp(1.45, 1.4, walkFrac),
     ];
     const base = { pos: basePos, look: [A[0], Math.max(basePos[1] + 0.1, A[1] + 1.15), A[2]] as [number, number, number], fov: lerp(39, 38, walkFrac) };
-    const fol = blendLinearEase(smoother, 0.45)(lin(776, 789, f));
+    const fol = blendLinearEase(smoother, 0.45)(lin(747, 760, f));
     const potStart = add3(A, [0, 2.05, 0]);
     const potAt = (g: number): [number, number, number] => {
-      const t = lin(fs, 792, g);
+      const t = lin(fs, 763, g);
       const pp = lerp3(potStart, add3(potLand, [0, 0.25, 0]), t);
       pp[1] += 1.1 * Math.sin(t * Math.PI);
       return pp;
     };
     const fsCamPos: [number, number, number] = [1.4 + 3.6, Math.max(ht(1.4 + 3.6, zEnd - 1.4, p) + 0.58, gEnd + 1.02), zEnd - 1.4];
-    const midCamPos: [number, number, number] = [potLand[0] + 3.35, Math.max(ht(potLand[0] + 3.35, potLand[2] - 1.3, p) + 0.58, potLand[1] + 0.96), potLand[2] - 1.3];
-    const endCamPos: [number, number, number] = [potLand[0] + 2.85, Math.max(ht(potLand[0] + 2.85, potLand[2] - 1.2, p) + 0.58, potLand[1] + 0.88), potLand[2] - 1.2];
-    const creep = blendLinearEase(smooth, 0.45)(lin(789, 815, f));
+    const midCamPos: [number, number, number] = [potLand[0] + 3.45, Math.max(ht(potLand[0] + 3.45, potLand[2] - 0.95, p) + 0.58, potLand[1] + 0.96), potLand[2] - 0.95];
+    const endCamPos: [number, number, number] = [potLand[0] + 3.15, Math.max(ht(potLand[0] + 3.15, potLand[2] - 0.85, p) + 0.58, potLand[1] + 0.9), potLand[2] - 0.85];
+    const creep = blendLinearEase(smooth, 0.45)(lin(760, 815, f));
     const cPos = lerp3(lerp3(fsCamPos, midCamPos, fol), endCamPos, creep);
     cPos[1] = Math.max(cPos[1], ht(cPos[0], cPos[2], p) + 0.56);
+    const fallFocusPt: [number, number, number] = [
+      lerp(1.4, potLand[0], 0.45),
+      Math.max(cPos[1] + 0.06, lerp(gEnd + 0.72, potLand[1] + 0.42, 0.45)),
+      lerp(zEnd, potLand[2], 0.45),
+    ];
     const lkRaw = lerp3(
       [1.4, Math.max(fsCamPos[1] + 0.1, gEnd + 1.15), zEnd],
-      [potLand[0], Math.max(cPos[1] + 0.12, potLand[1] + 1.02), potLand[2]],
+      fallFocusPt,
       fol
     );
     cam = {
       pos: cPos,
       look: lkRaw,
-      fov: lerp(38, 34, fol) - 3.5 * creep,
+      fov: lerp(38, 35.5, fol) - 2.0 * creep,
     };
     if (f < fs) {
       cam.pos = base.pos;
@@ -837,40 +846,49 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
         outfit: FALGUNI,
         pos: [A[0], A[2]],
         dir: [0, -1],
-        roll: -40 * fallT * mir,
-        lift: -0.15 * fallT,
-        visible: f < fs + 7,
-        opts: { mode: falling ? 'stand' : 'walk', phase: walkPhase(z0 - z), pot: !falling, expr: falling ? 'shock' : 'calm', blink: blinkAt(f, 5), seed: 5, light: lightAng(cam, L, mir) },
+        roll: -56 * fallT * mir,
+        lift: -0.44 * fallT,
+        visible: true,
+        opts: {
+          mode: falling ? 'stand' : 'walk',
+          phase: walkPhase(z0 - z),
+          pot: !falling,
+          expr: f >= fs + 14 ? 'sad' : falling ? 'shock' : 'calm',
+          blink: blinkAt(f, 5),
+          seed: 5,
+          light: lightAng(cam, L, mir),
+        },
       },
     ];
-    if (falling && f < 792) {
-      const t = lin(fs, 792, f);
+    if (falling && f < 763) {
+      const t = lin(fs, 763, f);
       fx.push({ id: 'pot', kind: 'pot', pos: potAt(f), size: 0.62, rot: -t * 4 * mir });
     }
-    if (f >= 792) {
+    if (f >= 763) {
       fx.push({ id: 'shards', kind: 'shards', pos: add3(potLand, [0, 0.06, 0]), size: 1.6, flat: true, rot: 0.6 });
-      fxHit(fx, cam.pos, 'brk', f, 792, add3(potLand, [0, 0.35, 0]), 1.0, 9);
+      fxHit(fx, cam.pos, 'brk', f, 763, add3(potLand, [0, 0.35, 0]), 1.0, 9);
     }
-    kicks = [{ f: 792, a: 0.012 }];
+    kicks = [{ f: 763, a: 0.012 }];
     vign = 0.32;
     flash = f < 716 ? [0.55, 0.32, 0.15, 0.05][f - 712] : 0;
-    dof = { focus: dist(cam.pos, fol > 0.5 ? add3(potLand, [0, 0.3, 0]) : add3(A, [0, 1.5, 0])), cInf: 9.5 };
+    dof = { focus: dist(cam.pos, add3(A, [0, lerp(1.45, 0.72, fallT), 0])), cInf: 9.5 };
     shadow = { c: A, r: 12 };
   } else if (f < 912) {
     shotId = 'around';
     p = 0;
-    const t = blendLinearEase(smoother, 0.45)(lin(815, 852, f));
+    const t = blendLinearEase(smoother, 0.45)(lin(815, 858, f));
     cam = camKeys(
       [
-        { f: 815, pos: [16, 30, 60], look: [3, 0, 18], fov: 46 },
-        { f: 852, pos: MAPCAM.pos, look: MAPCAM.look, fov: MAPCAM.fov, ease: blendLinearEase(easeInOut, 0.45), path: [[40, 160, 80]] },
+        { f: 815, pos: [42, 165, 110], look: [32, 0, -10], fov: 46 },
+        { f: 858, pos: MAPCAM.pos, look: MAPCAM.look, fov: MAPCAM.fov, ease: blendLinearEase(easeInOut, 0.45), path: [[64, 330, 82]] },
         { f: 912, pos: add3(MAPCAM.pos, [0, -78, -22]), look: MAPCAM.look, fov: MAPCAM.fov - 3, ease: (x) => x },
       ],
       f
     );
-    L = { ...LIGHT_PRESETS.memory, fog: [lerp(80, 900, t), lerp(900, 5000, t)] };
-    fx = [{ id: 'lantern', kind: 'glow', pos: [CLINIC[0] + 1, 6, CLINIC[1] + 4], size: lerp(12, 34, t), alpha: 1 }];
-    const reveal = easeInOut(lin(851, 903, f));
+    L = { ...LIGHT_PRESETS.memory, fog: [lerp(180, 900, t), lerp(1400, 5000, t)] };
+    const arrivedPulse = f >= 886 ? 1 + 0.45 * Math.sin(Math.min(1, (f - 886) / 16) * Math.PI) : 1;
+    fx = [{ id: 'lantern', kind: 'glow', pos: [CLINIC[0] + 1, 6, CLINIC[1] + 4], size: lerp(14, 34, t) * arrivedPulse, alpha: 1 }];
+    const reveal = easeInOut(lin(815, 898, f));
     vign = 0.3;
     worldExtra = { routeLong: { reveal, alpha: 1 } };
     dof = { focus: 100, cInf: 0 };
@@ -886,14 +904,14 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     const lPos = lerp3(lPos0, lPos1, lT);
     cam = { pos: lPos, look: [A[0], Math.max(lPos[1] + 0.12, A[1] + 0.96), A[2]], fov: lerp(37, 34, lT) };
     L = LIGHT_PRESETS.night;
-    const up = smoother(lin(942, 954, f));
+    const up = smooth(lin(939, 949, f));
     actors = [
       {
         id: 'manjhi',
         kind: 'front',
         outfit: MANJHI_Y,
         pos: [A[0], A[2]],
-        opts: { mode: 'sit', expr: up > 0.5 ? 'stubborn' : 'sad', headTilt: q(lerp(-9, 0, up), 1), look: q(lerp(-0.4, 0.3, up), 0.1), blink: blinkAt(f, 3), seed: 3, light: -2.4, armL: 'knee', armR: 'knee' },
+        opts: { mode: 'sit', expr: up > 0.45 ? 'stubborn' : 'sad', headTilt: q(lerp(-9, 0, up), 1), look: q(lerp(-0.4, 0.3, up), 0.1), blink: blinkAt(f, 3), seed: 3, light: -2.4, armL: 'knee', armR: 'knee' },
       },
     ];
     fx = [{ id: 'shards', kind: 'shards', pos: add3(A, [-0.35, 0.05, 1.1]), size: 1.3, flat: true, rot: 0.6 }];
@@ -917,13 +935,13 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     );
     cam.roll = Number((4.5 * Math.sin(breakT * Math.PI)).toFixed(2));
     const mir = mirrorOf(cam, [0, -1]);
-    const fi = 1021;
+    const fi = 1031;
     let k: number;
     if (f < 970) k = 1;
-    else if (f < 1012) k = lerp(1, 0, smoother(lin(970, 1012, f)));
+    else if (f < 1022) k = lerp(1, 0, smoother(lin(970, 1022, f)));
     else if (f < fi - 5) k = 0.02 * Math.sin(f * 3);
     else k = strike(f, fi, 5, 0, 0);
-    if (f > fi + 10) k = lerp(1, 0.6, smooth(lin(fi + 10, 1040, f)));
+    if (f > fi + 8) k = lerp(1, 0.6, smooth(lin(fi + 8, 1046, f)));
     actors = [
       {
         id: 'manjhi',
@@ -934,7 +952,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
         outfitKey: 'o',
         pos: [A[0], A[2]],
         dir: [0, -1],
-        opts: { mode: 'hammer', k: q(k, 0.04), expr: f < fi - 6 ? 'stubborn' : f < fi + 12 ? 'strain' : 'relief_open', blink: blinkAt(f, 3), seed: 3, light: lightAng(cam, L, mir) },
+        opts: { mode: 'hammer', k: q(k, 0.04), expr: f < fi - 6 ? 'stubborn' : f < fi + 8 ? 'strain' : 'relief_open', blink: blinkAt(f, 3), seed: 3, light: lightAng(cam, L, mir) },
       },
     ];
     const hp = headPt(cam, A, mir, 0.8, 0.95);
@@ -949,7 +967,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       }
     }
     flash = f >= fi && f < fi + 7 ? [0.9, 0.85, 0.7, 0.5, 0.3, 0.15, 0.05][f - fi] : f < 962 ? [0.5, 0.3, 0.15, 0.05][f - 958] : 0;
-    worldExtra = { plug: { pos: [0, A[1] - 0.3, zP], t: f < fi ? 0 : (f - fi) / 30 } };
+    worldExtra = { plug: { pos: [0, A[1] - 0.3, zP], t: f < fi ? 0 : (f - fi) / 17 } };
     kicks = [{ f: fi, a: 0.03 }];
     dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 8 };
     shadow = { c: [0, 0, zP + 1], r: 14 };
@@ -985,12 +1003,12 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
         outfit: o,
         pos: [x, z],
         dir: [0, -1],
-        opts: { mode: 'walk', phase: walkPhase(z0 - z + i * 0.3), pot: o === VIL_5, expr: o === KID_BIHAR ? 'grin' : 'calm', seed, light: lightAng(cam, L, mir) },
+        opts: { mode: 'walk', phase: walkPhase(z0 - z + i * 0.3), pot: o === VIL_5, expr: o === KID_BIHAR ? (f >= 1124 ? 'laugh' : 'grin') : 'calm', seed, light: lightAng(cam, L, mir) },
       };
     });
     for (let i = 0; i < 5; i++) fx.push({ id: `bird${i}`, kind: 'bird', pos: [-20 + (f - 1048) * 0.5 + i * 2.5, 18 + i * 1.6 + Math.sin(f * 0.06 + i) * 0.8, -20 - i * 3], size: 1.3, t: q((f * 0.09 + i * 0.2) % 1, 0.125) });
     fx.push({ id: 'lantern', kind: 'glow', pos: [CLINIC[0] + 1, 6, CLINIC[1] + 4], size: 26 * up, alpha: 0.8 });
-    worldExtra = { short: true, routeLong: { reveal: 1, alpha: 0.7 * up }, routeShort: { reveal: easeInOut(lin(1094, 1118, f)), alpha: 1 } };
+    worldExtra = { short: true, routeLong: { reveal: 1, alpha: 0.7 * up }, routeShort: { reveal: easeInOut(lin(1094, 1124, f)), alpha: 1 } };
     dof = { focus: 20, cInf: 0 };
     shadow = { c: lerp3([0, 0, -10], [96, 0, -80], up), r: lerp(32, 260, up) };
   } else {
@@ -1002,8 +1020,8 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       [
         { f: 1136, pos: add3(A, [0.9, 1.30, 4.9]), look: add3(A, [0, 1.42, 0]), fov: 36 },
         { f: 1198, pos: add3(A, [0.65, 1.25, 3.9]), look: add3(A, [0, 1.38, 0]), fov: 34, ease: blendLinearEase(smooth, 0.45) },
-        { f: 1246, pos: [0.9, 11.2, 64], look: [0.3, 8.2, 0], fov: 40, ease: blendLinearEase(easeInOut, 0.45), path: [add3(A, [1.2, 2.6, 14]), [1.1, 7.6, 38]] },
-        { f: 1254, pos: [0.92, 11.4, 65.8], look: [0.3, 8.2, 0], fov: 39.5, ease: (t) => t },
+        { f: 1246, pos: add3(A, [0.82, 1.50, 6.5]), look: add3(A, [0.05, 1.60, 0]), fov: 38.5, ease: blendLinearEase(easeInOut, 0.45), path: [add3(A, [0.75, 1.38, 5.2])] },
+        { f: 1254, pos: add3(A, [0.85, 1.52, 6.8]), look: add3(A, [0.05, 1.62, 0]), fov: 39, ease: (t) => t },
       ],
       f
     );
@@ -1017,23 +1035,23 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
         outfitKey: 'o',
         pos: [A[0], A[2]],
         opts: {
-          expr: f < 1170 ? 'calm' : 'soft',
+          expr: f < 1179 ? 'calm' : 'soft',
           armR: 'shoulder',
           hammer: 'shoulder',
           blink: blinkAt(f, 3),
           seed: 3,
           light: -2.5,
           tilt: q(id.tilt * 0.6, 0.5),
-          headTilt: q(id.head * 0.6 + (f > 1165 && f < 1195 ? -4 : 0), 1),
-          look: q(f > 1160 && f < 1196 ? -0.5 : 0, 0.5),
+          headTilt: q(id.head * 0.6 + (f >= 1179 && f < 1208 ? -4 : 0), 1),
+          look: q(f >= 1179 && f < 1208 ? -0.5 : 0, 0.5),
         },
       },
     ];
     (
       [
-        [VIL_1, 1.0, 14, 7],
-        [KID_BIHAR, -0.6, 19, 13],
-        [VIL_2, 0.8, 24, 9],
+        [VIL_1, 1.15, -6.0, 7],
+        [KID_BIHAR, -0.75, -9.5, 13],
+        [VIL_2, 0.9, -13.0, 9],
       ] as [CharacterOutfit, number, number, number][]
     ).forEach(([o, x, z0, seed], i) => {
       const z = z0 + (1.2 * (f - 1136)) / 30;
@@ -1045,7 +1063,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     }
     const pull = smoother(lin(1198, 1240, f));
     dof = { focus: dist(cam.pos, add3(A, [0, 1.5, 0])), cInf: 0 };
-    shadow = { c: lerp3(A, [0, 0, 6], pull), r: lerp(10, 80, pull) };
+    shadow = { c: lerp3(A, [0, 0, 6], pull), r: lerp(10, 40, pull) };
   }
 
   const [kx, ky] = kick(f, kicks, 7);
@@ -1054,6 +1072,35 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     const R = camRight(cam);
     const U = camUp(cam);
     cam.look = add3(cam.look, [R[0] * kx * d + U[0] * ky * d, R[1] * kx * d + U[1] * ky * d, R[2] * kx * d + U[2] * ky * d]);
+  }
+
+  if (dof.cInf > 0) {
+    const hasFocusSubject = actors.some((a) => {
+      if (a.visible === false || String(a.id || '').includes('crowd_')) return false;
+      const gy = groundAt(a.pos[0], a.pos[1], p, 'mountain_village');
+      const h = getActorWorldHeight(
+        a.outfit?.species as string | undefined,
+        a.opts?.mode as string | undefined,
+        a.outfit?.build as string | undefined,
+        a.scale ?? 1
+      );
+      const box = projectActorScreenBox({
+        id: a.id,
+        x: a.pos[0],
+        groundY: a.y ?? gy,
+        z: a.pos[1],
+        height: h,
+        camPos: cam.pos as Vec3,
+        camLook: cam.look as Vec3,
+        fovDeg: cam.fov,
+        aspect: 9 / 16,
+        rollDeg: cam.roll || 0,
+      });
+      return box.inFrame && box.heightFraction >= 0.08;
+    });
+    if (!hasFocusSubject) {
+      dof = { focus: 100, cInf: 0 };
+    }
   }
 
   return {
@@ -1134,6 +1181,11 @@ export function resolveShotDofSchedule(plan: ShotPlan): Map<number, { enabled: b
     const s = shots[i];
     const dur = Math.max(1, s.endFrame - s.startFrame);
     totalFrames += dur;
+
+    if (!(s.actors && s.actors.length > 0)) {
+      result.set(i, { enabled: false, strength: 0 });
+      continue;
+    }
 
     if (s.dofStrength !== undefined) {
       result.set(i, { enabled: s.dofStrength > 0.01, strength: s.dofStrength });
@@ -2040,15 +2092,39 @@ export function compileShotPlanFrameForShotIndex(
       : 1.5 * fScale;
     focusTarget = [focusPlacement.x, fGround + eyeHeight, focusPlacement.z];
   }
-  const focus = shot.dofFocus ?? dist(cam.pos, focusTarget);
-  const cInf =
-    shot.dofStrength !== undefined
-      ? shot.dofStrength
-      : isSharpWideShot(shot, cam.pos)
-      ? 0
-      : scheduledDof?.enabled
-      ? scheduledDof.strength
-      : 0;
+  const hasClearFocusSubject = actors.some((a) => {
+    if (a.visible === false || String(a.id || '').includes('crowd_')) return false;
+    const gy = groundAt(a.pos[0], a.pos[1], terrP, biome);
+    const h = getActorWorldHeight(
+      a.outfit?.species as string | undefined,
+      a.opts?.mode as string | undefined,
+      a.outfit?.build as string | undefined,
+      a.scale ?? 1
+    );
+    const box = projectActorScreenBox({
+      id: a.id,
+      x: a.pos[0],
+      groundY: a.y ?? gy,
+      z: a.pos[1],
+      height: h,
+      camPos: cam.pos as Vec3,
+      camLook: cam.look as Vec3,
+      fovDeg: cam.fov,
+      aspect: 9 / 16,
+      rollDeg: cam.roll || 0,
+    });
+    return box.inFrame && box.heightFraction >= 0.08;
+  });
+  const focus = hasClearFocusSubject ? (shot.dofFocus ?? dist(cam.pos, focusTarget)) : 100;
+  const cInf = !hasClearFocusSubject
+    ? 0
+    : shot.dofStrength !== undefined
+    ? shot.dofStrength
+    : isSharpWideShot(shot, cam.pos)
+    ? 0
+    : scheduledDof?.enabled
+    ? scheduledDof.strength
+    : 0;
 
   const minLookY = groundAt(cam.look[0], cam.look[2], terrP, biome) + 0.35;
   if (cam.look[1] < minLookY) {

@@ -75,6 +75,7 @@ export interface AutoProducePayload {
   resolution: '1080x1920' | '540x960';
   agents?: Partial<Record<AgentRoleId, Partial<AgentAssignment>>>;
   deferRenderToClientBridge?: boolean;
+  renderTarget?: 'auto' | 'blender' | 'webgl_preview';
 }
 
 export interface DesktopSettingsView {

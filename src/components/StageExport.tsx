@@ -53,6 +53,11 @@ interface StageExportProps {
   onRetryAutoProduce: (resolution: '1080x1920' | '540x960') => Promise<boolean | void>;
 }
 
+function inferInitialRenderTarget(project: Project): 'blender' | 'cloud' {
+  const label = (project.render.renderEngineLabel || '').toLowerCase();
+  return label.includes('webgl') || label.includes('three.js') ? 'cloud' : 'blender';
+}
+
 export function StageExport({
   project,
   onStartRender,
@@ -67,7 +72,7 @@ export function StageExport({
 }: StageExportProps) {
   const [resolution, setResolution] = useState<'1080x1920' | '540x960'>(toWebglResolution(project.render.resolution));
   const [allowInstrumental, setAllowInstrumental] = useState(false);
-  const [renderTarget, setRenderTarget] = useState<'blender' | 'cloud'>('blender');
+  const [renderTarget, setRenderTarget] = useState<'blender' | 'cloud'>(() => inferInitialRenderTarget(project));
   const [blenderEngine, setBlenderEngine] = useState<BlenderEngine>('EEVEE');
   const [blenderSamples, setBlenderSamples] = useState<number>(32);
   const [blenderDevice, setBlenderDevice] = useState<'auto' | 'gpu' | 'cpu'>('auto');
@@ -89,6 +94,10 @@ export function StageExport({
   useEffect(() => {
     setResolution(toWebglResolution(project.render.resolution));
   }, [project.id, project.render.resolution]);
+
+  useEffect(() => {
+    setRenderTarget(inferInitialRenderTarget(project));
+  }, [project.id]);
 
   useEffect(() => {
     let active = true;
@@ -663,7 +672,11 @@ export function StageExport({
               {r.error ? (
                 <div className="text-xs text-rose-300 pt-2 border-t border-rose-500/20 space-y-1">
                   <div className="font-semibold text-rose-200">
-                    {renderTarget === 'blender' ? 'Blender Render Error (No Silent Fallback)' : 'Render Error'}
+                    {r.error.includes('Blender Engine Required')
+                      ? 'Blender Bridge Not Connected'
+                      : renderTarget === 'blender'
+                      ? 'Blender Render Error (No Silent Fallback)'
+                      : 'Render Error'}
                   </div>
                   <div>{r.error}</div>
                   {r.failedShotIndex !== undefined ? (
@@ -702,6 +715,29 @@ export function StageExport({
               ) : null}
               {(r.state === 'failed' || r.state === 'cancelled' || r.canResume) && hasShots && !isRunning ? (
                 <div className="pt-1.5 border-t border-white/[0.06] flex flex-wrap items-center justify-end gap-2">
+                  {r.error?.includes('Blender Engine Required') && renderTarget === 'blender' ? (
+                    <button
+                      type="button"
+                      disabled={starting}
+                      onClick={() => {
+                        setRenderTarget('cloud');
+                        const needsInstrumentalFallback = !project.audio.hasVoiceAudio;
+                        if (needsInstrumentalFallback && !allowInstrumental) {
+                          setAllowInstrumental(true);
+                        }
+                        setStarting(true);
+                        void onStartRender(
+                          resolution,
+                          allowInstrumental || needsInstrumentalFallback,
+                          'cloud'
+                        ).finally(() => setStarting(false));
+                      }}
+                      className="px-3 py-1.5 rounded border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 text-emerald-200 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      Render via Built-in WebGL Preview
+                    </button>
+                  ) : null}
                   {r.canResume ? (
                     <button
                       type="button"

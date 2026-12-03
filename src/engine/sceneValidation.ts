@@ -1367,6 +1367,51 @@ export function diversifyPlanCameras(
     'aerial_reveal',
     'dolly_smooth',
   ]);
+  const isWideLike = (st: ShotSpec['shotType'] | undefined) => st === 'wide' || st === 'establishing';
+  const selectDeliberateWideIndices = (): Set<number> => {
+    const selected = new Set<number>();
+    const existing = shots
+      .map((s, i) => ({ s, i, st: resolveStoryShotType(s) }))
+      .filter(({ st }) => isWideLike(st))
+      .map(({ i }) => i);
+    for (const i of existing) selected.add(i);
+    if (shots.length < 3) return selected;
+
+    const targetWideCount = shots.length >= 6 ? 2 : 1;
+    if (selected.size >= targetWideCount) return selected;
+
+    const isEligibleWide = (s: ShotSpec) => {
+      if ((s.actors?.length || 0) === 0) return false;
+      const st = resolveStoryShotType(s);
+      if (isWideLike(st)) return false;
+      if (st === 'extreme_closeup' || st === 'closeup' || st === 'reaction') return false;
+      const hasPinned = (s.actors || []).some(
+        (a) => a.action === 'shoot' || a.action === 'sign' || a.prop === 'document'
+      );
+      return !hasPinned;
+    };
+
+    const preferredOrder: number[] = [];
+    if (shots.length >= 1) preferredOrder.push(0);
+    if (shots.length >= 6) preferredOrder.push(Math.floor(shots.length * 0.6));
+    for (let i = 1; i < shots.length; i++) {
+      if (!preferredOrder.includes(i)) preferredOrder.push(i);
+    }
+
+    for (const candIdx of preferredOrder) {
+      if (selected.size >= targetWideCount) break;
+      const s = shots[candIdx];
+      if (!s || !isEligibleWide(s)) continue;
+      // Space multiple deliberate wide shots at least 2 shots apart when possible
+      const tooClose = Array.from(selected).some((w) => Math.abs(w - candIdx) < 2);
+      if (tooClose && preferredOrder.some((j) => isEligibleWide(shots[j]) && Array.from(selected).every((w) => Math.abs(w - j) >= 2))) {
+        continue;
+      }
+      selected.add(candIdx);
+    }
+    return selected;
+  };
+  const deliberateWideIndices = selectDeliberateWideIndices();
   const out: ShotSpec[] = [];
 
   for (let idx = 0; idx < shots.length; idx++) {
@@ -1375,7 +1420,12 @@ export function diversifyPlanCameras(
     const biome = cur.environment || defaultBiome || 'town_square';
 
     const explicitShotType = cur.shotType;
-    const inferredShotType = resolveStoryShotType(cur);
+    let inferredShotType = resolveStoryShotType(cur);
+    const isDeliberateWide = deliberateWideIndices.has(idx);
+    if (isDeliberateWide && !isWideLike(inferredShotType)) {
+      inferredShotType = idx === 0 ? 'establishing' : 'wide';
+      cur.cameraAngle = idx === 0 ? 'Wide establishing shot' : 'Wide environmental shot';
+    }
     cur.shotType = inferredShotType;
     if (explicitShotType && (explicitShotType === 'ots' || explicitShotType === 'reaction')) {
       const directed = computeDirectedCameraForShot({ shot: cur, defaultBiome: biome });
@@ -1479,7 +1529,7 @@ export function diversifyPlanCameras(
       (cur.visualAnalysis?.minActorCount || 0) >= 5 ||
       (cur.crowds?.length || 0) > 0;
 
-    if (idx > 0 && prev && !hasPinnedAction && !hasLargeFleetOrArmy) {
+    if (idx > 0 && prev && !hasPinnedAction && !hasLargeFleetOrArmy && !isDeliberateWide) {
       const dPrev = Math.hypot(
         prev.camStartPos[0] - prev.camStartLook[0],
         prev.camStartPos[1] - prev.camStartLook[1],

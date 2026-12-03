@@ -71,6 +71,7 @@ export function StageScript({
   const [resolution, setResolution] = useState<'1080x1920' | '540x960'>(
     project.render.resolution === '540x960' ? '540x960' : '1080x1920'
   );
+  const [renderTarget, setRenderTarget] = useState<'auto' | 'webgl_preview' | 'blender'>('auto');
   const [agentConfigs, setAgentConfigs] = useState<Record<AgentRoleId, AgentAssignment>>(() =>
     normalizeAgentAssignments(project.agents)
   );
@@ -131,6 +132,7 @@ export function StageScript({
         sfxEnabled: project.audio.sfxEnabled,
         resolution,
         agents: agentConfigs,
+        renderTarget,
       });
     } finally {
       setStartingAuto(false);
@@ -188,7 +190,7 @@ export function StageScript({
                 One-Click Auto-Produce from Script
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Generates narrator voiceover, aligns speech frames, directs 3D shots with Gemini, renders SwiftShader WebGL frames, and exports final MP4.
+                Generates narrator voiceover, aligns speech frames, directs 3D shots with Gemini, renders via Local Blender Bridge (when paired) or Built-in WebGL, and exports final MP4.
               </p>
             </div>
             <button
@@ -342,7 +344,20 @@ export function StageScript({
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <span className="text-slate-400">Render Engine</span>
+              <select
+                aria-label="Stage 2 Auto-Produce Render Engine"
+                value={renderTarget}
+                onChange={(e) => setRenderTarget(e.target.value as 'auto' | 'webgl_preview' | 'blender')}
+                className="rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white"
+              >
+                <option value="auto">Auto (Blender if paired, else WebGL MP4)</option>
+                <option value="webgl_preview">Built-in WebGL MP4 (No Blender needed)</option>
+                <option value="blender">Primary Blender Only (Requires Bridge)</option>
+              </select>
+            </label>
             <button
               type="button"
               disabled={startingAuto || !script.trim()}

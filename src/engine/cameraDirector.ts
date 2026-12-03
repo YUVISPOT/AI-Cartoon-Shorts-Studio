@@ -81,8 +81,8 @@ export function getShotFramingBounds(shotType: CameraShotType): {
   if (shotType === 'wide' || shotType === 'establishing') {
     return {
       minHeight: 0.15,
-      targetHeight: 0.23,
-      maxHeight: 0.34,
+      targetHeight: 0.22,
+      maxHeight: 0.30,
       requireMiddleThird: true,
       isCloseupClass: false,
       isWideClass: true,
@@ -715,7 +715,7 @@ function enforceKeyframeFraming(params: {
   let best = solveAtAzimuthAndDist(az, desiredDist, fov);
 
   // Tighten heightFraction & headroom iteratively
-  for (let step = 0; step < 5; step++) {
+  for (let step = 0; step < 8; step++) {
     const box = projectActorScreenBox({
       id: 'p',
       x: primaryPos[0],

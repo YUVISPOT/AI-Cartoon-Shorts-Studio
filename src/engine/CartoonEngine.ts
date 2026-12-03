@@ -734,8 +734,8 @@ export class CartoonEngine {
     this.fsQuad.frustumCulled = false;
     this.fsScene.add(this.fsQuad);
 
-    const inkMaxSteps = isSoftwareGl ? (width <= 540 ? 2 : 3) : 6;
-    const inkStride = isSoftwareGl ? (width <= 540 ? 1.2 : 1.35) : 1.0;
+    const inkMaxSteps = isSoftwareGl ? (width <= 540 ? 3 : 4) : 6;
+    const inkStride = isSoftwareGl ? (width <= 540 ? 1.15 : 1.0) : 1.0;
     const dofTaps = isSoftwareGl ? 8 : 24;
     const nearTaps = isSoftwareGl ? 6 : 14;
     const ssaoTaps = isSoftwareGl ? 8 : 14;
@@ -2626,7 +2626,7 @@ export class CartoonEngine {
     this.bloomExtractMat.uniforms.expo.value = rig.exposure;
 
     this.inkMat.uniforms.px.value = this.px * texArt.inkWeight * artLockDefaults.outlineWeightScale;
-    this.inkMat.uniforms.inkK.value = Math.min(0.92, Math.max(0.32, 0.72 * (0.76 + 0.24 * texArt.inkWeight)));
+    this.inkMat.uniforms.inkK.value = Math.min(0.98, Math.max(0.45, 0.96 * (0.85 + 0.15 * texArt.inkWeight)));
     this.inkMat.uniforms.uSilhouetteOnly.value = 1.0;
     this.inkMat.uniforms.inkCol.value.setHex(
       artLock?.artStyle === 'noir_ink_cartoon' ? 0x090d14 : artLock?.artStyle === 'vintage_cel' ? 0x161210 : 0x030303

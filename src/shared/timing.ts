@@ -537,11 +537,11 @@ export interface WordCueEvent {
   kind: 'shock' | 'laugh' | 'sad' | 'look' | 'action' | 'emphasis';
 }
 
-const SHOCK_WORD_RE = /^(shock|gasp|suddenly|never|impossible|shattered|broke|crash|crushed|boom|shot|fired|dead|gone|exploded|smashed|struck|panic|wait|stop|no|what)$/i;
-const LAUGH_WORD_RE = /^(laugh|laughed|laughing|mock|mocked|joke|fool|crazy|insane|smiling|smile|joy|cheer|won|victory|celebrate)$/i;
-const SAD_WORD_RE = /^(died|loss|lost|alone|quiet|tears|cried|pain|tragic|grief|dark|night|shadow|fell|broken)$/i;
+const SHOCK_WORD_RE = /^(shock|gasp|suddenly|never|impossible|shattered|broke|crash|crashed|crack|cracked|crushed|boom|shot|fired|dead|gone|exploded|smashed|struck|panic|wait|stop|no|what)$/i;
+const LAUGH_WORD_RE = /^(laugh|laughed|laughing|mock|mocked|joke|fool|crazy|madman|insane|smiling|smile|joy|cheer|won|victory|celebrate)$/i;
+const SAD_WORD_RE = /^(died|loss|lost|alone|quiet|tears|cried|pain|tragic|grief|dark|night|shadow|fell|fallen|suffer|broken)$/i;
 const LOOK_WORD_RE = /^(look|looked|stared|watched|saw|seen|spotted|turned|noticed|glanced|point|pointed)$/i;
-const ACTION_WORD_RE = /^(swung|hit|hammered|chisel|carved|ran|rushed|charged|grabbed|stole|signed|pushed|built|twenty|two|one|until|finally|secret|truth|instead|because|then)$/i;
+const ACTION_WORD_RE = /^(swung|hit|hammer|hammered|chisel|carved|ran|rushed|charged|grabbed|stole|signed|pushed|built|gave|twenty|two|one|until|finally|secret|truth|instead|because|then)$/i;
 
 /**
  * Extracts word-level visual reaction and emphasis-camera cue frames from timing.words

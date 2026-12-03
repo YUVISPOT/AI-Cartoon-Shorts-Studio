@@ -15,6 +15,7 @@ import {
   probeLocalBridgeFromBrowser,
   runBrowserMediatedLocalBlenderRender,
 } from './lib/localBridgeClient';
+import { resolveAutoProduceRenderTarget } from './shared/renderTarget';
 import type {
   AgentAssignment,
   AgentRoleId,
@@ -265,30 +266,41 @@ export default function App() {
 
   // Auto-produce actions (Dashboard & Stage 2)
   const triggerAutoProduceWithBridge = async (projectId: string, opts: AutoProducePayload) => {
+    let serverBridgeReady = false;
     let shouldUseBrowserBridge = false;
     let bridgeSettings = null as Awaited<ReturnType<typeof api.localBridgeStatus>>['settings'] | null;
-    try {
-      const srv = await api.localBridgeStatus();
-      bridgeSettings = srv.settings;
-      if (srv.settings.autoRenderEnabled && !(srv.probe.reachable && srv.serverPaired)) {
-        const br = await probeLocalBridgeFromBrowser(srv.settings.bridgeUrl, false);
-        if (br.reachable && br.verifiedToken) {
-          shouldUseBrowserBridge = true;
+    if (opts.renderTarget !== 'webgl_preview') {
+      try {
+        const srv = await api.localBridgeStatus();
+        bridgeSettings = srv.settings;
+        serverBridgeReady = Boolean(srv.probe.reachable && srv.serverPaired);
+        if (srv.settings.autoRenderEnabled && !serverBridgeReady) {
+          const br = await probeLocalBridgeFromBrowser(srv.settings.bridgeUrl, false);
+          if (br.reachable && br.verifiedToken) {
+            shouldUseBrowserBridge = true;
+          }
         }
+      } catch {
+        // ignore probe failure; falls back cleanly to built-in WebGL when bridge is unavailable
       }
-    } catch {
-      // ignore probe failure; use default server dispatch
     }
+
+    const resolvedTarget = resolveAutoProduceRenderTarget(
+      opts.renderTarget,
+      serverBridgeReady || shouldUseBrowserBridge
+    );
+    const deferToBrowserBridge = shouldUseBrowserBridge && resolvedTarget === 'blender';
 
     await api.autoProduce(projectId, {
       ...opts,
-      deferRenderToClientBridge: shouldUseBrowserBridge,
+      renderTarget: resolvedTarget,
+      deferRenderToClientBridge: deferToBrowserBridge,
     });
     const fresh = await api.getProject(projectId);
     syncUpdated(fresh);
     setActiveStage(6);
 
-    if (shouldUseBrowserBridge && bridgeSettings) {
+    if (deferToBrowserBridge && bridgeSettings) {
       const cfg = bridgeSettings;
       void (async () => {
         for (let i = 0; i < 180; i++) {

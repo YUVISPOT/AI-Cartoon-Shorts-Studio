@@ -1818,6 +1818,7 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         resolution = '1080x1920',
         agents: agentOverrides,
         deferRenderToClientBridge = false,
+        renderTarget = 'auto',
       } = (req.body || {}) as {
         title?: string;
         script?: string;
@@ -1832,7 +1833,11 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         resolution?: '1080x1920' | '540x960';
         agents?: Partial<Record<AgentRoleId, Partial<AgentAssignment>>>;
         deferRenderToClientBridge?: boolean;
+        renderTarget?: 'auto' | 'blender' | 'webgl_preview';
       };
+
+      const safeRenderTarget =
+        renderTarget === 'blender' || renderTarget === 'webgl_preview' ? renderTarget : 'auto';
 
       if (agentOverrides && typeof agentOverrides === 'object') {
         let nextAgents = normalizeAgentAssignments(proj.agents);
@@ -1879,6 +1884,7 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
           sfxEnabled,
           resolution,
           deferRenderToClientBridge,
+          renderTarget: safeRenderTarget,
         },
         portRef.current
       ).catch((err) => {
