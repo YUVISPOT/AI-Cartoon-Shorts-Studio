@@ -159,14 +159,25 @@ export function resolveSubtitleChunkSafeZone(
 ): CaptionSafeZonePlacement {
   const safeFps = fps || 30;
   const maxFrame = Math.max(0, (plan.totalFrames || 1) - 1);
-  const startF = clamp(Math.floor(chunk.start * safeFps), 0, maxFrame);
-  const endF = clamp(Math.max(startF, Math.floor(chunk.end * safeFps)), 0, maxFrame);
+  const startF = clamp(Math.round(chunk.start * safeFps), 0, maxFrame);
+  const endF = clamp(Math.max(startF, Math.round(chunk.end * safeFps) - 1), 0, maxFrame);
   const midF = Math.round((startF + endF) * 0.5);
   const sampleFrames = Array.from(new Set([startF, midF, endF]));
 
+  const midState = compileShotPlanFrameState(plan, midF, timing);
+  if (midState.world.routeLong || midState.world.routeShort) {
+    const { blockHeightFraction, maxLineWidthFraction } = estimateChunkCaptionDimensions(chunk);
+    return resolveCaptionSafeZone(
+      [{ x0: 0.04, y0: 0.07, x1: 0.96, y1: 0.67, isPrimary: true }],
+      blockHeightFraction,
+      maxLineWidthFraction
+    );
+  }
+
   const combinedBoxes: CaptionAvoidBox[] = [];
   for (const f of sampleFrames) {
-    const state = compileShotPlanFrameState(plan, f, timing);
+    const state = f === midF ? midState : compileShotPlanFrameState(plan, f, timing);
+    if (state.world.routeLong || state.world.routeShort) continue;
     for (const a of state.actors) {
       if (a.visible === false || String(a.id || '').includes('crowd_')) continue;
       const gy = groundAt(a.pos[0], a.pos[1], state.world.progress, state.biome);
@@ -210,13 +221,30 @@ export function computeSubtitleChunkSafeZones(
   return chunks.map((chunk) => resolveSubtitleChunkSafeZone(plan, chunk, fps, timing, aspect));
 }
 
+export function wordPopScale(
+  ageSec: number,
+  active = true,
+  maxScale = 1.14,
+  durationSec = 0.14
+): number {
+  if (!active || !Number.isFinite(ageSec) || ageSec < 0) return 1.0;
+  const safeMax = Math.max(1.0, maxScale);
+  const settle = Math.min(safeMax, 1.07);
+  const t = clamp(ageSec / Math.max(0.02, durationSec), 0, 1);
+  if (t < 0.35) {
+    return 1.0 + (safeMax - 1.0) * Math.sin((t / 0.35) * Math.PI * 0.5);
+  }
+  const settleT = (t - 0.35) / 0.65;
+  return safeMax - (safeMax - settle) * (1 - Math.pow(1 - settleT, 2));
+}
+
 function wrapCaptionWords(
   ctx: CanvasRenderingContext2D,
-  words: { word: string; active: boolean }[],
+  words: { word: string; active: boolean; age?: number }[],
   maxWidth: number
-): { word: string; active: boolean }[][] {
-  const lines: { word: string; active: boolean }[][] = [];
-  let current: { word: string; active: boolean }[] = [];
+): { word: string; active: boolean; age?: number }[][] {
+  const lines: { word: string; active: boolean; age?: number }[][] = [];
+  let current: { word: string; active: boolean; age?: number }[] = [];
 
   for (const w of words) {
     const candidate = [...current, w].map((x) => x.word).join(' ');
@@ -235,7 +263,7 @@ export interface SubtitleLayoutResult {
   fontSize: number;
   lineHeight: number;
   centerY: number;
-  lines: { word: string; active: boolean }[][];
+  lines: { word: string; active: boolean; age?: number }[][];
   placement: 'lower_safe' | 'upper_third';
   overlapsActor: boolean;
 }
@@ -321,7 +349,7 @@ export function drawSubtitleOverlay(
       const token = line[wi];
       const wWidth = ctx.measureText(token.word).width;
       const y = token.active ? baseY - Math.max(2, Math.round(fontSize * 0.05)) : baseY;
-      const scale = token.active ? 1.09 : 1.0;
+      const scale = wordPopScale(token.age ?? (token.active ? (sub.age ?? 0.14) : 0), token.active);
 
       ctx.save();
       ctx.translate(x + wWidth * 0.5, y);

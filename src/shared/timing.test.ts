@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alignPhrasesToSegments, buildTimings, detectSpeechSegments, phrasesOf, syl } from './timing';
+import {
+  alignPhrasesToSegments,
+  buildSubtitleChunks,
+  buildTimings,
+  captionStyleForPlan,
+  detectSpeechSegments,
+  getSubtitleAtFrame,
+  phrasesOf,
+  syl,
+} from './timing';
+import { wordPopScale } from '../engine/subtitles';
 
 test('syllable counter handles single and multi-syllable words', () => {
   assert.equal(syl('mountain'), 2);
@@ -58,4 +68,28 @@ test('alignPhrasesToSegments and buildTimings assign monotonic frame boundaries'
     assert.ok(res.phrases[i].f0 < res.phrases[i].f1);
     if (i > 0) assert.ok(res.phrases[i].f0 >= res.phrases[i - 1].f1);
   }
+});
+
+test('captionStyleForPlan, buildSubtitleChunks 4th arg, ActiveSubtitle.age, and wordPopScale work together cleanly', () => {
+  const style = captionStyleForPlan({ artDirectionLock: { artStyle: 'toon_short' } });
+  assert.equal(style.mode, 'word_pop');
+  assert.equal(style.maxWordsPerChunk, 3);
+  assert.ok(style.popScaleMax > 1.05);
+
+  const shots = [{ startFrame: 0, endFrame: 90, narration: 'One man spent twenty two years carving stone.' }];
+  const twoWordChunks = buildSubtitleChunks(null, shots, 30, 2);
+  assert.ok(twoWordChunks.every((c) => c.words.length <= 2));
+
+  const wideChunks = buildSubtitleChunks(null, shots, 30, { maxWords: 5, maxChars: 40 });
+  assert.ok(wideChunks.length < twoWordChunks.length);
+
+  const subStart = getSubtitleAtFrame(twoWordChunks, 1, 30);
+  const subLater = getSubtitleAtFrame(twoWordChunks, 6, 30);
+  assert.ok(subStart && subLater && typeof subStart.age === 'number' && typeof subLater.age === 'number');
+  assert.ok(subLater.age > subStart.age);
+  assert.ok(subStart.words.some((w) => w.active && typeof w.age === 'number'));
+
+  assert.equal(wordPopScale(0.05, false), 1.0);
+  assert.ok(wordPopScale(0.049, true) > 1.1);
+  assert.ok(wordPopScale(0.2, true) >= 1.05 && wordPopScale(0.2, true) <= 1.1);
 });

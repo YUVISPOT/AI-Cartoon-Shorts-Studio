@@ -732,22 +732,21 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
   } else if (f < 712) {
     shotId = 'losing';
     p = 0.74;
-    const ze = chanEnd(p);
-    const A: [number, number, number] = [0.3, 0, ze + 1.05];
+    const A: [number, number, number] = [-0.15, 0, -3.2];
     A[1] = ht(A[0], A[2], p);
     cam = camKeys(
       [
-        { f: 600, pos: [2.5, 2.15, 2.8], look: [0.5, 2.28, A[2]], fov: 42 },
-        { f: 712, pos: [1.7, 2.1, 2.15], look: [0.5, 2.24, A[2]], fov: 39, ease: (t) => t },
+        { f: 600, pos: [-1.0, 1.52, -11.8], look: [0.35, 2.75, -1.2], fov: 44 },
+        { f: 712, pos: [-0.85, 1.56, -10.8], look: [0.35, 2.65, -1.2], fov: 40.5, ease: (t) => t },
       ],
       f
     );
-    const mir = mirrorOf(cam, [0, -1]);
-    actors = [{ id: 'manjhi', kind: 'side', wide: true, outfit: MANJHI_O, outfitKey: 'o', pos: [A[0], A[2]], dir: [0, -1], opts: { mode: 'hammer', k: q(hammerCycle(f, 16, 0), 0.1), expr: f >= 635 ? 'shock' : 'stubborn', seed: 3, light: lightAng(cam, L, mir) } }];
-    const x0 = 3.1;
-    const z0 = -14.5;
-    const x1 = 2.5;
-    const z1 = -9.5;
+    const mir = mirrorOf(cam, [-0.85, 0.5]);
+    actors = [{ id: 'manjhi', kind: 'side', wide: true, outfit: MANJHI_O, outfitKey: 'o', pos: [A[0], A[2]], dir: [-0.85, 0.5], opts: { mode: 'hammer', k: q(hammerCycle(f, 16, 0), 0.1), expr: f >= 635 ? 'shock' : 'stubborn', seed: 3, light: lightAng(cam, L, mir) } }];
+    const x0 = -4.2;
+    const z0 = 2.0;
+    const x1 = -2.2;
+    const z1 = 5.5;
     const slabBaseY = Math.min(ht(x0, z0, p) + 0.8, 7.6);
     const slabLandY = ht(x1, z1, p) + 1.05;
     let sp: [number, number, number];
@@ -765,7 +764,7 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       sp = [x, lerp(slabBaseY, slabLandY, e) + bounce, z];
       rot = [0.2 + e * 7.5, 0.4 + e * 1.5, 0.1 + e * 3];
     }
-    if (ext(f, 635, 650)) fx.push({ id: 'crk', kind: 'chips', pos: [x0, sp[1] + 0.3, z0 + 0.6], size: 2.6, t: q((f - 634) / 15, 0.08), seed: 7 });
+    if (ext(f, 635, 650)) fx.push({ id: 'crk', kind: 'chips', pos: [x0, sp[1] + 0.3, z0 - 0.6], size: 2.6, t: q((f - 634) / 15, 0.08), seed: 7 });
     for (const [fi, s, dx, dz] of [
       [676, 5.2, 0, -0.6],
       [677, 4.0, -1.4, 0.4],
@@ -775,14 +774,14 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
       if (ext(f, fi, fi + 30)) fx.push({ id: `dust${fi}`, kind: 'puff', pos: [x1 + dx, ht(x1 + dx, z1 + dz, p) + 1.2, z1 + dz], size: s, t: q((f - fi) / 30, 0.034), alpha: 0.55 });
     }
     if (ext(f, 662, 678)) fx.push({ id: 'roll', kind: 'puff', pos: [sp[0], sp[1] - 0.5, sp[2]], size: 2.6, t: q((f - 662) / 16, 0.07) });
-    for (let i = 0; i < 4; i++) fx.push({ id: `bird${i}`, kind: 'bird', pos: [-16 + (f - 600) * 0.3 + i * 2.5, 16 + i * 1.6 + Math.sin(f * 0.05 + i) * 0.9, -18 - i * 3], size: 1.4, t: q((f * 0.08 + i * 0.25) % 1, 0.125) });
+    for (let i = 0; i < 4; i++) fx.push({ id: `bird${i}`, kind: 'bird', pos: [-6 + (f - 600) * 0.25 + i * 2.5, 16 + i * 1.6 + Math.sin(f * 0.05 + i) * 0.9, 28 + i * 3], size: 1.4, t: q((f * 0.08 + i * 0.25) % 1, 0.125) });
     worldExtra = { slab: { pos: sp, rot } };
     kicks = [
       { f: 676, a: 0.022 },
       { f: 680, a: 0.01 },
     ];
     dof = { focus: dist(cam.pos, add3(A, [0, 1.4, 0])), cInf: 0 };
-    shadow = { c: [1.5, 0, -6], r: 28 };
+    shadow = { c: [0, 0, 2], r: 28 };
   } else if (f < 815) {
     shotId = 'memory';
     p = 0;
@@ -876,23 +875,23 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
   } else if (f < 912) {
     shotId = 'around';
     p = 0;
-    const t = blendLinearEase(smoother, 0.45)(lin(815, 858, f));
+    const t = blendLinearEase(smoother, 0.45)(lin(815, 898, f));
     cam = camKeys(
       [
-        { f: 815, pos: [42, 165, 110], look: [32, 0, -10], fov: 46 },
-        { f: 858, pos: MAPCAM.pos, look: MAPCAM.look, fov: MAPCAM.fov, ease: blendLinearEase(easeInOut, 0.45), path: [[64, 330, 82]] },
-        { f: 912, pos: add3(MAPCAM.pos, [0, -78, -22]), look: MAPCAM.look, fov: MAPCAM.fov - 3, ease: (x) => x },
+        { f: 815, pos: [80, 548, 56], look: [92, 0, -80], fov: 50 },
+        { f: 864, pos: [88, 488, 34], look: [92, 0, -80], fov: 47.5, ease: blendLinearEase(easeInOut, 0.45) },
+        { f: 912, pos: [92, 428, 16], look: [92, 0, -80], fov: 45, ease: (x) => x },
       ],
       f
     );
-    L = { ...LIGHT_PRESETS.memory, fog: [lerp(180, 900, t), lerp(1400, 5000, t)] };
+    L = { ...LIGHT_PRESETS.memory, fog: [900, 5000] };
     const arrivedPulse = f >= 886 ? 1 + 0.45 * Math.sin(Math.min(1, (f - 886) / 16) * Math.PI) : 1;
     fx = [{ id: 'lantern', kind: 'glow', pos: [CLINIC[0] + 1, 6, CLINIC[1] + 4], size: lerp(14, 34, t) * arrivedPulse, alpha: 1 }];
     const reveal = easeInOut(lin(815, 898, f));
-    vign = 0.3;
+    vign = 0.22;
     worldExtra = { routeLong: { reveal, alpha: 1 } };
     dof = { focus: 100, cInf: 0 };
-    shadow = { c: lerp3([4, 0, 16], [96, 0, -80], t), r: lerp(40, 260, t) };
+    shadow = { c: [96, 0, -80], r: 220 };
   } else if (f < 958) {
     shotId = 'loss';
     p = 0;
@@ -977,15 +976,13 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
     const t = (f - 1048) / 30;
     cam = camKeys(
       [
-        { f: 1048, pos: [2.3, 2.2, -24.5], look: [0.5, 2.35, -10.5], fov: 44 },
-        { f: 1078, pos: [1.8, 2.75, -22.2], look: [0.4, 2.6, -10.0], fov: 42, ease: (x) => x },
-        { f: 1108, pos: MAPCAM.pos, look: MAPCAM.look, fov: MAPCAM.fov, ease: blendLinearEase(easeInOut, 0.45), path: [[20, 60, -40]] },
-        { f: 1136, pos: add3(MAPCAM.pos, [0, -45, -14]), look: MAPCAM.look, fov: MAPCAM.fov - 2.5, ease: (x) => x },
+        { f: 1048, pos: [86, 536, 54], look: [92, 0, -80], fov: 50 },
+        { f: 1092, pos: [90, 478, 32], look: [92, 0, -80], fov: 47, ease: blendLinearEase(easeInOut, 0.45) },
+        { f: 1136, pos: [92, 424, 14], look: [92, 0, -80], fov: 44, ease: (x) => x },
       ],
       f
     );
-    const up = smooth(lin(1078, 1108, f));
-    L = { ...LIGHT_PRESETS.day, fog: [lerp(120, 900, up), lerp(1300, 5000, up)] };
+    L = { ...LIGHT_PRESETS.day, fog: [900, 5000] };
     const walkers: [CharacterOutfit, number, number, number, number][] = [
       [VIL_1, -14, 1.25, 7, 0.9],
       [VIL_5, -6, 1.15, 21, -0.8],
@@ -1006,11 +1003,14 @@ export function mountainManFrameState(f: number, timing?: TimingSummary | null):
         opts: { mode: 'walk', phase: walkPhase(z0 - z + i * 0.3), pot: o === VIL_5, expr: o === KID_BIHAR ? (f >= 1124 ? 'laugh' : 'grin') : 'calm', seed, light: lightAng(cam, L, mir) },
       };
     });
-    for (let i = 0; i < 5; i++) fx.push({ id: `bird${i}`, kind: 'bird', pos: [-20 + (f - 1048) * 0.5 + i * 2.5, 18 + i * 1.6 + Math.sin(f * 0.06 + i) * 0.8, -20 - i * 3], size: 1.3, t: q((f * 0.09 + i * 0.2) % 1, 0.125) });
-    fx.push({ id: 'lantern', kind: 'glow', pos: [CLINIC[0] + 1, 6, CLINIC[1] + 4], size: 26 * up, alpha: 0.8 });
-    worldExtra = { short: true, routeLong: { reveal: 1, alpha: 0.7 * up }, routeShort: { reveal: easeInOut(lin(1094, 1124, f)), alpha: 1 } };
-    dof = { focus: 20, cInf: 0 };
-    shadow = { c: lerp3([0, 0, -10], [96, 0, -80], up), r: lerp(32, 260, up) };
+    fx.push({ id: 'lantern', kind: 'glow', pos: [CLINIC[0] + 1, 6, CLINIC[1] + 4], size: f >= 1124 ? 39 : 28, alpha: 0.85 });
+    worldExtra = {
+      short: true,
+      routeLong: { reveal: 1, alpha: 0.45 },
+      routeShort: { reveal: blendLinearEase(easeInOut, 0.55)(lin(1050, 1124, f)), alpha: 1 },
+    };
+    dof = { focus: 100, cInf: 0 };
+    shadow = { c: [96, 0, -80], r: 220 };
   } else {
     shotId = 'payoff';
     p = 1;

@@ -301,9 +301,79 @@ export interface SubtitleChunk {
 
 export interface ActiveSubtitle {
   text: string;
-  words: { word: string; active: boolean }[];
+  words: { word: string; active: boolean; age?: number }[];
   start: number;
   end: number;
+  age?: number;
+}
+
+export interface CaptionStyleSpec {
+  mode: 'word_pop';
+  fontFamily: string;
+  fontWeight: number;
+  maxWordsPerChunk: number;
+  maxCharsPerChunk: number;
+  activeColor: string;
+  baseColor: string;
+  outlineColor: string;
+  popScaleMax: number;
+  popDurationSec: number;
+}
+
+export interface BuildSubtitleChunksOptions {
+  maxWords?: number;
+  maxChars?: number;
+  pauseSplitSec?: number;
+  bridgeGapSec?: number;
+}
+
+/**
+ * Resolves word-pop caption typography and palette tokens for a shot plan.
+ */
+export function captionStyleForPlan(
+  plan?: { artDirectionLock?: { artStyle?: string } | null } | null
+): CaptionStyleSpec {
+  const artStyle = plan?.artDirectionLock?.artStyle || 'toon_short';
+  if (artStyle === 'noir_ink_cartoon') {
+    return {
+      mode: 'word_pop',
+      fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+      fontWeight: 900,
+      maxWordsPerChunk: 3,
+      maxCharsPerChunk: 18,
+      activeColor: '#facc15',
+      baseColor: '#f8fafc',
+      outlineColor: '#030303',
+      popScaleMax: 1.15,
+      popDurationSec: 0.14,
+    };
+  }
+  if (artStyle === 'vintage_cel') {
+    return {
+      mode: 'word_pop',
+      fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+      fontWeight: 900,
+      maxWordsPerChunk: 3,
+      maxCharsPerChunk: 18,
+      activeColor: '#fbbf24',
+      baseColor: '#fffbeb',
+      outlineColor: '#161210',
+      popScaleMax: 1.13,
+      popDurationSec: 0.15,
+    };
+  }
+  return {
+    mode: 'word_pop',
+    fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+    fontWeight: 900,
+    maxWordsPerChunk: 3,
+    maxCharsPerChunk: 18,
+    activeColor: '#fbbf24',
+    baseColor: '#ffffff',
+    outlineColor: '#07090e',
+    popScaleMax: 1.14,
+    popDurationSec: 0.14,
+  };
 }
 
 export interface LipSyncState {
@@ -347,8 +417,36 @@ function distributeWordsAcrossWindow(text: string, start: number, end: number): 
 export function buildSubtitleChunks(
   timing: TimingSummary | null | undefined,
   shots: ShotWindowLike[] = [],
-  fps = 30
+  fps = 30,
+  optionsOrMaxWords?: number | BuildSubtitleChunksOptions | CaptionStyleSpec
 ): SubtitleChunk[] {
+  let maxWords = 3;
+  let maxChars = 18;
+  let pauseSplitSec = 0.45;
+  let bridgeGapSec = 0.28;
+
+  if (typeof optionsOrMaxWords === 'number' && Number.isFinite(optionsOrMaxWords)) {
+    maxWords = Math.max(1, Math.round(optionsOrMaxWords));
+  } else if (optionsOrMaxWords && typeof optionsOrMaxWords === 'object') {
+    if ('maxWordsPerChunk' in optionsOrMaxWords) {
+      maxWords = Math.max(1, Math.round(optionsOrMaxWords.maxWordsPerChunk));
+      maxChars = Math.max(8, Math.round(optionsOrMaxWords.maxCharsPerChunk));
+    } else {
+      if (typeof optionsOrMaxWords.maxWords === 'number' && Number.isFinite(optionsOrMaxWords.maxWords)) {
+        maxWords = Math.max(1, Math.round(optionsOrMaxWords.maxWords));
+      }
+      if (typeof optionsOrMaxWords.maxChars === 'number' && Number.isFinite(optionsOrMaxWords.maxChars)) {
+        maxChars = Math.max(8, Math.round(optionsOrMaxWords.maxChars));
+      }
+      if (typeof optionsOrMaxWords.pauseSplitSec === 'number' && Number.isFinite(optionsOrMaxWords.pauseSplitSec)) {
+        pauseSplitSec = Math.max(0.05, optionsOrMaxWords.pauseSplitSec);
+      }
+      if (typeof optionsOrMaxWords.bridgeGapSec === 'number' && Number.isFinite(optionsOrMaxWords.bridgeGapSec)) {
+        bridgeGapSec = Math.max(0, optionsOrMaxWords.bridgeGapSec);
+      }
+    }
+  }
+
   let timedWords: TimedWord[] = [];
 
   if (timing?.words && timing.words.length > 0) {
@@ -389,14 +487,14 @@ export function buildSubtitleChunks(
   for (let i = 0; i < timedWords.length; i++) {
     const w = timedWords[i];
     const prev = bucket[bucket.length - 1];
-    if (prev && w.start - prev.end > 0.45) {
+    if (prev && w.start - prev.end > pauseSplitSec) {
       flush();
     }
     bucket.push(w);
     const endsSentence = /[.!?]$/.test(w.word);
     const endsClause = /[,;:—]$/.test(w.word);
     const charLen = bucket.reduce((s, b) => s + b.word.length + 1, 0);
-    if (bucket.length >= 3 || charLen >= 18 || endsSentence || (endsClause && bucket.length >= 2)) {
+    if (bucket.length >= maxWords || charLen >= maxChars || endsSentence || (endsClause && bucket.length >= 2)) {
       flush();
     }
   }
@@ -405,7 +503,7 @@ export function buildSubtitleChunks(
   // Slightly extend chunk end across short inter-word pauses so captions don't flicker mid-sentence
   for (let i = 0; i < chunks.length - 1; i++) {
     const gap = chunks[i + 1].start - chunks[i].end;
-    if (gap > 0 && gap <= 0.28) {
+    if (gap > 0 && gap <= bridgeGapSec) {
       chunks[i].end = chunks[i + 1].start - 0.01;
     }
   }
@@ -426,10 +524,15 @@ export function getSubtitleAtFrame(
     text: chunk.text,
     start: chunk.start,
     end: chunk.end,
+    age: Math.max(0, Number((t - chunk.start).toFixed(4))),
     words: chunk.words.map((w, idx) => {
       const nextStart = chunk.words[idx + 1]?.start ?? chunk.end;
       const active = t >= w.start && t < Math.max(w.end, Math.min(chunk.end, nextStart));
-      return { word: w.word, active };
+      return {
+        word: w.word,
+        active,
+        age: active ? Math.max(0, Number((t - w.start).toFixed(4))) : 0,
+      };
     }),
   };
 }

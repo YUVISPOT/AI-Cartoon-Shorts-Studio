@@ -207,5 +207,21 @@ describe('Automated Quality Control Validators', () => {
     assert.equal(aerialIssues.some((i) => i.code === 'SUBJECT_TOO_SMALL'), false);
     assert.equal(aerialIssues.some((i) => i.code === 'SUBJECT_OUT_OF_FRAME'), false);
     assert.equal(validateCameraMotion(unmarkedTinyPlan).length, 0);
+
+    // Large flat textured background surface (any tall wide backdrop/wall prop >40% behind a small hero) must trigger WALL_DOMINATES_FRAME
+    const flatWallPlan = baseCleanPlan();
+    flatWallPlan.shots[0].shotType = 'wide';
+    flatWallPlan.shots[0].camStartPos = [0, 1.5, 16];
+    flatWallPlan.shots[0].camStartLook = [0, 1.8, 4];
+    flatWallPlan.shots[0].camEndPos = [0, 1.5, 15.2];
+    flatWallPlan.shots[0].camEndLook = [0, 1.8, 4];
+    flatWallPlan.shots[0].actors = [
+      { characterId: 'hero', view: 'front', x: 0, z: 4, mode: 'stand', expression: 'calm' },
+    ];
+    flatWallPlan.shots[0].sceneObjects = [
+      { id: 'bg_sandy_wall', kind: 'rock_cliff' as never, x: 0, z: 0, scale: 6 },
+    ];
+    const flatWallIssues = validateCameraFraming(flatWallPlan);
+    assert.ok(flatWallIssues.some((i) => i.code === 'WALL_DOMINATES_FRAME' && i.severity === 'error'));
   });
 });

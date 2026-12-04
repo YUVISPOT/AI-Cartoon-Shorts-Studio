@@ -319,15 +319,15 @@ export function measureShotHorizonAndWall(params: {
   const tanHalfX = tanHalfY * Math.max(0.25, aspect);
 
   const staticWalls = getBiomeStaticObstacles(biome).filter(
-    (ob) => ob.kind === 'biome_wall' && ob.height >= 2.2
+    (ob) => (ob.kind === 'biome_wall' || ob.kind === 'historic_building') && ob.height >= 1.8 && Math.max(ob.halfW, ob.halfD) >= 1.0
   );
   const tallObjects = extractSceneObjectObstacles(sceneObjects || []).filter(
-    (ob) => ob.height >= 2.6 && (ob.kind === 'historic_building' || ob.kind === 'custom_3d')
+    (ob) => ob.height >= 1.8 && Math.max(ob.halfW, ob.halfD) >= 1.0
   );
   const allWalls = [...staticWalls, ...tallObjects];
 
-  const xFracs = [-0.6, -0.3, 0, 0.3, 0.6];
-  const dists = [2, 3.5, 5, 7, 9.5, 12, 15, 19, 24, 30, 38, 48, 60];
+  const xFracs = [-0.7, -0.45, -0.2, 0, 0.2, 0.45, 0.7];
+  const dists = [2, 3.5, 5, 6.5, 8, 9.5, 11, 12.5, 14, 15.5, 17, 18.5, 20, 22, 24, 27, 31, 36, 42, 48, 56, 65, 80];
   let totalCol = 0;
   let maxCol = 0;
 
@@ -339,8 +339,8 @@ export function measureShotHorizonAndWall(params: {
       const hTerr = groundAt(wx, wz, terrP, biome);
       let topY = -Infinity;
 
-      // Terrain counts as an occluding cliff/wall when significantly taller than the stage floor
-      if (hTerr > focusGroundY + 1.6 && (hTerr - focusGroundY >= 2.2 || (hTerr - focusGroundY) / d >= 0.09)) {
+      // Terrain counts as an occluding cliff/wall or large sloped sandy surface when taller than the stage floor
+      if (hTerr > focusGroundY + 1.2 && (hTerr - focusGroundY >= 1.5 || (hTerr - focusGroundY) / d >= 0.07)) {
         topY = hTerr;
       }
 
@@ -350,7 +350,7 @@ export function measureShotHorizonAndWall(params: {
         }
       }
 
-      if (topY > focusGroundY + 1.6) {
+      if (topY > focusGroundY + 1.2) {
         const pTop = projectPointToNdc([wx, topY, wz], camPos, camLook, fovDeg, aspect, 0);
         if (pTop.depth > 0.25) {
           const pBot = projectPointToNdc([wx, focusGroundY, wz], camPos, camLook, fovDeg, aspect, 0);

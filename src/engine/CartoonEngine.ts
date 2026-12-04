@@ -32,6 +32,7 @@ import {
 } from './storyCompiler';
 import { groundAt, ridgeH, sstep, terrainH } from './terrain';
 import { Pen, fxBurst, fxCreak, fxExplosion, fxHeat, fxNote, fxPuff, fxRing, fxSplash, fxStars } from './toonbase';
+import { drawIllustratedRouteMap } from './routeMap2d';
 import {
   getActorWorldHeight,
   projectActorScreenBox,
@@ -197,6 +198,10 @@ export class CartoonEngine {
   private inkMat: THREE.ShaderMaterial;
   private dofMat: THREE.ShaderMaterial;
   private transitionMat: THREE.ShaderMaterial;
+  private mapBlitMat: THREE.ShaderMaterial;
+  private mapCanvas: HTMLCanvasElement | null = null;
+  private mapCtx: CanvasRenderingContext2D | null = null;
+  private mapTex: THREE.CanvasTexture | null = null;
 
   private readonly _camR = new THREE.Vector3();
   private readonly _camU = new THREE.Vector3();
@@ -866,6 +871,24 @@ export class CartoonEngine {
       vertexShader: FSV,
       fragmentShader: buildTransitionWhipFragmentShader(isWebGL2),
     });
+
+    this.mapBlitMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tMap: { value: this.dummyWhiteTex },
+        encodeSRGB: { value: 1 },
+      },
+      vertexShader: FSV,
+      fragmentShader: `varying vec2 vUv; uniform sampler2D tMap; uniform float encodeSRGB;
+      vec3 srgbToLin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+      void main(){
+        vec4 c = texture2D(tMap, vUv);
+        vec3 outRgb = encodeSRGB > 0.5 ? c.rgb : srgbToLin(c.rgb);
+        gl_FragColor = vec4(outRgb, 1.0);
+      }`,
+    });
+
     this.disposables.push(
       this.ssaoMat,
       this.aoBlurMat,
@@ -874,7 +897,8 @@ export class CartoonEngine {
       this.volMat,
       this.inkMat,
       this.dofMat,
-      this.transitionMat
+      this.transitionMat,
+      this.mapBlitMat
     );
   }
 
@@ -4651,6 +4675,64 @@ export class CartoonEngine {
     outputTarget: THREE.WebGLRenderTarget | null,
     applySRGB: boolean
   ) {
+    if (S.world.routeLong || S.world.routeShort) {
+      if (!this.mapCanvas || !this.mapCtx || !this.mapTex) {
+        this.mapCanvas = document.createElement('canvas');
+        this.mapCanvas.width = this.width;
+        this.mapCanvas.height = this.height;
+        this.mapCtx = this.mapCanvas.getContext('2d', { alpha: false });
+        this.mapTex = new THREE.CanvasTexture(this.mapCanvas);
+        this.mapTex.colorSpace = THREE.NoColorSpace;
+        this.mapTex.minFilter = THREE.LinearFilter;
+        this.mapTex.magFilter = THREE.LinearFilter;
+        this.disposables.push(this.mapTex);
+      }
+      if (this.mapCtx && this.mapTex) {
+        const camDist = Math.hypot(
+          S.cam.pos[0] - S.cam.look[0],
+          S.cam.pos[1] - S.cam.look[1],
+          S.cam.pos[2] - S.cam.look[2]
+        );
+        const zoom = Math.max(0.96, Math.min(1.12, 1.0 + (550 - camDist) * 0.00075));
+        const panX = Math.max(-18, Math.min(18, (92 - S.cam.pos[0]) * 0.9));
+        const panY = Math.max(-18, Math.min(18, (35 - S.cam.pos[2]) * 0.32));
+        const lanternFx = S.fx.find((x) => x.id === 'lantern');
+        const arrivePulse =
+          lanternFx && lanternFx.size > 34
+            ? 1 + (lanternFx.size - 34) / 16
+            : 1;
+        const walkerColors = S.actors
+          .map((a) => a.outfit?.kurta || a.outfit?.jacket || a.outfit?.cap)
+          .filter((c): c is string => typeof c === 'string' && c.length > 0);
+        const isShortcut = Boolean(S.world.short || S.world.routeShort);
+
+        this.lastRenderedActorBoxes = [];
+        drawIllustratedRouteMap(this.mapCtx, this.width, this.height, {
+          mode: isShortcut ? 'route' : 'around',
+          routeLongReveal: S.world.routeLong?.reveal ?? 0,
+          routeLongAlpha: S.world.routeLong?.alpha ?? 1,
+          routeShortReveal: S.world.routeShort?.reveal ?? 0,
+          routeShortAlpha: S.world.routeShort?.alpha ?? 1,
+          frame: f,
+          zoom,
+          panX,
+          panY,
+          arrivePulse,
+          shortcutComplete: isShortcut && S.actors.some((act) => act.opts?.expr === 'laugh'),
+          walkerColors,
+        });
+        this.mapTex.needsUpdate = true;
+        this.mapBlitMat.uniforms.tMap.value = this.mapTex;
+        this.mapBlitMat.uniforms.encodeSRGB.value = applySRGB ? 1 : 0;
+        this.fsQuad.material = this.mapBlitMat;
+        this.renderer.setRenderTarget(outputTarget);
+        this.renderer.setClearColor(0x000000, 1);
+        this.renderer.clear();
+        this.renderer.render(this.fsScene, this.fsCam);
+        return;
+      }
+    }
+
     if (S.biome !== this.biome) {
       this.setActiveBiome(S.biome);
     }
