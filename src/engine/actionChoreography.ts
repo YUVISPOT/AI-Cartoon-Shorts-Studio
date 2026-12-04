@@ -646,10 +646,12 @@ export function computeShotCameraPose(params: {
   fps: number;
   biome: EnvironmentBiome;
   followOffset?: [number, number, number];
+  followTargetXZ?: [number, number];
+  followDeltaXZ?: [number, number];
   energy?: ShotEnergy;
   wordCueFrames?: number[];
 }): { pos: [number, number, number]; look: [number, number, number]; fov: number; roll?: number } {
-  const { shot, frame, fps, biome, followOffset, energy, wordCueFrames = [] } = params;
+  const { shot, frame, fps, biome, followOffset, followTargetXZ, followDeltaXZ, energy, wordCueFrames = [] } = params;
   const a = shot.startFrame;
   const b = Math.max(a + 1, shot.endFrame);
   const mv = shot.cameraMovement;
@@ -691,19 +693,44 @@ export function computeShotCameraPose(params: {
 
   const cam = camKeys(keys, frame);
 
-  // Track moving actor offset gently on non-static shots when travel is active
-  if (mv !== 'static' && followOffset) {
-    cam.look = [
-      cam.look[0] + followOffset[0],
-      cam.look[1] + followOffset[1],
-      cam.look[2] + followOffset[2],
-    ];
-    if (mv === 'tracking' || mv === 'track_side' || Boolean(shot.followActorId)) {
-      cam.pos = [
-        cam.pos[0] + followOffset[0] * 0.85,
-        cam.pos[1] + followOffset[1] * 0.4,
-        cam.pos[2] + followOffset[2] * 0.85,
+  // Track followActorId / active tracking subject without double-counting authored look travel
+  if (mv !== 'static' && (followTargetXZ || followOffset)) {
+    const hasExplicitFollow = Boolean(shot.followActorId) || mv === 'tracking' || mv === 'track_side';
+    if (followTargetXZ && hasExplicitFollow) {
+      const targetGain = shot.followActorId ? 0.92 : 0.72;
+      const errX = followTargetXZ[0] - cam.look[0];
+      const errZ = followTargetXZ[1] - cam.look[2];
+      cam.look = [
+        cam.look[0] + errX * targetGain,
+        cam.look[1],
+        cam.look[2] + errZ * targetGain,
       ];
+      if (followDeltaXZ) {
+        const keyPosDeltaX = cam.pos[0] - shot.camStartPos[0];
+        const keyPosDeltaZ = cam.pos[2] - shot.camStartPos[2];
+        const desiredPosDeltaX = followDeltaXZ[0] * (shot.followActorId ? 0.92 : 0.75);
+        const desiredPosDeltaZ = followDeltaXZ[1] * (shot.followActorId ? 0.92 : 0.75);
+        const resPosX = desiredPosDeltaX - keyPosDeltaX;
+        const resPosZ = desiredPosDeltaZ - keyPosDeltaZ;
+        const clampedX =
+          biome === 'historic_street'
+            ? Math.max(-5.8, Math.min(5.8, cam.pos[0] + resPosX))
+            : cam.pos[0] + resPosX;
+        cam.pos = [clampedX, cam.pos[1], cam.pos[2] + resPosZ];
+      }
+    } else if (followOffset) {
+      cam.look = [
+        cam.look[0] + followOffset[0],
+        cam.look[1] + followOffset[1],
+        cam.look[2] + followOffset[2],
+      ];
+      if (hasExplicitFollow) {
+        cam.pos = [
+          cam.pos[0] + followOffset[0] * 0.85,
+          cam.pos[1] + followOffset[1] * 0.4,
+          cam.pos[2] + followOffset[2] * 0.85,
+        ];
+      }
     }
   }
 

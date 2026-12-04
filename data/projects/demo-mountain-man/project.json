@@ -3,8 +3,8 @@
   "title": "The Man Who Moved a Mountain",
   "genre": "Historical Triumph",
   "targetDurationSec": 41.8,
-  "createdAt": "2026-11-26T12:24:12.881Z",
-  "updatedAt": "2026-12-02T09:35:36.171Z",
+  "createdAt": "2026-12-04T08:56:39.404Z",
+  "updatedAt": "2026-12-04T08:56:39.404Z",
   "stage": 5,
   "isDemo": true,
   "selectedIdea": {
@@ -331,37 +331,38 @@
         "sceneDescription": "Medium close-up inside the early rock notch; Manjhi swings a heavy sledgehammer against the granite wall with flying sparks.",
         "environment": "mountain_village",
         "lighting": "day",
+        "shotType": "medium",
         "cameraAngle": "Low diagonal MCU",
         "cameraMovement": "push_in",
         "camStartPos": [
-          2.75,
-          2.2,
-          16.2
+          -0.25,
+          1.44,
+          17.6
         ],
         "camStartLook": [
-          -0.1,
-          3.6,
-          4
+          0.25,
+          1.85,
+          21.8
         ],
         "camEndPos": [
-          2.55,
-          2,
-          15.2
+          -0.2,
+          1.38,
+          18
         ],
         "camEndLook": [
-          -0.05,
-          3.5,
-          4.2
+          0.25,
+          1.8,
+          21.8
         ],
-        "fovStart": 44,
-        "fovEnd": 43,
+        "fovStart": 43,
+        "fovEnd": 41,
         "terrainProgress": 0.16,
         "actors": [
           {
             "characterId": "manjhi",
             "view": "side",
             "x": 0.25,
-            "z": 10.6,
+            "z": 21.8,
             "dirX": 0,
             "dirZ": -1,
             "mode": "hammer",
@@ -409,13 +410,13 @@
         ],
         "camEndPos": [
           4.8,
-          1.2,
-          50.8
+          1.15,
+          52.8
         ],
         "camEndLook": [
-          0.25,
-          2,
-          44
+          0.6,
+          1.45,
+          45.2
         ],
         "fovStart": 44,
         "fovEnd": 40,
@@ -461,24 +462,24 @@
         "cameraAngle": "Diagonal track up slope",
         "cameraMovement": "track_side",
         "camStartPos": [
-          6.9,
-          2.6,
-          32.9
+          4.9,
+          1.05,
+          33.15
         ],
         "camStartLook": [
-          0.2,
-          2.3,
-          28.6
+          0.5,
+          1.22,
+          33.5
         ],
         "camEndPos": [
-          4.5,
-          1.9,
-          22.4
+          4.3,
+          1.55,
+          24.85
         ],
         "camEndLook": [
-          0.35,
-          2.35,
-          19.8
+          0.5,
+          1.75,
+          25.2
         ],
         "fovStart": 40,
         "fovEnd": 40,
@@ -488,7 +489,7 @@
             "characterId": "manjhi",
             "view": "side",
             "x": 0.5,
-            "z": 29.5,
+            "z": 33.5,
             "dirX": 0,
             "dirZ": -1,
             "mode": "walk",
@@ -524,24 +525,24 @@
         "cameraAngle": "Depth-staggered group medium",
         "cameraMovement": "push_in",
         "camStartPos": [
-          5.6,
-          1.72,
-          56
+          5.2,
+          0.98,
+          53.8
         ],
         "camStartLook": [
-          5,
-          1.5,
-          46
+          4.75,
+          1.08,
+          47.4
         ],
         "camEndPos": [
-          4.8,
-          1.62,
-          55.2
+          4.9,
+          0.96,
+          53
         ],
         "camEndLook": [
-          4.8,
-          1.48,
-          46
+          4.75,
+          1.08,
+          47.4
         ],
         "fovStart": 38,
         "fovEnd": 36,
@@ -562,7 +563,7 @@
             "characterId": "vil2",
             "view": "front",
             "x": 5.9,
-            "z": 49.2,
+            "z": 48.6,
             "mode": "stand",
             "expression": "laugh",
             "armR": "belly"
@@ -570,8 +571,8 @@
           {
             "characterId": "kid",
             "view": "front",
-            "x": 4.6,
-            "z": 51,
+            "x": 4.7,
+            "z": 49.2,
             "mode": "stand",
             "expression": "laugh",
             "armL": "belly",
@@ -602,34 +603,34 @@
         "cameraAngle": "Low side profile in cut",
         "cameraMovement": "push_in",
         "camStartPos": [
-          -2.75,
-          2.5,
-          16
+          -0.15,
+          1.4,
+          20.6
         ],
         "camStartLook": [
-          0.6,
-          2.5,
-          8
+          0.25,
+          1.6,
+          25
         ],
         "camEndPos": [
-          -2.75,
-          2.5,
-          -4
+          -0.15,
+          2.2,
+          -9.4
         ],
         "camEndLook": [
-          0.6,
-          2.5,
-          -12
+          0.25,
+          2.4,
+          -5
         ],
-        "fovStart": 43,
+        "fovStart": 42,
         "fovEnd": 40,
         "terrainProgress": 0.5,
         "actors": [
           {
             "characterId": "manjhi",
             "view": "side",
-            "x": 0.3,
-            "z": 1,
+            "x": 0.25,
+            "z": 5,
             "dirX": 0,
             "dirZ": -1,
             "mode": "hammer",
@@ -665,36 +666,36 @@
         "cameraAngle": "Wide heroic side",
         "cameraMovement": "pan_orbit",
         "camStartPos": [
-          44,
-          15,
-          66
+          -1,
+          1.52,
+          -11.8
         ],
         "camStartLook": [
-          2,
-          6.5,
-          6
+          0.35,
+          2.75,
+          -1.2
         ],
         "camEndPos": [
-          36,
-          19,
-          66
+          -0.85,
+          1.56,
+          -10.8
         ],
         "camEndLook": [
-          3,
-          6,
-          7
+          0.35,
+          2.65,
+          -1.2
         ],
-        "fovStart": 34,
-        "fovEnd": 33,
+        "fovStart": 44,
+        "fovEnd": 40.5,
         "terrainProgress": 0.74,
         "actors": [
           {
             "characterId": "manjhi",
             "view": "side",
-            "x": 0.3,
-            "z": -12,
-            "dirX": 0,
-            "dirZ": -1,
+            "x": -0.15,
+            "z": -3.2,
+            "dirX": -0.85,
+            "dirZ": 0.5,
             "mode": "hammer",
             "expression": "stubborn",
             "wide": true
@@ -724,24 +725,24 @@
         "cameraAngle": "Intimate follow to pot insert",
         "cameraMovement": "push_in",
         "camStartPos": [
-          5.4,
-          3,
-          28.2
+          5,
+          1.02,
+          25.2
         ],
         "camStartLook": [
-          1.1,
-          3.1,
-          25.9
+          1.4,
+          1.15,
+          26.6
         ],
         "camEndPos": [
-          3.8,
-          2.5,
-          24.5
+          4.7,
+          1.25,
+          20.9
         ],
         "camEndLook": [
           1.5,
           1.4,
-          22.7
+          22.3
         ],
         "fovStart": 38,
         "fovEnd": 32,
@@ -779,33 +780,33 @@
         "startFrame": 815,
         "endFrame": 912,
         "narration": "and the long detour around the mountain meant help arrived too late.",
-        "sceneDescription": "Aerial map view at night; a glowing dashed red route snakes around the entire mountain ridge to the distant clinic.",
+        "sceneDescription": "Clean 2D illustrated map; a dark-plum outlined red detour route winds around the unbroken ridge from Village to Clinic.",
         "environment": "mountain_village",
         "lighting": "night",
-        "cameraAngle": "75° aerial route map",
+        "cameraAngle": "2D illustrated detour map",
         "cameraMovement": "aerial_reveal",
         "camStartPos": [
-          16,
-          30,
-          60
+          80,
+          548,
+          56
         ],
         "camStartLook": [
-          3,
+          92,
           0,
-          18
+          -80
         ],
         "camEndPos": [
           92,
-          506,
-          40
+          428,
+          16
         ],
         "camEndLook": [
           92,
           0,
           -80
         ],
-        "fovStart": 46,
-        "fovEnd": 50,
+        "fovStart": 50,
+        "fovEnd": 45,
         "terrainProgress": 0,
         "actors": [],
         "fxHints": [
@@ -836,27 +837,27 @@
         "cameraAngle": "Low intimate MCU",
         "cameraMovement": "push_in",
         "camStartPos": [
-          1.7,
-          1.05,
-          26.3
+          4.3,
+          0.96,
+          22
         ],
         "camStartLook": [
           1,
-          1,
+          1.08,
           23.6
         ],
         "camEndPos": [
-          1.55,
-          1,
-          25.85
+          4,
+          0.94,
+          22.15
         ],
         "camEndLook": [
           1,
-          1,
+          1.08,
           23.6
         ],
-        "fovStart": 34,
-        "fovEnd": 34,
+        "fovStart": 36,
+        "fovEnd": 35,
         "terrainProgress": 0,
         "actors": [
           {
@@ -956,33 +957,33 @@
         "startFrame": 1048,
         "endFrame": 1136,
         "narration": "Villagers walked straight through the mountain on a path sixty kilometers shorter.",
-        "sceneDescription": "Villagers stride joyfully through the cut as the camera cranes up to the aerial map showing the new green direct route.",
+        "sceneDescription": "Clean 2D illustrated map; the carved mountain pass opens a direct green route from Village to Clinic, sixty kilometers shorter.",
         "environment": "mountain_village",
         "lighting": "day",
-        "cameraAngle": "Low cut to aerial map",
-        "cameraMovement": "crane_up",
+        "cameraAngle": "2D illustrated shortcut map",
+        "cameraMovement": "aerial_reveal",
         "camStartPos": [
-          3.4,
-          3.2,
-          -31
+          86,
+          536,
+          54
         ],
         "camStartLook": [
+          92,
           0,
-          2.6,
-          2
+          -80
         ],
         "camEndPos": [
           92,
-          508,
-          41
+          424,
+          14
         ],
         "camEndLook": [
           92,
           0,
           -80
         ],
-        "fovStart": 46,
-        "fovEnd": 50,
+        "fovStart": 50,
+        "fovEnd": 44,
         "terrainProgress": 1,
         "actors": [
           {
@@ -1008,8 +1009,7 @@
         ],
         "fxHints": [
           "route_long",
-          "route_short",
-          "birds"
+          "route_short"
         ],
         "sfxCues": [
           {
@@ -1040,26 +1040,26 @@
         "cameraMovement": "pull_back",
         "camStartPos": [
           1.1,
-          2.6,
-          6.9
+          2.3,
+          6.4
         ],
         "camStartLook": [
           0.2,
-          2.5,
+          2.42,
           1.5
         ],
         "camEndPos": [
-          0.92,
-          9.1,
-          65.2
+          1.05,
+          2.52,
+          8.3
         ],
         "camEndLook": [
-          0.3,
-          6.6,
-          0
+          0.25,
+          2.62,
+          1.5
         ],
         "fovStart": 36,
-        "fovEnd": 40,
+        "fovEnd": 39,
         "terrainProgress": 1,
         "actors": [
           {
@@ -1099,7 +1099,7 @@
     "resolution": "1080x1920",
     "hasContactSheet": false,
     "hasVideo": false,
-    "updatedAt": "2026-11-26T12:24:12.881Z"
+    "updatedAt": "2026-12-04T08:56:39.404Z"
   },
   "agents": {
     "texture": {
@@ -1137,69 +1137,6 @@
       "enabled": true,
       "focusNote": "Match musical instrumentation to the setting and place crisp SFX cues on physical action beats.",
       "status": "idle"
-    }
-  },
-  "qcReport": {
-    "generatedAt": "2026-12-02T09:35:36.159Z",
-    "passed": true,
-    "blockingErrorCount": 0,
-    "warningCount": 0,
-    "infoCount": 1,
-    "categories": [
-      {
-        "category": "scene",
-        "passed": true,
-        "errorCount": 0,
-        "warningCount": 0,
-        "infoCount": 0
-      },
-      {
-        "category": "camera",
-        "passed": true,
-        "errorCount": 0,
-        "warningCount": 0,
-        "infoCount": 0
-      },
-      {
-        "category": "animation",
-        "passed": true,
-        "errorCount": 0,
-        "warningCount": 0,
-        "infoCount": 1
-      },
-      {
-        "category": "video",
-        "passed": true,
-        "errorCount": 0,
-        "warningCount": 0,
-        "infoCount": 0
-      }
-    ],
-    "issues": [
-      {
-        "id": "anim-cartoon-cue-village",
-        "category": "animation",
-        "severity": "info",
-        "shotIndex": 3,
-        "shotId": "village",
-        "frame": 384,
-        "code": "CARTOON_EXAGGERATION_ALLOWED",
-        "cartoonExaggeration": true,
-        "message": "Shot \"Mockery: The Villagers Laugh\" uses intentional cartoon exaggeration (preserved without blocking QC).",
-        "timestampSec": 12.8,
-        "sceneIndex": 3,
-        "autoFixable": false
-      }
-    ],
-    "videoInspection": {
-      "checked": true,
-      "hasVideo": false,
-      "frameCountFound": 0,
-      "blackFrameSegments": 0,
-      "freezeSegments": 0,
-      "notes": [
-        "No rendered final.mp4 yet; plan & geometry validators ran directly on ShotPlan."
-      ]
     }
   }
 }

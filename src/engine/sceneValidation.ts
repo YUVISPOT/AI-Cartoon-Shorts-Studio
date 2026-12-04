@@ -294,6 +294,22 @@ export function analyzeSentenceVisuals(
     requiredVisuals.push('structure:flag');
   }
 
+  if (/\beiffel\s+tower\b|\brusting\s+tower\b|\btower\s+(?:would\s+be\s+sold|for\s+scrap|itself)\b|\bin\s+paris\b/i.test(narration)) {
+    structures.push('eiffel_tower');
+    minStructureCount += 1;
+    requiredVisuals.push('landmark:eiffel_tower');
+  }
+  if (/\bby\s+train\b|\btrain\s+to\b|\btrain\s+station\b|\blocomo/i.test(narration)) {
+    structures.push('train');
+    minStructureCount += 1;
+    requiredVisuals.push('landmark:train');
+  }
+  if (/\bhotel\b/i.test(narration)) {
+    structures.push('hotel_facade');
+    minStructureCount += 1;
+    requiredVisuals.push('landmark:hotel_facade');
+  }
+
   // Firearm / shooting detection
   if (FIREARM_RE.test(narration)) {
     const weaponProp = /\bmusket\b/i.test(narration)
@@ -923,12 +939,81 @@ export function repairShotWithVisualAnalysis(
     }
   }
 
-  // 6. Repair crowds / armies without the legacy 24-unit cap
+  // 6. Repair crowds / armies without deleting plan-authored crowds
   const totalCrowd = crowds.reduce((s, c) => s + Math.max(0, c.count || 0), 0);
-  if (biome === 'historic_street' || analysis.requiredVisuals.includes('crowd:marching_army') || analysis.requiredVisuals.includes('crowd:sidewalk_civilians')) {
+  const needsMarchingArmy = analysis.requiredVisuals.includes('crowd:marching_army');
+  const needsSidewalkCivilians = analysis.requiredVisuals.includes('crowd:sidewalk_civilians');
+
+  if (needsMarchingArmy) {
     if (totalCrowd < 60 || crowds.length < 2) {
-      crowds.length = 0;
-      crowds.push(...buildHistoricMarchCrowds(shot.index));
+      const marchCrowds = buildHistoricMarchCrowds(shot.index);
+      if (crowds.length === 0) {
+        crowds.push(...marchCrowds);
+      } else {
+        const hasSoldierArmy = crowds.some((c) => c.role === 'soldier' && (c.count || 0) >= 20);
+        if (!hasSoldierArmy) {
+          crowds.push(marchCrowds[0]);
+        }
+        if (needsSidewalkCivilians) {
+          if (!crowds.some((c) => c.side === 'left_sidewalk')) crowds.push(marchCrowds[1]);
+          if (!crowds.some((c) => c.side === 'right_sidewalk')) crowds.push(marchCrowds[2]);
+        }
+      }
+    }
+  } else if (needsSidewalkCivilians && biome === 'historic_street') {
+    const existingCivCount = crowds
+      .filter((c) => c.role === 'civilian')
+      .reduce((s, c) => s + Math.max(0, c.count || 0), 0);
+    const remaining = Math.max(0, 12 - existingCivCount);
+    if (remaining > 0) {
+      const leftCount = Math.ceil(remaining / 2);
+      const rightCount = Math.floor(remaining / 2);
+      if (leftCount > 0) {
+        crowds.push({
+          id: `civilians_left_ambient_${shot.index}`,
+          label: `Left Sidewalk Civilians (${leftCount})`,
+          faction: 'neutral',
+          role: 'civilian',
+          formation: 'line_sidewalk',
+          side: 'left_sidewalk',
+          scaleCategory: 'small_group',
+          count: leftCount,
+          originX: -5.9,
+          originZ: -4,
+          dirX: 1,
+          dirZ: 0,
+          rows: 1,
+          spacingX: 1.15,
+          spacingZ: 1.85,
+          mode: 'stand',
+          view: 'side',
+          prop: null,
+          expression: 'smile',
+        });
+      }
+      if (rightCount > 0) {
+        crowds.push({
+          id: `civilians_right_ambient_${shot.index}`,
+          label: `Right Sidewalk Civilians (${rightCount})`,
+          faction: 'neutral',
+          role: 'civilian',
+          formation: 'line_sidewalk',
+          side: 'right_sidewalk',
+          scaleCategory: 'small_group',
+          count: rightCount,
+          originX: 5.9,
+          originZ: -4,
+          dirX: -1,
+          dirZ: 0,
+          rows: 1,
+          spacingX: 1.15,
+          spacingZ: 1.85,
+          mode: 'stand',
+          view: 'side',
+          prop: null,
+          expression: 'smile',
+        });
+      }
     }
   } else if (analysis.requiredVisuals.includes('crowd:two_armies')) {
     if (crowds.length < 2) {
@@ -1085,6 +1170,12 @@ export function repairShotWithVisualAnalysis(
         sceneObjects.push({ id: `boulder_${shot.index}`, kind: 'boulder', x: anchorX + 2.6, z: anchorZ - 2.2, scale: 1.15 });
       } else if (st === 'table') {
         sceneObjects.push({ id: `table_${shot.index}`, kind: 'table', x: anchorX, z: anchorZ + 0.8, scale: 1.0 });
+      } else if (st === 'eiffel_tower') {
+        sceneObjects.push({ id: `eiffel_tower_${shot.index}`, kind: 'eiffel_tower', x: 0.4, z: -42, scale: 1.05 });
+      } else if (st === 'train') {
+        sceneObjects.push({ id: `train_${shot.index}`, kind: 'train', x: anchorX + 3.4, z: anchorZ - 2.6, scale: 0.72, rotY: Math.PI / 2 });
+      } else if (st === 'hotel_facade') {
+        sceneObjects.push({ id: `hotel_facade_${shot.index}`, kind: 'hotel_facade', x: -5.4, z: -2.2, scale: 0.9, rotY: 0.25 });
       }
     }
   }
@@ -1136,7 +1227,12 @@ export function repairShotWithVisualAnalysis(
     camStartPos[2] - camStartLook[2]
   );
 
-  if (biome === 'historic_street' && crowds.length >= 1) {
+  const totalCrowdAfter = crowds.reduce((s, c) => s + Math.max(0, c.count || 0), 0);
+  const angleText = (shot.cameraAngle || '').toLowerCase();
+  const hasCloseupOrMedAngle =
+    angleText.includes('close') || angleText.includes('medium') || /\bmcu\b/.test(angleText) || angleText.includes('two-shot') || angleText.includes('two shot');
+
+  if (biome === 'historic_street' && totalCrowdAfter >= 20 && !hasCloseupOrMedAngle) {
     if (startDist < 20 || camStartPos[1] < 5.5) {
       camStartLook = [0, 1.4, -12];
       camEndLook = [0, 1.4, -8];
@@ -1145,7 +1241,10 @@ export function repairShotWithVisualAnalysis(
       fovStart = Math.max(fovStart || 46, 46);
       fovEnd = isStatic ? fovStart : 44;
     }
-  } else if (analysis.cameraFraming === 'wide' && (analysis.minVehicleCount > 0 || analysis.minActorCount >= 5)) {
+  } else if (
+    analysis.cameraFraming === 'wide' &&
+    (analysis.minVehicleCount > 0 || analysis.minActorCount >= 12 || (analysis.minActorCount >= 5 && !hasCloseupOrMedAngle))
+  ) {
     if (startDist < 22 || (analysis.minVehicleCount > 0 && biome === 'island_coast' && camStartPos[1] < 9.5)) {
       if (analysis.minVehicleCount > 0 && biome === 'island_coast') {
         // Elevated 3/4 coastal angle looking across soldiers on shore toward separated broadside warships in open sea
@@ -1233,8 +1332,11 @@ export function repairShotWithVisualAnalysis(
 
   const sanitized = sanitizeShotSpec(repaired, characters, biome);
   const hasWarships = (sanitized.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
-  if (hasWarships || (biome === 'historic_street' && crowds.length >= 1)) {
-    return sanitized;
+  if (hasWarships || (totalCrowdAfter >= 20 && !angleText.includes('close'))) {
+    return {
+      ...sanitized,
+      shotType: 'wide',
+    };
   }
 
   const enforced = enforceShotCameraFraming({
@@ -1524,12 +1626,16 @@ export function diversifyPlanCameras(
     const hasPinnedAction = (cur.actors || []).some(
       (a) => a.action === 'shoot' || a.action === 'sign' || a.prop === 'document'
     );
+    const curCrowdTotal = (cur.crowds || []).reduce((sum, c) => sum + Math.max(0, c.count || 0), 0);
     const hasLargeFleetOrArmy =
       (cur.visualAnalysis?.minVehicleCount || 0) > 0 ||
       (cur.visualAnalysis?.minActorCount || 0) >= 5 ||
-      (cur.crowds?.length || 0) > 0;
+      curCrowdTotal >= 20;
 
-    if (idx > 0 && prev && !hasPinnedAction && !hasLargeFleetOrArmy && !isDeliberateWide) {
+    const keepAuthoredCloseup =
+      inferredShotType === 'closeup' || inferredShotType === 'extreme_closeup' || inferredShotType === 'reaction';
+
+    if (idx > 0 && prev && !hasPinnedAction && !hasLargeFleetOrArmy && !isDeliberateWide && !keepAuthoredCloseup) {
       const dPrev = Math.hypot(
         prev.camStartPos[0] - prev.camStartLook[0],
         prev.camStartPos[1] - prev.camStartLook[1],
@@ -1642,20 +1748,35 @@ export function diversifyPlanCameras(
       };
     }
 
-    // 4. Ensure smooth curved camVia arcs on orbital / dolly / pan shots
+    // 4. Ensure smooth curved camVia arcs on orbital / dolly / pan shots without breaking framing bounds
     if (!cur.camVia && cur.cameraMovement !== 'static' && CURVED_MOVES.has(cur.cameraMovement)) {
       const arcSign = idx % 2 === 0 ? 1 : -1;
-      const midX = (cur.camStartPos[0] + cur.camEndPos[0]) * 0.5 + arcSign * 0.85;
-      const midY = (cur.camStartPos[1] + cur.camEndPos[1]) * 0.5 + (cur.cameraMovement === 'aerial_reveal' ? 1.2 : 0.28);
-      const midZ = (cur.camStartPos[2] + cur.camEndPos[2]) * 0.5 + 0.45;
-      cur = sanitizeShotSpec(
-        {
-          ...cur,
-          camVia: [midX, midY, midZ],
-        },
-        characters,
-        biome
-      );
+      const midX = (cur.camStartPos[0] + cur.camEndPos[0]) * 0.5;
+      const midY = (cur.camStartPos[1] + cur.camEndPos[1]) * 0.5;
+      const midZ = (cur.camStartPos[2] + cur.camEndPos[2]) * 0.5;
+      const midLookX = (cur.camStartLook[0] + cur.camEndLook[0]) * 0.5;
+      const midLookY = (cur.camStartLook[1] + cur.camEndLook[1]) * 0.5;
+      const midLookZ = (cur.camStartLook[2] + cur.camEndLook[2]) * 0.5;
+      const baseD = Math.hypot(midX - midLookX, midZ - midLookZ) || 1;
+      const lateralOffset = arcSign * Math.min(0.65, baseD * 0.14);
+      const safeViaX =
+        biome === 'historic_street'
+          ? Math.max(-5.5, Math.min(5.5, midX + lateralOffset))
+          : midX + lateralOffset;
+      const gVia = groundAt(safeViaX, midZ, cur.terrainProgress ?? 0, biome);
+      const rawViaY =
+        cur.cameraMovement === 'aerial_reveal'
+          ? midY + 1.0
+          : Math.min(midY, midLookY - 0.05);
+      const safeViaY = Math.max(gVia + 0.45, rawViaY);
+      cur = {
+        ...cur,
+        camVia: [
+          Number(safeViaX.toFixed(2)),
+          Number(safeViaY.toFixed(2)),
+          Number(midZ.toFixed(2)),
+        ],
+      };
     }
 
     out.push(cur);

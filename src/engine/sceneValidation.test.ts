@@ -658,3 +658,32 @@ test('Stop-word character names ("The Pig") do not leak into unrelated sentences
     compileShotPlanFrameForShotIndex(baseShotsNoFlash, 1, 62).shot
   );
 });
+
+test('Stages landmark scene objects (eiffel_tower, train, hotel_facade) and caps whip blur to <=6 frames without blurring close-up frame 0', () => {
+  const analyses = analyzeScriptSentences([
+    'In 1925, Victor Lustig stood before the Eiffel Tower in Paris.',
+    'He invited six dealers to a fancy hotel.',
+    'He fled by train to Vienna.',
+  ]);
+  assert.ok(analyses[0].structures.includes('eiffel_tower'));
+  assert.ok(analyses[1].structures.includes('hotel_facade'));
+  assert.ok(analyses[2].structures.includes('train'));
+
+  const baseDemo = createPigWarDemoProject().shotPlan!;
+  const whipPlan: ShotPlan = {
+    ...baseDemo,
+    shots: [
+      { ...baseDemo.shots[0], id: 's0', index: 0, startFrame: 0, endFrame: 100, cameraMovement: 'whip_dramatic', transition: 'whip' },
+      { ...baseDemo.shots[1], id: 's1', index: 1, startFrame: 100, endFrame: 200, shotType: 'closeup', cameraAngle: 'Close-up', transition: 'whip' },
+    ],
+    totalFrames: 200,
+  };
+  let whipFrames = 0;
+  for (let f = 90; f <= 115; f++) {
+    const tr = resolveTransitionAtFrame(whipPlan, f);
+    if (tr && tr.mode === 'whip') whipFrames++;
+  }
+  assert.ok(whipFrames > 0 && whipFrames <= 6, `Expected 1..6 whip blur frames, got ${whipFrames}`);
+  assert.equal(resolveTransitionAtFrame(whipPlan, 100), null, 'Frame 0 of close-up must never be blurred by whip transition');
+});
+

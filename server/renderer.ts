@@ -698,17 +698,27 @@ export async function runProjectFrameReview(projectId: string): Promise<{
         i.code === 'FROZEN_SHOT' ||
         i.code === 'REPETITIVE_FRAMING' ||
         i.code === 'SUBJECT_TOO_SMALL' ||
+        i.code === 'SUBJECT_OUT_OF_FRAME' ||
         i.code === 'SUBJECT_NOT_IN_MIDDLE_THIRD' ||
         i.code === 'HORIZON_OUT_OF_LOWER_HALF' ||
         i.code === 'WALL_DOMINATES_FRAME' ||
         i.code === 'CAPTION_OVERLAPS_CHARACTER' ||
         i.code === 'HEAD_CUTOFF' ||
+        i.code === 'CAMERA_WALL_INTERSECTION' ||
         i.code === 'INSUFFICIENT_CAMERA_MOTION' ||
         i.code === 'CAMERA_STATIC_HOLD'
     )
   ) {
     project.shotPlan = autoRepairPlanIssues(project.shotPlan, report);
     report = reviewShotPlanFrames(project.shotPlan, project.timing);
+  }
+  const remainingErrors = report.issues.filter((i) => i.severity === 'error');
+  if (remainingErrors.length > 0) {
+    console.warn(
+      `[renderer:frame-review] ${projectId}: ${remainingErrors.length} error(s) remain after auto-repair: ${remainingErrors
+        .map((i) => `shot ${i.shotIndex}:${i.code}`)
+        .join(', ')}`
+    );
   }
   project.render = {
     ...project.render,
@@ -737,6 +747,14 @@ export async function startContactSheetJob(projectId: string, port = 3000): Prom
       prevVideoSize = initialProj.render.videoSizeBytes;
 
       const reviewed = await runProjectFrameReview(projectId);
+      const remainingErrors = reviewed.report.issues.filter((i) => i.severity === 'error');
+      if (remainingErrors.length > 0) {
+        throw new Error(
+          `Cannot start contact sheet: ${remainingErrors.length} unresolved frame review error(s) remain after auto-repair (${remainingErrors
+            .map((i) => `shot ${i.shotIndex}:${i.code}`)
+            .join(', ')}).`
+        );
+      }
       const project = reviewed.project;
       if (!project.shotPlan?.shots?.length) {
         throw new Error('Generate or load a Shot Plan first before creating a contact sheet.');
@@ -1639,6 +1657,14 @@ async function renderFramesAndMux(
   options?: { skipAutonomousQc?: boolean }
 ): Promise<void> {
   const reviewed = await runProjectFrameReview(projectId);
+  const remainingErrors = reviewed.report.issues.filter((i) => i.severity === 'error');
+  if (remainingErrors.length > 0) {
+    throw new Error(
+      `Cannot start render: ${remainingErrors.length} unresolved frame review error(s) remain after auto-repair (${remainingErrors
+        .map((i) => `shot ${i.shotIndex}:${i.code}`)
+        .join(', ')}).`
+    );
+  }
   const project = reviewed.project;
   if (!project || !project.shotPlan?.shots?.length) {
     throw new Error('Cannot render without a Shot Plan.');

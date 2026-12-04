@@ -65,7 +65,12 @@ import {
   smoother,
 } from './motion';
 import { chanEnd, groundAt } from './terrain';
-import { getActorWorldHeight, projectActorScreenBox, type Vec3 } from './cameraDirector';
+import {
+  getActorWorldHeight,
+  projectActorScreenBox,
+  resolveStoryShotType,
+  type Vec3,
+} from './cameraDirector';
 
 export { gaitFor };
 
@@ -1253,6 +1258,7 @@ export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransit
     return null;
   }
   const shots = plan.shots;
+  const fps = plan.fps || 30;
   for (let i = 0; i < shots.length - 1; i++) {
     const prevShot = shots[i];
     const nextShot = shots[i + 1];
@@ -1264,10 +1270,31 @@ export function resolveTransitionAtFrame(plan: ShotPlan, f: number): ShotTransit
     const durB = Math.max(1, nextEnd - boundary);
     const isWhip = nextShot.transition === 'whip' || nextShot.cameraMovement === 'whip_dramatic';
     const isGlide = !isWhip && nextShot.transition === 'glide';
-    const targetHalf = isWhip ? 3 : isGlide ? 14 : nextShot.flashAtStart || nextShot.isTwist ? 2 : 5;
-    const spanRatio = isGlide ? 0.42 : 0.3;
-    const pre = Math.min(targetHalf, Math.floor(durA * spanRatio));
-    const post = Math.min(targetHalf, Math.floor(durB * spanRatio));
+    const nextType = resolveStoryShotType(nextShot, plan.dialogue, fps);
+    const isNextCloseup =
+      nextType === 'closeup' ||
+      nextType === 'extreme_closeup' ||
+      nextType === 'reaction' ||
+      /\bclose(?:-|\s)?up\b/i.test(nextShot.cameraAngle || '');
+
+    let pre: number;
+    let post: number;
+    if (isWhip) {
+      // Whip transitions never exceed 6 frames total, and never blur the first frame of a close-up
+      if (isNextCloseup) {
+        pre = Math.min(6, Math.floor(durA * 0.3));
+        post = 0;
+      } else {
+        pre = Math.min(3, Math.floor(durA * 0.3));
+        post = Math.min(6 - pre, Math.min(3, Math.floor(durB * 0.3)));
+      }
+    } else {
+      const targetHalf = isGlide ? 14 : nextShot.flashAtStart || nextShot.isTwist ? 2 : 5;
+      const spanRatio = isGlide ? 0.42 : 0.3;
+      pre = Math.min(targetHalf, Math.floor(durA * spanRatio));
+      post = isNextCloseup ? 0 : Math.min(targetHalf, Math.floor(durB * spanRatio));
+    }
+
     if (pre < 1 && post < 1) continue;
     const tStart = boundary - pre;
     const tEnd = boundary + post;
@@ -1421,16 +1448,37 @@ export function compileShotPlanFrameForShotIndex(
     }
   }
 
-  // Optional gentle camera follow-tracking offset when followActorId or explicit travel is active
-  let followOffset: [number, number, number] | undefined;
+  // Pass current tracked actor target position & displacement so camera tracking honors followActorId without hijacking multi-actor authored shots
+  const isTrackingMove = shot.cameraMovement === 'tracking' || shot.cameraMovement === 'track_side';
   const followTarget = shot.followActorId
     ? resolvedPlacements.find((p) => p.resolvedId === shot.followActorId || p.act.characterId === shot.followActorId)
-    : resolvedPlacements.find((p) => p.travel.isMoving && p.travel.totalDist >= 0.4);
-  if (followTarget && followTarget.travel.totalDist >= 0.4) {
-    const dx = (followTarget.x - followTarget.travel.startX) * (shot.followActorId ? 0.55 : 0.25);
-    const dz = (followTarget.z - followTarget.travel.startZ) * (shot.followActorId ? 0.55 : 0.25);
-    followOffset = [dx, 0, dz];
-  }
+    : isTrackingMove && resolvedPlacements.length === 1
+    ? resolvedPlacements.find((p) => p.travel.isMoving && p.travel.totalDist >= 0.4)
+    : undefined;
+  const followTargetXZ: [number, number] | undefined = followTarget ? [followTarget.x, followTarget.z] : undefined;
+  const followDeltaXZ: [number, number] | undefined =
+    followTarget && followTarget.travel.totalDist >= 0.4
+      ? [followTarget.x - followTarget.travel.startX, followTarget.z - followTarget.travel.startZ]
+      : undefined;
+  const authoredLookSpan = Math.hypot(
+    shot.camEndLook[0] - shot.camStartLook[0],
+    shot.camEndLook[2] - shot.camStartLook[2]
+  );
+  const singleWalker =
+    !followTarget &&
+    shot.cameraMovement !== 'static' &&
+    authoredLookSpan < 0.35 &&
+    resolvedPlacements.length === 1 &&
+    resolvedPlacements[0].travel.isMoving
+      ? resolvedPlacements[0]
+      : undefined;
+  const followOffset: [number, number, number] | undefined = singleWalker
+    ? [
+        (singleWalker.x - singleWalker.travel.startX) * 0.25,
+        0,
+        (singleWalker.z - singleWalker.travel.startZ) * 0.25,
+      ]
+    : undefined;
 
   const energy = shot.energy || classifyShotEnergy(shot);
   const wordCues = extractShotWordCueEvents(shot, timing, fps);
@@ -1441,6 +1489,8 @@ export function compileShotPlanFrameForShotIndex(
     fps,
     biome,
     followOffset,
+    followTargetXZ,
+    followDeltaXZ,
     energy,
     wordCueFrames,
   });

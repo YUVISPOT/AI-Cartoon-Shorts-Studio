@@ -4100,6 +4100,159 @@ export class CartoonEngine {
       return g;
     }
 
+    if (obj.kind === 'eiffel_tower') {
+      const towerIron = this.objMat('eiffelIron', 0x3b3532, 'iron');
+      const towerTrim = this.objMat('eiffelTrim', 0x8a6d43, 'iron');
+      const beaconMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.35, 0.55) });
+      this.disposables.push(beaconMat);
+
+      const addBeam = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r0: number, r1: number, mat = towerIron) => {
+        const p0 = new THREE.Vector3(x0, y0, z0);
+        const p1 = new THREE.Vector3(x1, y1, z1);
+        const len = p0.distanceTo(p1);
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, len, 6), mat);
+        beam.position.copy(p0).lerp(p1, 0.5);
+        beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize());
+        g.add(beam);
+      };
+
+      const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      // Lower curved legs (base +-3.1 -> 1st deck +-1.55 at y=5.2) with X cross-braces
+      for (const [sx, sz] of corners) {
+        addBeam(sx * 3.1, 0, sz * 3.1, sx * 2.25, 2.6, sz * 2.25, 0.28, 0.22);
+        addBeam(sx * 2.25, 2.6, sz * 2.25, sx * 1.55, 5.2, sz * 1.55, 0.22, 0.17);
+        // Upper-mid tapered legs (1st deck -> 2nd deck +-0.9 at y=11.0)
+        addBeam(sx * 1.48, 5.3, sz * 1.48, sx * 0.9, 11.0, sz * 0.9, 0.16, 0.12);
+        // Spire lattice legs (2nd deck -> summit +-0.24 at y=20.2)
+        addBeam(sx * 0.84, 11.1, sz * 0.84, sx * 0.24, 20.2, sz * 0.24, 0.11, 0.055);
+      }
+
+      // Base perimeter arches + lattice diagonals on front/back & sides
+      for (let i = 0; i < 4; i++) {
+        const [xA, zA] = corners[i];
+        const [xB, zB] = corners[(i + 1) % 4];
+        // Decorative base arch girder
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.14, 6, 14, Math.PI), towerTrim);
+        arch.position.set((xA + xB) * 1.45, 0.2, (zA + zB) * 1.45);
+        arch.rotation.y = Math.atan2(zB - zA, xB - xA);
+        g.add(arch);
+        // Lower & mid X-bracing diagonals
+        addBeam(xA * 2.25, 2.6, zA * 2.25, xB * 1.55, 5.1, zB * 1.55, 0.06, 0.06);
+        addBeam(xB * 2.25, 2.6, zB * 2.25, xA * 1.55, 5.1, zA * 1.55, 0.06, 0.06);
+        addBeam(xA * 1.42, 5.5, zA * 1.42, xB * 0.95, 10.8, zB * 0.95, 0.05, 0.05);
+        addBeam(xB * 1.42, 5.5, zB * 1.42, xA * 0.95, 10.8, zA * 0.95, 0.05, 0.05);
+        // Spire horizontal collar rings
+        for (const ry of [13.8, 16.5, 18.8]) {
+          const t = (ry - 11.1) / 9.1;
+          const r = 0.84 * (1 - t) + 0.24 * t;
+          addBeam(xA * r, ry, zA * r, xB * r, ry, zB * r, 0.05, 0.05);
+        }
+      }
+
+      // Observation decks
+      const deck1 = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.42, 3.6), towerTrim);
+      deck1.position.set(0, 5.25, 0);
+      const deck2 = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.34, 2.15), towerTrim);
+      deck2.position.set(0, 11.0, 0);
+      const summitCap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.38, 1.35, 8), towerTrim);
+      summitCap.position.set(0, 20.85, 0);
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.06, 2.4, 6), towerIron);
+      antenna.position.set(0, 22.5, 0);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), beaconMat);
+      beacon.position.set(0, 21.55, 0);
+      g.add(deck1, deck2, summitCap, antenna, beacon);
+      this.addPropContactShadow(g, 6.8, 6.8);
+      markWorld(g);
+      return g;
+    }
+
+    if (obj.kind === 'train') {
+      const locoIron = this.objMat('trainIron', 0x1e293b, 'iron');
+      const cabPaint = this.objMat('trainCab', 0x1e3a5f, 'iron');
+      const trimRed = this.objMat('trainRed', 0x991b1b, 'iron');
+      const brassMat = this.objMat('trainBrass', 0xd97706, 'iron');
+      const coalMat = this.objMat('trainCoal', 0x0f172a, 'stone');
+      const lampGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.75, 1.45, 0.8) });
+      this.disposables.push(lampGlow);
+
+      // Chassis frame along Z (+Z front cowcatcher, -Z coal tender)
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.32, 5.8), locoIron);
+      frame.position.set(0, 0.56, 0);
+      const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 2.95, 12), locoIron);
+      boiler.rotation.x = Math.PI / 2;
+      boiler.position.set(0, 1.32, 1.05);
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.85, 10), locoIron);
+      stack.position.set(0, 2.15, 2.08);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), brassMat);
+      dome.position.set(0, 1.98, 1.0);
+      const headlamp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.24, 10), lampGlow);
+      headlamp.rotation.x = Math.PI / 2;
+      headlamp.position.set(0, 1.52, 2.58);
+      const cowcatcher = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.72, 4), trimRed);
+      cowcatcher.rotation.y = Math.PI / 4;
+      cowcatcher.rotation.x = Math.PI / 2;
+      cowcatcher.position.set(0, 0.48, 2.95);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.42, 1.25), cabPaint);
+      cab.position.set(0, 1.42, -0.82);
+      const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.14, 1.45), trimRed);
+      cabRoof.position.set(0, 2.18, -0.82);
+      const tender = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.05, 1.55), cabPaint);
+      tender.position.set(0, 1.22, -2.35);
+      const coal = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.3, 1.25), coalMat);
+      coal.position.set(0, 1.78, -2.35);
+      g.add(frame, boiler, stack, dome, headlamp, cowcatcher, cab, cabRoof, tender, coal);
+
+      for (const wz of [1.9, 0.75, -0.55, -2.2]) {
+        for (const wx of [-0.82, 0.82]) {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.14, 12), trimRed);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(wx, 0.38, wz);
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.18, 8), brassMat);
+          hub.rotation.z = Math.PI / 2;
+          hub.position.set(wx, 0.38, wz);
+          g.add(wheel, hub);
+        }
+      }
+      this.addPropContactShadow(g, 2.2, 6.2);
+      markWorld(g);
+      return g;
+    }
+
+    if (obj.kind === 'hotel_facade') {
+      const facadeMat = this.objMat('hotelWall', 0xe7d8be, 'stone', 'stone');
+      const mansardMat = this.objMat('hotelRoof', 0x334155, 'stone');
+      const awningMat = this.objMat('hotelAwning', 0x991b1b, 'fabric');
+      const goldTrim = this.objMat('hotelGold', 0xd97706, 'iron');
+      const winGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.35, 1.15, 0.75) });
+      this.disposables.push(winGlow);
+
+      const mainBlock = new THREE.Mesh(new THREE.BoxGeometry(6.0, 5.6, 2.6), facadeMat);
+      mainBlock.position.set(0, 2.8, 0);
+      const mansard = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.35, 2.8), mansardMat);
+      mansard.position.set(0, 6.15, 0);
+      const doorway = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 0.18), winGlow);
+      doorway.position.set(0, 1.1, 1.28);
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.24, 1.15), awningMat);
+      awning.position.set(0, 2.38, 1.72);
+      awning.rotation.x = 0.22;
+      const marquee = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 0.18), goldTrim);
+      marquee.position.set(0, 2.88, 1.36);
+      g.add(mainBlock, mansard, doorway, awning, marquee);
+
+      for (const wy of [3.95, 5.05]) {
+        for (const wx of [-1.85, 0, 1.85]) {
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.88, 0.1), winGlow);
+          pane.position.set(wx, wy, 1.31);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.22, 0.16), ironMat);
+          rail.position.set(wx, wy - 0.34, 1.38);
+          g.add(pane, rail);
+        }
+      }
+      this.addPropContactShadow(g, 6.4, 3.2);
+      markWorld(g);
+      return g;
+    }
+
     if (obj.kind === 'payphone') {
       const booth = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.1, 0.75), ironMat);
       booth.position.set(0, 1.05, 0);

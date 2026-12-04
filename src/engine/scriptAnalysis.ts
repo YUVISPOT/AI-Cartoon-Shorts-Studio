@@ -268,10 +268,13 @@ export function analyzeScriptEntities(
   if (/\bold car\b|\bcar parked\b|\bsedan\b/i.test(lower)) vehicles.push('car_sedan');
   if (/\bsheriff\b/i.test(lower)) vehicles.push('police_car');
   if (/\b(warship|ship|fleet)\b/i.test(lower)) vehicles.push('warship');
+  if (/\bby\s+train\b|\btrain\s+(?:to|station|car)\b|\blocomo/i.test(lower)) vehicles.push('train');
 
   const buildings: string[] = [];
   if (/\bgas station\b/i.test(lower)) buildings.push('gas_station');
   if (/\bhistoric city|streets|buildings\b/i.test(lower)) buildings.push('historic_building');
+  if (/\beiffel\s+tower\b/i.test(lower)) buildings.push('eiffel_tower');
+  if (/\bhotel\b/i.test(lower)) buildings.push('hotel_facade');
 
   for (const pat of CUSTOM_ITEM_PATTERNS) {
     if (pat.rx.test(lower)) {
@@ -452,6 +455,9 @@ export function derivePropSpecs(
     'warship',
     'gas_station',
     'historic_building',
+    'eiffel_tower',
+    'train',
+    'hotel_facade',
     'fuel_pump',
     'streetlight',
     'payphone',

@@ -322,7 +322,7 @@ export function measureShotHorizonAndWall(params: {
     (ob) => (ob.kind === 'biome_wall' || ob.kind === 'historic_building') && ob.height >= 1.8 && Math.max(ob.halfW, ob.halfD) >= 1.0
   );
   const tallObjects = extractSceneObjectObstacles(sceneObjects || []).filter(
-    (ob) => ob.height >= 1.8 && Math.max(ob.halfW, ob.halfD) >= 1.0
+    (ob) => ob.kind !== 'eiffel_tower' && ob.height >= 1.8 && Math.max(ob.halfW, ob.halfD) >= 1.0
   );
   const allWalls = [...staticWalls, ...tallObjects];
 
@@ -383,14 +383,29 @@ export function resolveStoryShotType(
 ): CameraShotType {
   if (shot.shotType) return shot.shotType;
 
+  const angle = (shot.cameraAngle || '').toLowerCase();
+  const actorCount = (shot.actors || []).length;
+  const crowdTotal = (shot.crowds || []).reduce((sum, c) => sum + Math.max(0, c.count || 0), 0);
+  const hasCloseupWording =
+    angle.includes('close') || angle.includes('extreme close') || angle.includes('detail');
+  const hasMediumWording =
+    /\bmcu\b/.test(angle) || angle.includes('medium') || angle.includes('two-shot') || angle.includes('two shot');
+  const hasCloseupOrMediumWording = hasCloseupWording || hasMediumWording;
+
+  // Authored close-up must win whenever there are 2 or fewer principal actors
+  if (hasCloseupWording && actorCount <= 2) {
+    return angle.includes('extreme close') ? 'extreme_closeup' : 'closeup';
+  }
+
   const isMassWideComposition =
-    (shot.crowds?.length || 0) > 0 ||
-    (shot.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat') ||
-    (shot.visualAnalysis?.cameraFraming === 'wide' &&
+    (crowdTotal >= 20 && !hasCloseupOrMediumWording) ||
+    (!hasCloseupOrMediumWording &&
+      (shot.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat')) ||
+    (!hasCloseupOrMediumWording &&
+      shot.visualAnalysis?.cameraFraming === 'wide' &&
       ((shot.visualAnalysis?.minActorCount || 0) >= 5 || (shot.visualAnalysis?.minVehicleCount || 0) > 0));
   if (isMassWideComposition) return 'wide';
 
-  const angle = (shot.cameraAngle || '').toLowerCase();
   if (/\bmcu\b/.test(angle) || angle.includes('medium')) return 'medium';
   if (angle.includes('establish') || angle.includes('aerial')) {
     return 'establishing';
@@ -491,9 +506,9 @@ function clampCamToBiomeBounds(pos: Vec3, biome: EnvironmentBiome, terrP: number
     cz = clamp(cz, -9.8, 19.5);
     cy = clamp(cy, 0.85, maxY);
   } else if (biome === 'historic_street') {
-    cx = clamp(cx, -3.6, 3.6);
+    cx = clamp(cx, -5.8, 5.8);
     cz = clamp(cz, -45, 28);
-    cy = clamp(cy, 1.0, 9.0);
+    cy = clamp(cy, 0.85, 9.0);
   } else {
     cx = clamp(cx, -75, 75);
     cz = clamp(cz, -70, 100);
@@ -767,8 +782,8 @@ function enforceKeyframeFraming(params: {
   });
 
   if (metrics.wallCoverageFraction > 0.38 || metrics.horizonScreenY < 0.5) {
-    const azOffsets = [0, 0.55, -0.55, 1.05, -1.05, 1.57, -1.57, 2.2, -2.2, Math.PI];
-    const distScales = [1.0, 1.25, 1.55];
+    const azOffsets = [0, 0.25, -0.25, 0.55, -0.55, 1.05, -1.05, 1.57, -1.57, 2.2, -2.2, Math.PI];
+    const distScales = [0.85, 1.0, 1.25, 1.55];
     const baseDist = Math.hypot(best.camPos[0] - best.camLook[0], best.camPos[2] - best.camLook[2]);
     let bestScore = Infinity;
 

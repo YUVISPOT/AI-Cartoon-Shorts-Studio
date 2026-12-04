@@ -201,6 +201,21 @@ export function extractSceneObjectObstacles(
         halfD = 3.2 * s;
         height = 10.5 * s;
         break;
+      case 'eiffel_tower':
+        halfW = 3.2 * s;
+        halfD = 3.2 * s;
+        height = 22.5 * s;
+        break;
+      case 'train':
+        halfW = 1.15 * s;
+        halfD = 3.2 * s;
+        height = 2.6 * s;
+        break;
+      case 'hotel_facade':
+        halfW = 3.2 * s;
+        halfD = 1.6 * s;
+        height = 6.2 * s;
+        break;
       case 'payphone':
       case 'trash_bin':
         halfW = 0.42 * s;
@@ -260,8 +275,8 @@ export function placeObjectCollisionFree(
   terrP = 0
 ): SceneObjectPlacement {
   const isWater = candidate.kind === 'warship' || candidate.kind === 'boat';
-  if (isWater) {
-    return { ...candidate, y: candidate.y ?? 0.05 };
+  if (isWater || candidate.kind === 'eiffel_tower') {
+    return { ...candidate, y: candidate.y ?? (isWater ? 0.05 : Number(groundAt(candidate.x, candidate.z, terrP, biome).toFixed(3))) };
   }
   const obstacles = [...getBiomeStaticObstacles(biome), ...extractSceneObjectObstacles(existingObjects)];
   const rad =

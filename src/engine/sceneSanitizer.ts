@@ -286,9 +286,9 @@ function avoidCameraObstacles(
       }
     }
   } else if (biome === 'historic_street') {
-    // Keep camera centered inside the open cobblestone boulevard canyon so BOTH sidewalks and facades frame cleanly
-    if (Math.abs(cx) > 2.2) {
-      cx = Math.sign(cx) * 1.9;
+    // Keep camera inside the open boulevard & sidewalk corridor (|x| <= 5.8, facades begin at |x| = 10)
+    if (Math.abs(cx) > 5.8) {
+      cx = Math.sign(cx) * 5.8;
     }
     cz = clamp(cz, -48, 30);
   }
@@ -318,9 +318,9 @@ function clampCameraPoint(
     cz = clamp(cz, -10.5, 20.5);
     cy = clamp(cy, 0.78, maxY);
   } else if (biome === 'historic_street') {
-    cx = clamp(cx, -4.2, 4.2);
+    cx = clamp(cx, -5.8, 5.8);
     cz = clamp(cz, -48, 30);
-    cy = clamp(cy, 1.4, 9.5);
+    cy = clamp(cy, 0.85, 9.5);
   } else if (biome === 'castle_cliff') {
     cx = clamp(cx, -45, 45);
     cz = clamp(cz, -16.2, 65);
@@ -359,8 +359,8 @@ function clampCameraPoint(
       cx = clamp(cx, -maxX, maxX);
       cz = clamp(cz, -10.5, 20.5);
     } else if (isCorridorBiome) {
-      cx = clamp(cx, -3.6, 3.6);
-      cy = clamp(cy, 2.2, 5.8);
+      cx = clamp(cx, -5.8, 5.8);
+      cy = clamp(cy, 0.9, 9.0);
       cz = clamp(cz, -42, 24);
     }
     [cx, cy, cz] = avoidCameraObstacles(cx, cy, cz, biome, terrP, targetLook);
@@ -373,8 +373,8 @@ function clampCameraPoint(
   }
 
   if (isCorridorBiome) {
-    cx = clamp(cx, -2.2, 2.2);
-    cy = clamp(cy, 2.4, 5.8);
+    cx = clamp(cx, -5.8, 5.8);
+    cy = clamp(cy, 0.9, 9.0);
     cz = clamp(cz, -42, 24);
   }
 
@@ -510,14 +510,18 @@ export function sanitizeShotSpec(
   }
 
   const angleStr = (shot.cameraAngle || '').toLowerCase();
+  const crowdTotal = (shot.crowds || []).reduce((sum, c) => sum + Math.max(0, c.count || 0), 0);
   const isCloseUp = angleStr.includes('close') || angleStr.includes('detail');
+  const isMedium = /\bmcu\b/.test(angleStr) || angleStr.includes('medium') || angleStr.includes('two-shot') || angleStr.includes('two shot');
   const isWide =
-    angleStr.includes('wide') ||
-    angleStr.includes('establish') ||
-    angleStr.includes('aerial') ||
-    angleStr.includes('panorama') ||
-    (shot.crowds?.length || 0) > 0 ||
-    (shot.sceneObjects || []).some((o) => o.kind === 'warship');
+    !isCloseUp &&
+    !isMedium &&
+    (angleStr.includes('wide') ||
+      angleStr.includes('establish') ||
+      angleStr.includes('aerial') ||
+      angleStr.includes('panorama') ||
+      crowdTotal >= 20 ||
+      (shot.sceneObjects || []).some((o) => o.kind === 'warship'));
 
   // Lower eye-level aim target for short quadrupeds; lift slightly for human close-ups and subtitle safe zone
   const LOW_SPECIES = new Set(['pig', 'frog', 'duck']);

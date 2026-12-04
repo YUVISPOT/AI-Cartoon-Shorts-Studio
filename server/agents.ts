@@ -823,7 +823,7 @@ Script: "${project.script}"
 Shots:
 ${summarizeShotsBrief(plan)}
 
-Select the best biome (or keep ${plan.biome} if optimal), configure atmospheric sliders, and populate/enrich sceneObjects[] on shots that benefit from foreground/midground landmarks (tree, lantern, boulder, crate, desk, document, tent, flag, boat, warship, cannon, sign, table). Keep objects within safe stage coordinates.`,
+Select the best biome (or keep ${plan.biome} if optimal), configure atmospheric sliders, and populate/enrich sceneObjects[] on shots that benefit from foreground/midground landmarks (eiffel_tower, hotel_facade, train, tree, lantern, boulder, crate, desk, document, tent, flag, boat, warship, cannon, sign, table). Keep objects within safe stage coordinates.`,
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
@@ -855,7 +855,7 @@ Select the best biome (or keep ${plan.biome} if optimal), configure atmospheric 
                             'flag', 'cannon', 'tree', 'crate', 'lantern', 'boulder', 'table', 'newspaper',
                             'sign', 'thermometer', 'train_track', 'shopping_cart', 'shelf', 'checkout_counter',
                             'door', 'chair', 'bench', 'pickup_item', 'gas_station', 'fuel_pump', 'car_sedan',
-                            'police_car', 'streetlight', 'historic_building', 'payphone', 'trash_bin',
+                            'police_car', 'streetlight', 'historic_building', 'eiffel_tower', 'train', 'hotel_facade', 'payphone', 'trash_bin',
                             'barricade', 'banner',
                           ],
                         },
