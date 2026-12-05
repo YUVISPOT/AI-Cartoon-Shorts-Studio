@@ -3489,12 +3489,28 @@ export class CartoonEngine {
     }
 
     if (obj.kind === 'newspaper') {
-      const tex = makeLabelTex(obj.label || 'BREAKING NEWS!', 'THE DAILY HERALD', '#f5f0e1', '#111827', '#27272a');
+      const isCarried = Boolean(obj.carriedByActorId);
+      const tex = makeLabelTex(
+        obj.label || 'PARIS DAILY CHRONICLE',
+        'THE DAILY HERALD',
+        '#f5f0e1',
+        '#111827',
+        '#27272a'
+      );
       const mat = new THREE.MeshLambertMaterial({ map: tex });
       this.disposables.push(mat);
-      const page = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 0.05), mat);
-      page.position.set(0, 1.15, 0);
-      g.add(page);
+      if (isCarried) {
+        const page = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.03), mat);
+        page.position.set(0, 0.06, 0);
+        g.add(page);
+      } else {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.92, 6), darkWood);
+        post.position.set(0, 0.46, 0);
+        const page = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.04), mat);
+        page.position.set(0, 0.96, 0);
+        g.add(post, page);
+        this.addPropContactShadow(g, 0.65, 0.45);
+      }
       markWorld(g);
       return g;
     }
@@ -4331,7 +4347,7 @@ export class CartoonEngine {
         obj.kind === 'custom_3d'
           ? `${obj.modelId || ''}:${obj.modelSpec?.styleSignature || ''}:${obj.modelSpec?.parts?.length || 0}`
           : '';
-      const key = `${obj.kind}:${obj.faction || 'neutral'}:${obj.imageUrl || ''}:${specSig}`;
+      const key = `${obj.kind}:${obj.faction || 'neutral'}:${obj.imageUrl || ''}:${obj.label || ''}:${obj.carriedByActorId ? '1' : '0'}:${specSig}`;
       let entry = this.sceneObjectGroups.get(id);
       if (!entry || entry.key !== key) {
         if (entry) {
@@ -4354,12 +4370,14 @@ export class CartoonEngine {
           entry.group.visible = false;
           continue;
         }
-        const handY = carrier.y + 0.94 * carrier.s;
+        const yMult = obj.kind === 'newspaper' ? 0.88 : 0.94;
+        const latMult = obj.kind === 'newspaper' ? 0.48 : 0.38;
+        const handY = carrier.y + yMult * carrier.s;
         let hx = carrier.x;
         let hz = carrier.z;
         if (carrier.kind === 'front') {
-          hx += this._camR.x * (0.38 * carrier.s) - this._camF.x * 0.16;
-          hz += this._camR.z * (0.38 * carrier.s) - this._camF.z * 0.16;
+          hx += this._camR.x * (latMult * carrier.s) - this._camF.x * 0.16;
+          hz += this._camR.z * (latMult * carrier.s) - this._camF.z * 0.16;
         } else {
           hx += carrier.dir[0] * (0.44 * carrier.s) - this._camF.x * 0.14;
           hz += carrier.dir[1] * (0.44 * carrier.s) - this._camF.z * 0.14;
@@ -4461,46 +4479,50 @@ export class CartoonEngine {
     const soldierHat: CharacterOutfit['hat'] =
       faction === 'german' ? 'pickelhaube' : faction === 'british' ? 'shako' : 'kepi';
     const civBodies = ['#4e5d52', '#8c3b3b', '#3b526b', '#7a5c3e'];
-    const civHats: CharacterOutfit['hat'][] = ['flat_cap', 'none', 'fedora', 'straw_hat'];
+    const effectiveRole: CompiledInstancedCrowdGroup['role'] =
+      role === 'civilian' || role === 'worker' || role === 'noble' || faction === 'neutral'
+        ? 'civilian'
+        : role;
+    const isSoldier = effectiveRole === 'soldier';
+    const civHats: CharacterOutfit['hat'][] = ['fedora', 'none', 'straw_hat', 'tophat'];
 
     const pen = new Pen(ctx);
     const tileScale = 0.44;
     for (let r = 0; r < rows; r++) {
-      const outfit: CharacterOutfit =
-        role === 'soldier'
-          ? {
-              ...soldierBase,
-              jacket: soldierBodies[r % soldierBodies.length],
-              skin: skinTones[r % skinTones.length],
-              hair: hairTones[r % hairTones.length],
-              hat: soldierHat,
-              moustache: r % 2 === 0 ? hairTones[r % hairTones.length] : undefined,
-            }
-          : r % 2 === 0
-          ? {
-              ...civMaleBase,
-              jacket: civBodies[r % civBodies.length],
-              skin: skinTones[r % skinTones.length],
-              hair: hairTones[r % hairTones.length],
-              hat: civHats[r],
-            }
-          : {
-              ...civFemBase,
-              jacket: civBodies[r % civBodies.length],
-              skin: skinTones[r % skinTones.length],
-              hair: hairTones[r % hairTones.length],
-              hat: civHats[r],
-            };
+      const outfit: CharacterOutfit = isSoldier
+        ? {
+            ...soldierBase,
+            jacket: soldierBodies[r % soldierBodies.length],
+            skin: skinTones[r % skinTones.length],
+            hair: hairTones[r % hairTones.length],
+            hat: soldierHat,
+            moustache: r % 2 === 0 ? hairTones[r % hairTones.length] : undefined,
+          }
+        : r % 2 === 0
+        ? {
+            ...civMaleBase,
+            jacket: civBodies[r % civBodies.length],
+            skin: skinTones[r % skinTones.length],
+            hair: hairTones[r % hairTones.length],
+            hat: civHats[r],
+          }
+        : {
+            ...civFemBase,
+            jacket: civBodies[r % civBodies.length],
+            skin: skinTones[r % skinTones.length],
+            hair: hairTones[r % hairTones.length],
+            hat: civHats[r],
+          };
 
       for (let c = 0; c < cols; c++) {
         const tx = c * tileW;
         const ty = r * tileH;
         const opts: Record<string, unknown> =
           c < 4
-            ? { mode: 'walk', gait: c * 0.25, ...(role === 'soldier' ? { rifle: 1 } : {}) }
+            ? { mode: 'walk', gait: c * 0.25, ...(isSoldier ? { rifle: 1 } : {}) }
             : c === 4
-            ? { mode: 'stand', ...(role === 'soldier' ? { rifle: 1 } : { armR: 'chest' }) }
-            : { mode: 'stand', armR: role === 'soldier' ? 'up' : 'wave', wave: 0.45, ...(role === 'soldier' ? { rifle: 1 } : {}) };
+            ? { mode: 'stand', ...(isSoldier ? { rifle: 1 } : { armR: 'chest' }) }
+            : { mode: 'stand', armR: isSoldier ? 'up' : 'wave', wave: 0.45, ...(isSoldier ? { rifle: 1 } : {}) };
 
         ctx.save();
         ctx.beginPath();
@@ -4628,10 +4650,14 @@ export class CartoonEngine {
     const usedKeys = new Set<string>();
     const byKey = new Map<string, { role: CompiledInstancedCrowdGroup['role']; faction: CompiledInstancedCrowdGroup['faction']; list: CompiledInstancedCrowdGroup[] }>();
     for (const grp of groups) {
-      const k = `${grp.role}:${grp.faction}`;
+      const effectiveRole: CompiledInstancedCrowdGroup['role'] =
+        grp.role === 'civilian' || grp.role === 'worker' || grp.role === 'noble' || grp.faction === 'neutral'
+          ? 'civilian'
+          : grp.role;
+      const k = `${effectiveRole}:${grp.faction}`;
       let bucket = byKey.get(k);
       if (!bucket) {
-        bucket = { role: grp.role, faction: grp.faction, list: [] };
+        bucket = { role: effectiveRole, faction: grp.faction, list: [] };
         byKey.set(k, bucket);
       }
       bucket.list.push(grp);

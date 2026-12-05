@@ -10,7 +10,18 @@ import type {
   ShotPlan,
   ShotSpec,
 } from '../shared/types';
-import { computeDirectedCameraForShot, enforceShotCameraFraming, resolveStoryShotType } from './cameraDirector';
+import {
+  LANDMARK_OBJECT_KINDS,
+  computeDirectedCameraForShot,
+  computeLandmarkHeadLineOffset,
+  computeScreenBoxOverlapFraction,
+  enforceShotCameraFraming,
+  getActorWorldHeight,
+  projectActorScreenBox,
+  projectSceneObjectScreenBox,
+  resolveStoryShotType,
+  type Vec3,
+} from './cameraDirector';
 import { buildHistoricMarchCrowds } from './crowdSystem';
 import { getBiomeStageAnchor, sanitizeActorPosition, sanitizeShotSpec } from './sceneSanitizer';
 import { placeObjectCollisionFree } from './worldModules';
@@ -718,7 +729,335 @@ export function validateShotVisualCompleteness(
   };
 }
 
+const HEADLINE_STOP_WORDS = new Set([
+  'in', 'a', 'an', 'the', 'named', 'read', 'reads', 'reading', 'newspaper', 'newspapers',
+  'papers', 'paper', 'said', 'it', 'was', 'were', 'is', 'are', 'and', 'to', 'for', 'about',
+  'that', 'this', 'again', 'on', 'of', 'with', 'at', 'by', 'from', 'into', 'as', 'his', 'her',
+  'he', 'she', 'they', 'their', 'him', 'them', 'man', 'con', 'one', 'then', 'came', 'back',
+  'try', 'closeup', 'close', 'up', 'medium', 'wide', 'establishing', 'shot', 'reacting',
+  'headline', 'breaking', 'news',
+]);
+
+export function deriveNewspaperHeadline(shot: Partial<ShotSpec>): string {
+  const existing = (shot.sceneObjects || []).find((o) => o.kind === 'newspaper')?.label?.trim();
+  if (existing && !/breaking\s*news/i.test(existing)) {
+    return existing.toUpperCase().slice(0, 28);
+  }
+  const source = (shot.narration || shot.sceneDescription || shot.title || '').trim();
+  const rawTokens = source
+    .replace(/[^a-zA-Z0-9\s'-]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const picked: string[] = [];
+  for (const tok of rawTokens) {
+    const clean = tok.toLowerCase().replace(/^'+|'+$/g, '');
+    if (clean.length < 2 || HEADLINE_STOP_WORDS.has(clean)) continue;
+    if (!picked.includes(tok.toUpperCase())) {
+      picked.push(tok.toUpperCase());
+    }
+    if (picked.length >= 4) break;
+  }
+  if (picked.length >= 2) {
+    return picked.join(' ').slice(0, 28);
+  }
+  const fallbackTitle = (shot.title || 'DAILY EDITION').trim().toUpperCase();
+  if (!/breaking\s*news/i.test(fallbackTitle) && fallbackTitle.length > 0) {
+    return fallbackTitle.slice(0, 28);
+  }
+  return 'PARIS DAILY EDITION';
+}
+
+const NON_OCCLUDING_KINDS = new Set<SceneObjectKind>([
+  'train_track',
+  'potato_patch',
+  'crops',
+  'eiffel_tower',
+  'historic_building',
+  'hotel_facade',
+  'warship',
+  'boat',
+  'gas_station',
+  'streetlight',
+]);
+
+export function resolveSceneObjectsForShotFraming(
+  shot: ShotSpec,
+  characters: ReadonlyArray<CharacterDef>,
+  biome: EnvironmentBiome
+): ShotSpec {
+  const objs = (shot.sceneObjects || []).map((o) => ({ ...o }));
+  if (objs.length === 0) return shot;
+
+  const actors = (shot.actors || []).map((a) => ({ ...a }));
+  const charById = new Map(characters.map((c) => [c.id, c]));
+  const terrP = shot.terrainProgress ?? 0;
+  const shotType = resolveStoryShotType(shot);
+  const isCloseupOrMedium =
+    shotType === 'closeup' ||
+    shotType === 'extreme_closeup' ||
+    shotType === 'reaction' ||
+    shotType === 'medium' ||
+    shotType === 'two_shot' ||
+    shotType === 'ots';
+
+  const primaryIdx = actors.findIndex(
+    (a) => a.characterId === shot.speakerId || a.characterId === shot.followActorId
+  );
+  const primary = actors[primaryIdx >= 0 ? primaryIdx : 0];
+  const headline = deriveNewspaperHeadline(shot);
+
+  for (let idx = 0; idx < objs.length; idx++) {
+    const o = objs[idx];
+    if (!o.id) o.id = `${o.kind}_${shot.index}_${idx}`;
+
+    // Item 3b: newspaper headline & prop/beside placement
+    if (o.kind === 'newspaper') {
+      if (!o.label || /breaking\s*news/i.test(o.label)) {
+        o.label = headline;
+      }
+      if (
+        primary &&
+        !primary.heldObjectId &&
+        primary.action !== 'shoot' &&
+        primary.action !== 'sign' &&
+        primary.prop !== 'document' &&
+        primary.prop !== 'quill'
+      ) {
+        primary.heldObjectId = o.id;
+        o.carriedByActorId = primary.characterId;
+        o.x = Number((primary.x + 0.48).toFixed(2));
+        o.z = Number(primary.z.toFixed(2));
+      } else if (primary && Math.hypot(o.x - primary.x, o.z - primary.z) < 0.85) {
+        o.x = Number((primary.x + (o.x >= primary.x ? 0.95 : -0.95)).toFixed(2));
+      }
+    }
+
+    // Ensure seats (bench/chair) for sitting actors are behind actor center so backrest never hides actor
+    if (o.kind === 'bench' || o.kind === 'chair') {
+      const sitter = actors.find(
+        (a) => a.mode === 'sit' && Math.hypot(a.x - o.x, a.z - o.z) < 1.35
+      );
+      if (sitter && o.z >= sitter.z - 0.14) {
+        o.x = sitter.x;
+        o.z = Number((sitter.z - 0.24).toFixed(2));
+      }
+    }
+  }
+
+  // Item 3a: in close-ups & mediums, no non-seat foreground scene object may cover > 15% of principal actors' screen boxes
+  if (isCloseupOrMedium && primary) {
+    const actorHelpers = actors.map((act) => {
+      const ch = charById.get(act.characterId);
+      return {
+        act,
+        h: getActorWorldHeight(ch?.outfit?.species, act.mode, ch?.outfit?.build, act.scale ?? 1),
+        endX: act.moveToX ?? act.x,
+        endZ: act.moveToZ ?? act.z,
+      };
+    });
+
+    const maxOverlapForObject = (candObj: SceneObjectPlacement): number => {
+      let maxOv = 0;
+      for (const ah of actorHelpers) {
+        const poses: Array<{ pos: Vec3; look: Vec3; fov: number; ax: number; az: number }> = [
+          { pos: shot.camStartPos, look: shot.camStartLook, fov: shot.fovStart || 40, ax: ah.act.x, az: ah.act.z },
+          { pos: shot.camEndPos, look: shot.camEndLook, fov: shot.fovEnd || 38, ax: ah.endX, az: ah.endZ },
+        ];
+        for (const pose of poses) {
+          const agy = groundAt(pose.ax, pose.az, terrP, biome);
+          const actorBox = projectActorScreenBox({
+            id: ah.act.characterId,
+            x: pose.ax,
+            groundY: agy,
+            z: pose.az,
+            height: ah.h,
+            camPos: pose.pos,
+            camLook: pose.look,
+            fovDeg: pose.fov,
+            aspect: 9 / 16,
+            rollDeg: shot.rollDeg || 0,
+          });
+          const ogy = groundAt(candObj.x, candObj.z, terrP, biome);
+          const objBox = projectSceneObjectScreenBox({
+            id: candObj.id || candObj.kind,
+            obj: candObj,
+            groundY: ogy,
+            camPos: pose.pos,
+            camLook: pose.look,
+            fovDeg: pose.fov,
+            aspect: 9 / 16,
+            rollDeg: shot.rollDeg || 0,
+            carrier: candObj.carriedByActorId
+              ? {
+                  x: pose.ax,
+                  y: agy,
+                  z: pose.az,
+                  scale: ah.act.scale ?? 1,
+                  kind: ah.act.view || 'front',
+                  dir: [ah.act.dirX ?? 0, ah.act.dirZ ?? 1],
+                }
+              : undefined,
+          });
+          if (objBox.inFrame && objBox.minDepth <= actorBox.depth + 0.25) {
+            maxOv = Math.max(maxOv, computeScreenBoxOverlapFraction(objBox, actorBox));
+          }
+        }
+      }
+      return maxOv;
+    };
+
+    const fdx = shot.camStartLook[0] - shot.camStartPos[0];
+    const fdz = shot.camStartLook[2] - shot.camStartPos[2];
+    const fl = Math.hypot(fdx, fdz) || 1;
+    const fx = fdx / fl;
+    const fz = fdz / fl;
+    const rx = -fz;
+    const rz = fx;
+    const maxAbsX = biome === 'historic_street' ? 5.4 : biome === 'supermarket' ? 4.8 : 12;
+
+    for (let idx = 0; idx < objs.length; idx++) {
+      const o = objs[idx];
+      if (NON_OCCLUDING_KINDS.has(o.kind) || o.carriedByActorId) continue;
+      if (
+        (o.kind === 'bench' || o.kind === 'chair') &&
+        actors.some((a) => a.mode === 'sit' && o.z <= a.z - 0.14 && Math.hypot(a.x - o.x, a.z - o.z) < 1.35)
+      ) {
+        continue;
+      }
+
+      let curOv = maxOverlapForObject(o);
+      if (curOv <= 0.15) continue;
+
+      const signPref = o.x >= primary.x ? 1 : -1;
+      const candidates: Array<[number, number]> = [];
+      const baseSpan = o.kind === 'desk' || o.kind === 'table' ? [1.35, 1.65, 1.95, 2.25] : [0.95, 1.25, 1.6, 2.0];
+      for (const dist of baseSpan) {
+        for (const sgn of [signPref, -signPref]) {
+          candidates.push([
+            Math.max(-maxAbsX, Math.min(maxAbsX, primary.x + rx * (sgn * dist))),
+            primary.z + rz * (sgn * dist) + 0.1,
+          ]);
+        }
+      }
+      // Also test placing behind the primary actor along forward vector
+      candidates.push([
+        Math.max(-maxAbsX, Math.min(maxAbsX, primary.x + rx * signPref * 0.9)),
+        primary.z + fz * 1.15,
+      ]);
+
+      let bestCand = { x: o.x, z: o.z, ov: curOv };
+      for (const [cx, cz] of candidates) {
+        const testObj = { ...o, x: Number(cx.toFixed(2)), z: Number(cz.toFixed(2)) };
+        const ov = maxOverlapForObject(testObj);
+        if (ov < bestCand.ov - 1e-4) {
+          bestCand = { x: testObj.x, z: testObj.z, ov };
+          if (ov <= 0.15) break;
+        }
+      }
+      o.x = bestCand.x;
+      o.z = bestCand.z;
+    }
+  }
+
+  // Item 5: Keep landmarks (eiffel_tower, historic_building, hotel_facade, gas_station) >= 2.5m sideways from primary actor's head line
+  if (primary) {
+    const sampleCamAt = (t: number): [number, number] => {
+      const s = shot.camStartPos || [0, 2, 16];
+      const e = shot.camEndPos || s;
+      if (shot.camVia) {
+        const omt = 1 - t;
+        return [
+          omt * omt * s[0] + 2 * omt * t * shot.camVia[0] + t * t * e[0],
+          omt * omt * s[2] + 2 * omt * t * shot.camVia[2] + t * t * e[2],
+        ];
+      }
+      return [s[0] + (e[0] - s[0]) * t, s[2] + (e[2] - s[2]) * t];
+    };
+    const sampleActorAt = (t: number): [number, number] => [
+      primary.x + ((primary.moveToX ?? primary.x) - primary.x) * t,
+      primary.z + ((primary.moveToZ ?? primary.z) - primary.z) * t,
+    ];
+    const minSidewaysClearance = (lx: number, lz: number): number => {
+      let minSide = Infinity;
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        const { along, sideways } = computeLandmarkHeadLineOffset([lx, lz], sampleActorAt(t), sampleCamAt(t));
+        if (along > 0) {
+          minSide = Math.min(minSide, Math.abs(sideways));
+        }
+      }
+      return minSide;
+    };
+
+    for (const o of objs) {
+      if (!LANDMARK_OBJECT_KINDS.has(o.kind)) continue;
+      const curMin = minSidewaysClearance(o.x, o.z);
+      if (curMin >= 2.6) continue;
+
+      const corridorMaxX =
+        o.kind === 'eiffel_tower' && biome === 'historic_street'
+          ? 6.4
+          : biome === 'historic_street'
+          ? 9.2
+          : 16.0;
+      const candidates: Array<{ x: number; z: number; minSide: number; penalty: number }> = [];
+      const maxSteps = Math.floor(corridorMaxX * 2);
+      for (let step = 6; step <= maxSteps; step++) {
+        const mag = step * 0.5;
+        for (const sgn of [1, -1]) {
+          const cx = Number((sgn * mag).toFixed(2));
+          if (Math.abs(cx) > corridorMaxX) continue;
+          const minSide = minSidewaysClearance(cx, o.z);
+          candidates.push({
+            x: cx,
+            z: o.z,
+            minSide,
+            penalty: Math.abs(cx - o.x) * 0.15 + Math.abs(cx) * 0.05,
+          });
+        }
+      }
+      // Fallback: also allow shifting deeper in Z if horizontal corridor doesn't give >= 2.8m across sweeps
+      if (!candidates.some((c) => c.minSide >= 2.8)) {
+        for (const dz of [-12, -22, 10]) {
+          const cz = o.z + dz;
+          for (const sgn of [1, -1]) {
+            const cx = Number((sgn * corridorMaxX).toFixed(2));
+            const minSide = minSidewaysClearance(cx, cz);
+            candidates.push({
+              x: cx,
+              z: cz,
+              minSide,
+              penalty: 5 + Math.abs(dz) * 0.1,
+            });
+          }
+        }
+      }
+
+      const passing = candidates.filter((c) => c.minSide >= 2.8);
+      if (passing.length > 0) {
+        passing.sort((a, b) => a.penalty - b.penalty);
+        o.x = passing[0].x;
+        o.z = passing[0].z;
+      } else if (candidates.length > 0) {
+        candidates.sort((a, b) => b.minSide - a.minSide || a.penalty - b.penalty);
+        if (candidates[0].minSide > curMin) {
+          o.x = candidates[0].x;
+          o.z = candidates[0].z;
+        }
+      }
+    }
+  }
+
+  return {
+    ...shot,
+    actors,
+    sceneObjects: objs,
+  };
+}
+
 function defaultSoldierOutfitForFaction(faction?: 'american' | 'british' | 'german' | 'neutral') {
+  if (faction === 'neutral') {
+    return { jacket: '#4e5d52', pants: '#2c2520', hat: 'flat_cap' as const, rifle: false };
+  }
   if (faction === 'british') {
     return { jacket: '#b91c1c', pants: '#e2e8f0', hat: 'shako_tall' as const, belt: '#f8fafc', rifle: true };
   }
@@ -1171,7 +1510,7 @@ export function repairShotWithVisualAnalysis(
       } else if (st === 'table') {
         sceneObjects.push({ id: `table_${shot.index}`, kind: 'table', x: anchorX, z: anchorZ + 0.8, scale: 1.0 });
       } else if (st === 'eiffel_tower') {
-        sceneObjects.push({ id: `eiffel_tower_${shot.index}`, kind: 'eiffel_tower', x: 0.4, z: -42, scale: 1.05 });
+        sceneObjects.push({ id: `eiffel_tower_${shot.index}`, kind: 'eiffel_tower', x: 3.8, z: -42, scale: 1.05 });
       } else if (st === 'train') {
         sceneObjects.push({ id: `train_${shot.index}`, kind: 'train', x: anchorX + 3.4, z: anchorZ - 2.6, scale: 0.72, rotY: Math.PI / 2 });
       } else if (st === 'hotel_facade') {
@@ -1357,9 +1696,13 @@ export function repairShotWithVisualAnalysis(
     if (finalEndPos[2] < minZ) finalEndPos = [finalEndPos[0], finalEndPos[1], minZ];
   }
 
-  return {
+  const resolvedShot: ShotSpec = {
     ...sanitized,
     shotType: enforced.shotType,
+    cameraAngle:
+      enforced.shotType === 'ots' && sanitized.shotType !== 'ots'
+        ? 'Over-the-shoulder shot'
+        : sanitized.cameraAngle,
     camStartPos: finalStartPos,
     camStartLook: enforced.camStartLook,
     camEndPos: finalEndPos,
@@ -1368,6 +1711,7 @@ export function repairShotWithVisualAnalysis(
     fovEnd: enforced.fovEnd,
     actors: enforced.actors || sanitized.actors,
   };
+  return resolveSceneObjectsForShotFraming(resolvedShot, characters, biome);
 }
 
 /**
@@ -1738,6 +2082,10 @@ export function diversifyPlanCameras(
       cur = {
         ...cur,
         shotType: enforced.shotType,
+        cameraAngle:
+          enforced.shotType === 'ots' && cur.shotType !== 'ots'
+            ? 'Over-the-shoulder shot'
+            : cur.cameraAngle,
         camStartPos: nextStartPos,
         camStartLook: enforced.camStartLook,
         camEndPos: nextEndPos,
@@ -1779,7 +2127,7 @@ export function diversifyPlanCameras(
       };
     }
 
-    out.push(cur);
+    out.push(resolveSceneObjectsForShotFraming(cur, characters, biome));
   }
 
   return out;

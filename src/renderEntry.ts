@@ -12,7 +12,7 @@ import {
   SPRITE_SHEET_COLS,
   SPRITE_SHEET_ROWS,
 } from './shared/pipeline';
-import { buildSubtitleChunks, getSubtitleAtFrame } from './shared/timing';
+import { buildSubtitleChunks, captionStyleForPlan, getSubtitleAtFrame } from './shared/timing';
 import type { CharacterOutfit, Project, SpriteSheetCellCoord } from './shared/types';
 
 export interface SpriteBakeOptions {
@@ -315,7 +315,12 @@ async function boot() {
     }
 
     const fps = project.shotPlan.fps || 30;
-    const chunks = buildSubtitleChunks(project.timing, project.shotPlan.shots, fps);
+    const chunks = buildSubtitleChunks(
+      project.timing,
+      project.shotPlan.shots,
+      fps,
+      captionStyleForPlan({ artDirection: project.shotPlan.artDirection })
+    );
     const chunkSafeZones =
       !disableSubtitles && chunks.length
         ? computeSubtitleChunkSafeZones(project.shotPlan, chunks, fps, project.timing, w / h)

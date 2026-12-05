@@ -9,7 +9,7 @@ import { computeContactSheetGrid, type ContactSheetGrid } from '../src/shared/co
 import { diffSceneCache } from '../src/shared/pipeline';
 import { planFrameRenderIndices, type RenderFrameStep } from '../src/shared/renderSpeed';
 import { resolveAutoProduceRenderTarget, type AutoProduceRenderTarget } from '../src/shared/renderTarget';
-import { buildSubtitleChunks } from '../src/shared/timing';
+import { buildSubtitleChunks, captionStyleForPlan } from '../src/shared/timing';
 import type {
   BlenderRenderConfig,
   EnvironmentBiome,
@@ -183,7 +183,12 @@ export function computeRenderSignature(
   resolution: string
 ): RenderCacheMeta {
   const fps = shotPlan.fps || 30;
-  const chunks = buildSubtitleChunks(timing, shotPlan.shots, fps);
+  const chunks = buildSubtitleChunks(
+    timing,
+    shotPlan.shots,
+    fps,
+    captionStyleForPlan({ artDirection: shotPlan.artDirection })
+  );
   const words = timing?.words || [];
   const segments = timing?.segments || [];
 

@@ -54,8 +54,11 @@ export function compileInstancedCrowdGroup(
   terrP: number
 ): CompiledInstancedCrowdGroup {
   const count = Math.max(1, Math.min(400, Math.round(cr.count || 1)));
-  const role: CompiledInstancedCrowdGroup['role'] = cr.role || 'soldier';
   const faction: CompiledInstancedCrowdGroup['faction'] = cr.faction || 'neutral';
+  const rawRole: CompiledInstancedCrowdGroup['role'] =
+    cr.role || (faction === 'neutral' ? 'civilian' : 'soldier');
+  const role: CompiledInstancedCrowdGroup['role'] =
+    faction === 'neutral' && rawRole === 'soldier' ? 'civilian' : rawRole;
   const mode: CompiledInstancedCrowdGroup['mode'] = cr.mode || (role === 'soldier' ? 'march' : 'stand');
 
   const isSidewalkLine = cr.formation === 'line_sidewalk' || cr.side === 'left_sidewalk' || cr.side === 'right_sidewalk';
@@ -143,13 +146,15 @@ export function compileInstancedCrowdGroup(
     });
   }
 
+  const isNonSoldier = role !== 'soldier' || faction === 'neutral';
+  const rawProp = cr.prop === undefined ? (isNonSoldier ? null : 'rifle') : cr.prop;
   return {
     id: cr.id || `crowd_${groupIdx}`,
     label: cr.label,
     role,
     faction,
     mode,
-    prop: cr.prop ?? (role === 'soldier' ? 'rifle' : null),
+    prop: isNonSoldier && rawProp === 'rifle' ? null : rawProp,
     members,
   };
 }

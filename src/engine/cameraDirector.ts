@@ -280,6 +280,246 @@ export function projectActorScreenBox(params: {
   };
 }
 
+export interface SceneObjectScreenBox {
+  id: string;
+  kind: SceneObjectPlacement['kind'];
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  minDepth: number;
+  maxDepth: number;
+  centerDepth: number;
+  inFrame: boolean;
+}
+
+export function getSceneObjectLocalBounds(obj: SceneObjectPlacement): {
+  halfW: number;
+  minY: number;
+  maxY: number;
+  halfD: number;
+} {
+  const s = Number.isFinite(obj.scale) && (obj.scale ?? 1) > 0 ? (obj.scale as number) : 1;
+  switch (obj.kind) {
+    case 'newspaper':
+      return obj.carriedByActorId
+        ? { halfW: 0.21 * s, minY: -0.09 * s, maxY: 0.21 * s, halfD: 0.03 * s }
+        : { halfW: 0.28 * s, minY: 0.0, maxY: 1.17 * s, halfD: 0.06 * s };
+    case 'document':
+      return { halfW: 0.55 * s, minY: 0.72 * s, maxY: 1.05 * s, halfD: 0.65 * s };
+    case 'desk':
+    case 'table':
+      return { halfW: 1.1 * s, minY: 0, maxY: 1.02 * s, halfD: 0.55 * s };
+    case 'crate':
+      return { halfW: 0.48 * s, minY: 0, maxY: 0.96 * s, halfD: 0.48 * s };
+    case 'chair':
+      return { halfW: 0.30 * s, minY: 0, maxY: 0.98 * s, halfD: 0.28 * s };
+    case 'bench':
+      return { halfW: 0.95 * s, minY: 0, maxY: 0.94 * s, halfD: 0.32 * s };
+    case 'sign':
+      return { halfW: 0.92 * s, minY: 0, maxY: 2.68 * s, halfD: 0.1 * s };
+    case 'lantern':
+      return { halfW: 0.24 * s, minY: 0, maxY: 2.38 * s, halfD: 0.24 * s };
+    case 'streetlight':
+      return { halfW: 0.22 * s, minY: 0, maxY: 4.6 * s, halfD: 0.22 * s };
+    case 'pickup_item':
+      return { halfW: 0.22 * s, minY: 0, maxY: 0.35 * s, halfD: 0.22 * s };
+    case 'eiffel_tower':
+      return { halfW: 3.1 * s, minY: 0, maxY: 22.5 * s, halfD: 3.1 * s };
+    default: {
+      const obs = extractSceneObjectObstacles([obj])[0];
+      return {
+        halfW: obs ? obs.halfW : 0.65 * s,
+        minY: 0,
+        maxY: obs ? obs.height : 1.2 * s,
+        halfD: obs ? obs.halfD : 0.65 * s,
+      };
+    }
+  }
+}
+
+export function projectSceneObjectScreenBox(params: {
+  id: string;
+  obj: SceneObjectPlacement;
+  groundY: number;
+  camPos: Vec3;
+  camLook: Vec3;
+  fovDeg?: number;
+  aspect?: number;
+  rollDeg?: number;
+  carrier?: {
+    x: number;
+    y: number;
+    z: number;
+    scale: number;
+    kind: 'front' | 'side';
+    dir: [number, number];
+  };
+}): SceneObjectScreenBox {
+  const {
+    id,
+    obj,
+    groundY,
+    camPos,
+    camLook,
+    fovDeg = 40,
+    aspect = 9 / 16,
+    rollDeg = 0,
+    carrier,
+  } = params;
+
+  const bounds = getSceneObjectLocalBounds(obj);
+  let baseX = obj.x;
+  let baseY = obj.y ?? groundY;
+  let baseZ = obj.z;
+  let rotY = obj.rotY ?? 0;
+
+  if (obj.carriedByActorId && carrier) {
+    const fdx = camLook[0] - camPos[0];
+    const fdz = camLook[2] - camPos[2];
+    const fl = Math.hypot(fdx, fdz) || 1;
+    const camFx = fdx / fl;
+    const camFz = fdz / fl;
+    const camRx = -camFz;
+    const camRz = camFx;
+    const latMult = obj.kind === 'newspaper' ? 0.48 : 0.38;
+    const yMult = obj.kind === 'newspaper' ? 0.88 : 0.94;
+    baseY = carrier.y + yMult * carrier.scale;
+    if (carrier.kind === 'front') {
+      baseX = carrier.x + camRx * (latMult * carrier.scale) - camFx * 0.16;
+      baseZ = carrier.z + camRz * (latMult * carrier.scale) - camFz * 0.16;
+    } else {
+      const dl = Math.hypot(carrier.dir[0], carrier.dir[1]) || 1;
+      const dx = carrier.dir[0] / dl;
+      const dz = carrier.dir[1] / dl;
+      baseX = carrier.x + dx * (0.44 * carrier.scale) - camFx * 0.14;
+      baseZ = carrier.z + dz * (0.44 * carrier.scale) - camFz * 0.14;
+    }
+    rotY = Math.atan2(camPos[0] - baseX, camPos[2] - baseZ);
+  }
+
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  let minDepth = Infinity;
+  let maxDepth = -Infinity;
+
+  for (const lx of [-bounds.halfW, bounds.halfW]) {
+    for (const ly of [bounds.minY, bounds.maxY]) {
+      for (const lz of [-bounds.halfD, bounds.halfD]) {
+        const wx = baseX + lx * c + lz * s;
+        const wy = baseY + ly;
+        const wz = baseZ - lx * s + lz * c;
+        const p = projectPointToNdc([wx, wy, wz], camPos, camLook, fovDeg, aspect, rollDeg);
+        minDepth = Math.min(minDepth, p.depth);
+        maxDepth = Math.max(maxDepth, p.depth);
+        if (p.depth > 0.18) {
+          const sx = (p.x + 1) * 0.5;
+          const sy = (1 - p.y) * 0.5;
+          x0 = Math.min(x0, sx);
+          x1 = Math.max(x1, sx);
+          y0 = Math.min(y0, sy);
+          y1 = Math.max(y1, sy);
+        }
+      }
+    }
+  }
+
+  const centerP = projectPointToNdc(
+    [baseX, baseY + (bounds.minY + bounds.maxY) * 0.5, baseZ],
+    camPos,
+    camLook,
+    fovDeg,
+    aspect,
+    rollDeg
+  );
+
+  const valid = Number.isFinite(x0) && Number.isFinite(y0) && maxDepth > 0.25 && x1 > 0 && x0 < 1 && y1 > 0 && y0 < 1;
+  return {
+    id,
+    kind: obj.kind,
+    x0: valid ? x0 : -1,
+    y0: valid ? y0 : -1,
+    x1: valid ? x1 : -1,
+    y1: valid ? y1 : -1,
+    minDepth,
+    maxDepth,
+    centerDepth: centerP.depth,
+    inFrame: valid,
+  };
+}
+
+export function computeScreenBoxOverlapFraction(
+  occluder: { x0: number; y0: number; x1: number; y1: number; inFrame?: boolean },
+  target: { x0: number; y0: number; x1: number; y1: number; inFrame?: boolean }
+): number {
+  if (occluder.inFrame === false || target.inFrame === false) return 0;
+  const tx0 = clamp(target.x0, 0, 1);
+  const ty0 = clamp(target.y0, 0, 1);
+  const tx1 = clamp(target.x1, 0, 1);
+  const ty1 = clamp(target.y1, 0, 1);
+  const targetArea = Math.max(0, tx1 - tx0) * Math.max(0, ty1 - ty0);
+  if (targetArea <= 1e-6) return 0;
+
+  const ox0 = clamp(occluder.x0, 0, 1);
+  const oy0 = clamp(occluder.y0, 0, 1);
+  const ox1 = clamp(occluder.x1, 0, 1);
+  const oy1 = clamp(occluder.y1, 0, 1);
+  const ix = Math.max(0, Math.min(tx1, ox1) - Math.max(tx0, ox0));
+  const iy = Math.max(0, Math.min(ty1, oy1) - Math.max(ty0, oy0));
+  return clamp((ix * iy) / targetArea, 0, 1);
+}
+
+export const LANDMARK_OBJECT_KINDS = new Set<SceneObjectPlacement['kind']>([
+  'eiffel_tower',
+  'historic_building',
+  'hotel_facade',
+  'gas_station',
+]);
+
+export function computeLandmarkHeadLineOffset(
+  landmarkPos: readonly [number, number],
+  actorPos: readonly [number, number],
+  camPos: readonly [number, number]
+): { along: number; sideways: number } {
+  const dx = actorPos[0] - camPos[0];
+  const dz = actorPos[1] - camPos[1];
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-4) {
+    return {
+      along: landmarkPos[1] - actorPos[1],
+      sideways: landmarkPos[0] - actorPos[0],
+    };
+  }
+  const fx = dx / len;
+  const fz = dz / len;
+  const rx = -fz;
+  const rz = fx;
+  const lx = landmarkPos[0] - actorPos[0];
+  const lz = landmarkPos[1] - actorPos[1];
+  return {
+    along: lx * fx + lz * fz,
+    sideways: lx * rx + lz * rz,
+  };
+}
+
+export function isBoxWithinMargin(
+  box: Pick<ActorScreenBox, 'x0' | 'y0' | 'x1' | 'y1' | 'inFrame'>,
+  margin = 0.05
+): boolean {
+  return (
+    box.inFrame &&
+    box.x0 >= margin &&
+    box.x1 <= 1 - margin &&
+    box.y0 >= margin &&
+    box.y1 <= 1 - margin
+  );
+}
+
 export function measureShotHorizonAndWall(params: {
   camPos: Vec3;
   camLook: Vec3;
@@ -392,10 +632,18 @@ export function resolveStoryShotType(
     /\bmcu\b/.test(angle) || angle.includes('medium') || angle.includes('two-shot') || angle.includes('two shot');
   const hasCloseupOrMediumWording = hasCloseupWording || hasMediumWording;
 
+  const isAuthoredOts = angle.includes('over-the-shoulder') || /\bots\b/.test(angle);
+  const isAuthoredTwoShot =
+    (angle.includes('two-shot') || angle.includes('two shot') || angle.includes('2-shot')) &&
+    actorCount >= 2 &&
+    !isAuthoredOts;
+
   // Authored close-up must win whenever there are 2 or fewer principal actors
   if (hasCloseupWording && actorCount <= 2) {
     return angle.includes('extreme close') ? 'extreme_closeup' : 'closeup';
   }
+  if (isAuthoredOts) return 'ots';
+  if (isAuthoredTwoShot) return 'two_shot';
 
   const isMassWideComposition =
     (crowdTotal >= 20 && !hasCloseupOrMediumWording) ||
@@ -414,7 +662,6 @@ export function resolveStoryShotType(
   if (angle.includes('extreme close')) return 'extreme_closeup';
   if (angle.includes('low angle') || angle.includes('low-angle')) return 'low_angle';
   if (angle.includes('high angle') || angle.includes('high-angle') || angle.includes('overhead')) return 'high_angle';
-  if (angle.includes('over-the-shoulder') || angle.includes('ots')) return 'ots';
   if (angle.includes('reaction')) return 'reaction';
   if (angle.includes('close')) return 'closeup';
 
@@ -997,6 +1244,400 @@ export function enforceShotCameraFraming(params: {
 
   const updPrimary = actors[primaryIdx] || primary;
   const updSecondary = actors.find((_, idx) => idx !== primaryIdx);
+
+  // Two-shot 9:16 safe-margin enforcement (>= 5% margin on both principals); switch to OTS if unable to fit cleanly
+  if (shotType === 'two_shot' && updSecondary && !isAerial) {
+    const chSec = charById.get(updSecondary.characterId);
+    const secHeight = getActorWorldHeight(
+      chSec?.outfit?.species,
+      updSecondary.mode,
+      chSec?.outfit?.build,
+      updSecondary.scale ?? 1
+    );
+    const twoBounds = getShotFramingBounds('two_shot');
+    const maxBiomeDist = getBiomeMaxDist(biome);
+    const minEyeClear = Math.min(0.85, Math.max(0.32, actorHeight * 0.44));
+
+    const checkTwoShotPose = (
+      pose: KeyframePose,
+      pPos: [number, number],
+      sPos: [number, number]
+    ): boolean => {
+      const pGy = groundAt(pPos[0], pPos[1], terrP, biome);
+      const sGy = groundAt(sPos[0], sPos[1], terrP, biome);
+      const camGy = groundAt(pose.camPos[0], pose.camPos[2], terrP, biome);
+      if (pose.camPos[1] < camGy + minEyeClear) return false;
+      const pBox = projectActorScreenBox({
+        id: updPrimary.characterId,
+        x: pPos[0],
+        groundY: pGy,
+        z: pPos[1],
+        height: actorHeight,
+        camPos: pose.camPos,
+        camLook: pose.camLook,
+        fovDeg: pose.fov,
+        aspect,
+        rollDeg: 0,
+      });
+      const sBox = projectActorScreenBox({
+        id: updSecondary.characterId,
+        x: sPos[0],
+        groundY: sGy,
+        z: sPos[1],
+        height: secHeight,
+        camPos: pose.camPos,
+        camLook: pose.camLook,
+        fovDeg: pose.fov,
+        aspect,
+        rollDeg: 0,
+      });
+      if (!isBoxWithinMargin(pBox, 0.05) || !isBoxWithinMargin(sBox, 0.05)) return false;
+      if (pBox.heightFraction < twoBounds.minHeight - 0.005 || pBox.heightFraction > twoBounds.maxHeight) {
+        return false;
+      }
+      if (sBox.heightFraction < 0.25 || sBox.heightFraction > 0.85) return false;
+      if (computeScreenBoxOverlapFraction(pBox, sBox) >= 0.65) return false;
+      const m = measureShotHorizonAndWall({
+        camPos: pose.camPos,
+        camLook: pose.camLook,
+        fovDeg: pose.fov,
+        aspect,
+        biome,
+        terrP,
+        focusGroundY: pGy,
+        sceneObjects: shot.sceneObjects,
+      });
+      return m.horizonScreenY >= 0.5 && m.wallCoverageFraction <= 0.38;
+    };
+
+    const solveTwoShotKeyframe = (
+      pPos: [number, number],
+      sPos: [number, number],
+      prefPose: KeyframePose
+    ): KeyframePose | null => {
+      if (checkTwoShotPose(prefPose, pPos, sPos)) return prefPose;
+
+      const midX = (pPos[0] + sPos[0]) * 0.5;
+      const midZ = (pPos[1] + sPos[1]) * 0.5;
+      const gyMid = groundAt(midX, midZ, terrP, biome);
+      const sx = sPos[0] - pPos[0];
+      const sz = sPos[1] - pPos[1];
+      const sep = Math.hypot(sx, sz);
+      const pairAz = Math.atan2(sx, sz);
+      const prefAz = Math.atan2(prefPose.camPos[0] - midX, prefPose.camPos[2] - midZ);
+      // Normal perpendiculars to pair line plus oblique 3/4 angles
+      const baseAzList = [
+        pairAz + Math.PI * 0.5,
+        pairAz - Math.PI * 0.5,
+        pairAz + 1.05,
+        pairAz - 1.05,
+        pairAz + Math.PI + 1.05,
+        pairAz + Math.PI - 1.05,
+        pairAz + 0.72,
+        pairAz - 0.72,
+        pairAz + Math.PI + 0.72,
+        pairAz + Math.PI - 0.72,
+        prefAz,
+      ];
+      // Order angles closest to authored prefAz first
+      baseAzList.sort((a, b) => Math.abs(Math.sin((a - prefAz) * 0.5)) - Math.abs(Math.sin((b - prefAz) * 0.5)));
+
+      const dists = [4.0, 4.6, 5.2, 5.8, 6.5, 7.2, 8.2].filter((d) => d <= maxBiomeDist);
+      const fovs = [54, 50, 46, 42];
+      let bestCand: { pose: KeyframePose; score: number } | null = null;
+
+      for (const tryFov of fovs) {
+        for (const candDist of dists) {
+          if (sep < 0.8 && candDist > 6.0) continue;
+          for (const testAz of baseAzList) {
+            const rawCamX = midX + Math.sin(testAz) * candDist;
+            const rawCamZ = midZ + Math.cos(testAz) * candDist;
+            const camG = groundAt(rawCamX, rawCamZ, terrP, biome);
+            const lookY = gyMid + actorHeight * 0.54;
+            const eyeY = clamp(lookY - 0.08, camG + minEyeClear, gyMid + actorHeight * 0.75);
+            const candPos = clampCamToBiomeBounds([rawCamX, eyeY, rawCamZ], biome, terrP);
+            const candLook: Vec3 = [midX, Math.max(lookY, candPos[1] + 0.06), midZ];
+            const candPose: KeyframePose = {
+              camPos: candPos.map((v) => Number(v.toFixed(2))) as Vec3,
+              camLook: candLook.map((v) => Number(v.toFixed(2))) as Vec3,
+              fov: tryFov,
+            };
+            if (!checkTwoShotPose(candPose, pPos, sPos)) continue;
+            const pBox = projectActorScreenBox({
+              id: updPrimary.characterId,
+              x: pPos[0],
+              groundY: groundAt(pPos[0], pPos[1], terrP, biome),
+              z: pPos[1],
+              height: actorHeight,
+              camPos: candPose.camPos,
+              camLook: candPose.camLook,
+              fovDeg: candPose.fov,
+              aspect,
+            });
+            const sBox = projectActorScreenBox({
+              id: updSecondary.characterId,
+              x: sPos[0],
+              groundY: groundAt(sPos[0], sPos[1], terrP, biome),
+              z: sPos[1],
+              height: secHeight,
+              camPos: candPose.camPos,
+              camLook: candPose.camLook,
+              fovDeg: candPose.fov,
+              aspect,
+            });
+            const marginScore = Math.min(pBox.x0, 1 - pBox.x1, sBox.x0, 1 - sBox.x1);
+            const azPenalty = Math.abs(Math.sin((testAz - prefAz) * 0.5)) * 0.25;
+            const score = marginScore - azPenalty;
+            if (!bestCand || score > bestCand.score) {
+              bestCand = { pose: candPose, score };
+            }
+          }
+          if (bestCand) return bestCand.pose;
+        }
+      }
+      return null;
+    };
+
+    const startP: [number, number] = [updPrimary.x, updPrimary.z];
+    const startS: [number, number] = [updSecondary.x, updSecondary.z];
+    const endP: [number, number] = [updPrimary.moveToX ?? updPrimary.x, updPrimary.moveToZ ?? updPrimary.z];
+    const endS: [number, number] = [updSecondary.moveToX ?? updSecondary.x, updSecondary.moveToZ ?? updSecondary.z];
+
+    const solvedStart = solveTwoShotKeyframe(startP, startS, startRes);
+    const baseEndPref: KeyframePose = {
+      camPos: shot.cameraMovement === 'static' ? [...startRes.camPos] as Vec3 : (shot.camEndPos as Vec3),
+      camLook: shot.cameraMovement === 'static' ? [...startRes.camLook] as Vec3 : (shot.camEndLook as Vec3),
+      fov: shot.fovEnd || startRes.fov,
+    };
+    const solvedEnd =
+      shot.cameraMovement === 'static'
+        ? solvedStart
+        : solveTwoShotKeyframe(
+            endP,
+            endS,
+            solvedStart
+              ? {
+                  camPos: [
+                    solvedStart.camPos[0] * 0.9 + endP[0] * 0.05 + endS[0] * 0.05,
+                    solvedStart.camPos[1],
+                    solvedStart.camPos[2] - 0.5,
+                  ],
+                  camLook: [(endP[0] + endS[0]) * 0.5, solvedStart.camLook[1], (endP[1] + endS[1]) * 0.5],
+                  fov: Math.max(40, solvedStart.fov - 2),
+                }
+              : baseEndPref
+          );
+
+    if (solvedStart && solvedEnd) {
+      return {
+        shotType: 'two_shot',
+        focusSubjectId: updPrimary.characterId,
+        camStartPos: solvedStart.camPos,
+        camStartLook: solvedStart.camLook,
+        camEndPos: shot.cameraMovement === 'static' ? ([...solvedStart.camPos] as Vec3) : solvedEnd.camPos,
+        camEndLook: shot.cameraMovement === 'static' ? ([...solvedStart.camLook] as Vec3) : solvedEnd.camLook,
+        fovStart: solvedStart.fov,
+        fovEnd: shot.cameraMovement === 'static' ? solvedStart.fov : solvedEnd.fov,
+        actors,
+      };
+    }
+
+    // Cannot fit both actors with >= 5% margin in 9:16 -> switch to over-the-shoulder (OTS)
+    const otsDirected = computeDirectedCameraForShot({
+      shot: {
+        ...shot,
+        actors,
+        shotType: 'ots',
+        cameraAngle: 'Over-the-shoulder shot',
+      },
+      defaultBiome: biome,
+      dialogue,
+      characters,
+      fps,
+      aspect,
+    });
+    return {
+      ...otsDirected,
+      shotType: 'ots',
+      actors: otsDirected.actors || actors,
+    };
+  }
+
+  // OTS framing: keep primary cleanly within 5% margin & >= 35% height while framing secondary's foreground shoulder on edge
+  if (shotType === 'ots' && updSecondary && !isAerial) {
+    const chSec = charById.get(updSecondary.characterId);
+    const secHeight = getActorWorldHeight(
+      chSec?.outfit?.species,
+      updSecondary.mode,
+      chSec?.outfit?.build,
+      updSecondary.scale ?? 1
+    );
+    const otsBounds = getShotFramingBounds('ots');
+    const maxBiomeDist = getBiomeMaxDist(biome);
+    const minEyeClear = Math.min(0.85, Math.max(0.32, actorHeight * 0.44));
+
+    const solveOtsKeyframe = (
+      pPos: [number, number],
+      sPos: [number, number],
+      preferAz?: number,
+      preferFov?: number
+    ): { pose: KeyframePose; az: number } | null => {
+      const pGy = groundAt(pPos[0], pPos[1], terrP, biome);
+      const sx = sPos[0] - pPos[0];
+      const sz = sPos[1] - pPos[1];
+      const pairAz = Math.atan2(sx, sz);
+      const candAzList = preferAz !== undefined
+        ? [preferAz, preferAz + 0.05, preferAz - 0.05, 0.28, 0.22, -0.28, -0.22, 0.34, -0.34, 0.16, -0.16]
+        : [
+            0.28,
+            0.22,
+            0.34,
+            -0.28,
+            -0.22,
+            -0.34,
+            pairAz + 0.4,
+            pairAz - 0.4,
+            0.16,
+            -0.16,
+            Math.PI + 0.28,
+            Math.PI - 0.28,
+          ];
+      const lerps = [0.35, 0.28, 0.42, 0.18, 0.0];
+      const fovs = preferFov ? [preferFov, 52, 54, 48, 44] : [52, 54, 48, 44];
+      const dists = [4.6, 4.2, 5.0, 3.8, 5.5].filter((d) => d <= maxBiomeDist);
+
+      let best: { pose: KeyframePose; az: number; score: number } | null = null;
+      for (const tryFov of fovs) {
+        for (const lerp of lerps) {
+          for (const testAz of candAzList) {
+            for (const d of dists) {
+              const lx = pPos[0] * (1 - lerp) + sPos[0] * lerp;
+              const lz = pPos[1] * (1 - lerp) + sPos[1] * lerp;
+              const rawCamX = lx + Math.sin(testAz) * d;
+              const rawCamZ = lz + Math.cos(testAz) * d;
+              const camG = groundAt(rawCamX, rawCamZ, terrP, biome);
+              const lookY = pGy + actorHeight * 0.56;
+              const eyeY = clamp(lookY - 0.08, camG + minEyeClear, pGy + actorHeight * 0.76);
+              const candPos = clampCamToBiomeBounds([rawCamX, eyeY, rawCamZ], biome, terrP);
+              const candLook: Vec3 = [lx, Math.max(lookY, candPos[1] + 0.06), lz];
+              const pose: KeyframePose = {
+                camPos: candPos.map((v) => Number(v.toFixed(2))) as Vec3,
+                camLook: candLook.map((v) => Number(v.toFixed(2))) as Vec3,
+                fov: tryFov,
+              };
+              const pBox = projectActorScreenBox({
+                id: updPrimary.characterId,
+                x: pPos[0],
+                groundY: pGy,
+                z: pPos[1],
+                height: actorHeight,
+                camPos: pose.camPos,
+                camLook: pose.camLook,
+                fovDeg: pose.fov,
+                aspect,
+              });
+              if (!isBoxWithinMargin(pBox, 0.05)) continue;
+              if (pBox.heightFraction < otsBounds.minHeight - 0.005 || pBox.heightFraction > otsBounds.maxHeight) {
+                continue;
+              }
+              const sGy = groundAt(sPos[0], sPos[1], terrP, biome);
+              const sBox = projectActorScreenBox({
+                id: updSecondary.characterId,
+                x: sPos[0],
+                groundY: sGy,
+                z: sPos[1],
+                height: secHeight,
+                camPos: pose.camPos,
+                camLook: pose.camLook,
+                fovDeg: pose.fov,
+                aspect,
+              });
+              const ov = computeScreenBoxOverlapFraction(sBox, pBox);
+              if (ov >= 0.35) continue;
+              const m = measureShotHorizonAndWall({
+                camPos: pose.camPos,
+                camLook: pose.camLook,
+                fovDeg: pose.fov,
+                aspect,
+                biome,
+                terrP,
+                focusGroundY: pGy,
+                sceneObjects: shot.sceneObjects,
+              });
+              if (m.horizonScreenY < 0.5 || m.wallCoverageFraction > 0.38) continue;
+
+              const hasFgShoulder =
+                sBox.depth > 0.4 &&
+                sBox.depth < pBox.depth - 0.1 &&
+                sBox.x0 < 0.96 &&
+                sBox.x1 > 0.04;
+              const sCx = (sBox.x0 + sBox.x1) * 0.5;
+              const pCx = (pBox.x0 + pBox.x1) * 0.5;
+              const edgeMiss = sCx >= pCx ? Math.max(0, sBox.x0 - 0.88) : Math.max(0, 0.12 - sBox.x1);
+              const shoulderEdgeScore = hasFgShoulder
+                ? 2.0 - ov * 2.0 - edgeMiss * 2.5
+                : 0;
+              const marginBonus = Math.min(0.10, pBox.x0, 1 - pBox.x1) * 2.0;
+              const azDiff = preferAz !== undefined ? Math.abs(testAz - preferAz) * 0.5 : 0;
+              const score = shoulderEdgeScore + marginBonus + pBox.heightFraction * 0.5 - m.wallCoverageFraction * 0.4 - azDiff;
+              if (!best || score > best.score) {
+                best = { pose, az: testAz, score };
+              }
+            }
+          }
+          const foundBest = best as { pose: KeyframePose; az: number; score: number } | null;
+          if (foundBest && foundBest.score >= 2.05) return { pose: foundBest.pose, az: foundBest.az };
+        }
+      }
+      const finalBest = best as { pose: KeyframePose; az: number; score: number } | null;
+      return finalBest ? { pose: finalBest.pose, az: finalBest.az } : null;
+    };
+
+    const startP: [number, number] = [updPrimary.x, updPrimary.z];
+    const startS: [number, number] = [updSecondary.x, updSecondary.z];
+    const endP: [number, number] = [updPrimary.moveToX ?? updPrimary.x, updPrimary.moveToZ ?? updPrimary.z];
+    const endS: [number, number] = [updSecondary.moveToX ?? updSecondary.x, updSecondary.moveToZ ?? updSecondary.z];
+
+    const otsStart = solveOtsKeyframe(startP, startS);
+    if (otsStart) {
+      if (shot.cameraMovement === 'static') {
+        return {
+          shotType: 'ots',
+          focusSubjectId: updPrimary.characterId,
+          camStartPos: otsStart.pose.camPos,
+          camStartLook: otsStart.pose.camLook,
+          camEndPos: [...otsStart.pose.camPos] as Vec3,
+          camEndLook: [...otsStart.pose.camLook] as Vec3,
+          fovStart: otsStart.pose.fov,
+          fovEnd: otsStart.pose.fov,
+          actors,
+        };
+      }
+      const otsEnd = solveOtsKeyframe(endP, endS, otsStart.az, Math.max(44, otsStart.pose.fov - 3));
+      const finalEnd: KeyframePose = otsEnd
+        ? otsEnd.pose
+        : {
+            camPos: [
+              Number((otsStart.pose.camPos[0] * 0.94 + endP[0] * 0.06).toFixed(2)),
+              otsStart.pose.camPos[1],
+              Number((otsStart.pose.camPos[2] - 0.35).toFixed(2)),
+            ],
+            camLook: otsStart.pose.camLook,
+            fov: Math.max(40, otsStart.pose.fov - 2),
+          };
+      return {
+        shotType: 'ots',
+        focusSubjectId: updPrimary.characterId,
+        camStartPos: otsStart.pose.camPos,
+        camStartLook: otsStart.pose.camLook,
+        camEndPos: finalEnd.camPos,
+        camEndLook: finalEnd.camLook,
+        fovStart: otsStart.pose.fov,
+        fovEnd: finalEnd.fov,
+        actors,
+      };
+    }
+  }
 
   if (shot.cameraMovement === 'static') {
     return {

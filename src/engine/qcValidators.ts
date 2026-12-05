@@ -10,11 +10,16 @@ import type {
   TimingSummary,
 } from '../shared/types';
 import {
+  LANDMARK_OBJECT_KINDS,
+  computeLandmarkHeadLineOffset,
+  computeScreenBoxOverlapFraction,
   getActorWorldHeight,
   getShotFramingBounds,
+  isBoxWithinMargin,
   measureShotHorizonAndWall,
   projectActorScreenBox,
   projectPointToNdc,
+  projectSceneObjectScreenBox,
   resolveStoryShotType,
   type ActorScreenBox,
   type Vec3,
@@ -252,6 +257,21 @@ export function validateSceneGeometry(plan: ShotPlan): QcIssue[] {
         });
       }
 
+      if (obj.kind === 'newspaper' && (!obj.label || /breaking\s*news/i.test(obj.label))) {
+        issues.push({
+          id: `scene-newspaper-headline-${shot.id}-${objId}`,
+          category: 'scene',
+          severity: 'warning',
+          shotIndex: sIdx,
+          shotId: shot.id,
+          frame: midF,
+          code: 'GENERIC_NEWSPAPER_HEADLINE',
+          subjectId: objId,
+          autoFixable: true,
+          message: `Shot "${shot.title}" newspaper "${objId}" lacks a shot-specific headline label.`,
+        });
+      }
+
       for (const ob of staticObs) {
         if (ob.kind === 'biome_wall' && obj.kind === 'door') continue; // doors sit on walls
         const d = Math.hypot(obj.x - ob.x, obj.z - ob.z);
@@ -346,6 +366,9 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
     let reportedHorizon = false;
     let reportedWallDominates = false;
     let reportedCaptionOverlap = false;
+    let reportedObjectOcclusion = false;
+    let reportedLandmarkHead = false;
+    let reportedTwoShotMargin = false;
 
     const crowdIds = new Set(
       (shot.crowds || []).map((c, cIdx) => c.id || `crowd_${cIdx}`)
@@ -699,6 +722,167 @@ export function validateCameraFraming(plan: ShotPlan, aspect = 9 / 16): QcIssue[
               autoFixable: true,
               message: `Shot "${shot.title}" captions overlap primary character body in both lower and upper safe zones at frame ${f}.`,
             });
+          }
+        }
+      }
+
+      // Check foreground scene object occlusion (>15%) in closeups and mediums
+      const isCloseupOrMedium =
+        shotType === 'closeup' ||
+        shotType === 'extreme_closeup' ||
+        shotType === 'reaction' ||
+        shotType === 'medium' ||
+        shotType === 'two_shot' ||
+        shotType === 'ots';
+      if (!reportedObjectOcclusion && isCloseupOrMedium && !isAerialOverview && primary && primary.visible !== false) {
+        const ch = charById.get(primary.id);
+        const species = (primary.outfit?.species as string | undefined) || ch?.outfit?.species || 'human';
+        const sc = primary.scale ?? 1;
+        const gy = groundAt(primary.pos[0], primary.pos[1], terrP, biome);
+        const actorHeight = getActorWorldHeight(species, primary.opts?.mode as string | undefined, ch?.outfit?.build, sc);
+        const primaryBox = projectActorScreenBox({
+          id: primary.id,
+          x: primary.pos[0],
+          groundY: primary.y ?? gy,
+          z: primary.pos[1],
+          height: actorHeight,
+          camPos: state.cam.pos as Vec3,
+          camLook: state.cam.look as Vec3,
+          fovDeg: state.cam.fov,
+          aspect,
+          rollDeg: state.cam.roll || 0,
+        });
+        const nonOccluding = new Set([
+          'train_track',
+          'potato_patch',
+          'crops',
+          'eiffel_tower',
+          'historic_building',
+          'hotel_facade',
+          'warship',
+          'boat',
+          'gas_station',
+          'streetlight',
+        ]);
+        for (let oIdx = 0; oIdx < (state.sceneObjects || []).length; oIdx++) {
+          const obj = state.sceneObjects![oIdx];
+          if (nonOccluding.has(obj.kind)) continue;
+          if (
+            (obj.kind === 'bench' || obj.kind === 'chair') &&
+            primary.opts?.mode === 'sit' &&
+            obj.z <= primary.pos[1] - 0.14
+          ) {
+            continue;
+          }
+          const ogy = groundAt(obj.x, obj.z, terrP, biome);
+          const objBox = projectSceneObjectScreenBox({
+            id: obj.id || `${obj.kind}_${oIdx}`,
+            obj,
+            groundY: ogy,
+            camPos: state.cam.pos as Vec3,
+            camLook: state.cam.look as Vec3,
+            fovDeg: state.cam.fov,
+            aspect,
+            rollDeg: state.cam.roll || 0,
+            carrier: obj.carriedByActorId
+              ? {
+                  x: primary.pos[0],
+                  y: primary.y ?? gy,
+                  z: primary.pos[1],
+                  scale: sc,
+                  kind: primary.kind,
+                  dir: (primary.dir || [1, 0]) as [number, number],
+                }
+              : undefined,
+          });
+          if (objBox.inFrame && objBox.minDepth <= primaryBox.depth + 0.25) {
+            const ov = computeScreenBoxOverlapFraction(objBox, primaryBox);
+            if (ov > 0.15) {
+              reportedObjectOcclusion = true;
+              issues.push({
+                id: `cam-obj-occlude-${shot.id}-${objBox.id}`,
+                category: 'camera',
+                severity: 'warning',
+                shotIndex: sIdx,
+                shotId: shot.id,
+                frame: f,
+                code: 'OBJECT_OCCLUDES_ACTOR',
+                subjectId: objBox.id,
+                autoFixable: true,
+                message: `Shot "${shot.title}" (${shotType}) object "${objBox.id}" (${obj.kind}) covers ${Math.round(ov * 100)}% of primary actor "${primary.id}" (> 15% limit) at frame ${f}.`,
+              });
+              break;
+            }
+          }
+        }
+      }
+
+      // Check landmark head-line sideways clearance (>= 2.5m) when landmark sits behind primary actor
+      if (!reportedLandmarkHead && !isAerialOverview && primary && primary.visible !== false) {
+        for (let oIdx = 0; oIdx < (state.sceneObjects || []).length; oIdx++) {
+          const obj = state.sceneObjects![oIdx];
+          if (!LANDMARK_OBJECT_KINDS.has(obj.kind)) continue;
+          const off = computeLandmarkHeadLineOffset(
+            [obj.x, obj.z],
+            primary.pos,
+            [state.cam.pos[0], state.cam.pos[2]]
+          );
+          if (off.along > 0 && Math.abs(off.sideways) < 2.5) {
+            reportedLandmarkHead = true;
+            issues.push({
+              id: `cam-landmark-head-${shot.id}-${obj.id || obj.kind}`,
+              category: 'camera',
+              severity: 'warning',
+              shotIndex: sIdx,
+              shotId: shot.id,
+              frame: f,
+              code: 'LANDMARK_BEHIND_HEAD',
+              subjectId: obj.id || obj.kind,
+              autoFixable: true,
+              message: `Shot "${shot.title}" landmark "${obj.kind}" is only ${Math.abs(off.sideways).toFixed(2)}m sideways from "${primary.id}"'s head line (< 2.5m minimum) at frame ${f}.`,
+            });
+            break;
+          }
+        }
+      }
+
+      // Check two-shot 5% margin for both principal actors
+      if (!reportedTwoShotMargin && shotType === 'two_shot' && !isAerialOverview) {
+        const principals = state.actors.filter((a) => a.visible !== false && !isCrowdActor(a.id));
+        if (principals.length >= 2) {
+          for (const act of principals.slice(0, 2)) {
+            const ch = charById.get(act.id);
+            const sp = (act.outfit?.species as string | undefined) || ch?.outfit?.species || 'human';
+            const gy = groundAt(act.pos[0], act.pos[1], terrP, biome);
+            const h = getActorWorldHeight(sp, act.opts?.mode as string | undefined, ch?.outfit?.build, act.scale ?? 1);
+            const aBox = projectActorScreenBox({
+              id: act.id,
+              x: act.pos[0],
+              groundY: act.y ?? gy,
+              z: act.pos[1],
+              height: h,
+              camPos: state.cam.pos as Vec3,
+              camLook: state.cam.look as Vec3,
+              fovDeg: state.cam.fov,
+              aspect,
+              rollDeg: state.cam.roll || 0,
+            });
+            if (!isBoxWithinMargin(aBox, 0.05)) {
+              reportedTwoShotMargin = true;
+              issues.push({
+                id: `cam-twoshot-margin-${shot.id}-${act.id}`,
+                category: 'camera',
+                severity: 'warning',
+                shotIndex: sIdx,
+                shotId: shot.id,
+                frame: f,
+                code: 'TWO_SHOT_ACTOR_OUT_OF_SAFE_FRAME',
+                subjectId: act.id,
+                autoFixable: true,
+                message: `Shot "${shot.title}" (two_shot) places principal "${act.id}" outside 5% safe margin at frame ${f}.`,
+              });
+              break;
+            }
           }
         }
       }

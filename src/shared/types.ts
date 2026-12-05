@@ -686,6 +686,8 @@ export interface ProductionArtDirection {
   environment?: EnvironmentArtSpec;
   texture?: TextureLightingSpec;
   cinematography?: CinematographySpec;
+  visualStyle?: string;
+  captionStyle?: 'chunk' | 'word_pop';
 }
 
 export interface ShotPlan {

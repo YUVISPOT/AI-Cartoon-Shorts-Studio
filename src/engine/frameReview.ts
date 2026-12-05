@@ -3,6 +3,7 @@ import { classifyShotEnergy } from './actionChoreography';
 import {
   analyzeScriptSentences,
   diversifyPlanCameras,
+  resolveSceneObjectsForShotFraming,
   validateShotVisualCompleteness,
 } from './sceneValidation';
 import { compileShotPlanFrameForShotIndex } from './storyCompiler';
@@ -32,7 +33,11 @@ export interface FrameReviewIssue {
     | 'SUBJECT_OUT_OF_FRAME'
     | 'CAMERA_WALL_INTERSECTION'
     | 'INSUFFICIENT_CAMERA_MOTION'
-    | 'CAMERA_STATIC_HOLD';
+    | 'CAMERA_STATIC_HOLD'
+    | 'OBJECT_OCCLUDES_ACTOR'
+    | 'GENERIC_NEWSPAPER_HEADLINE'
+    | 'LANDMARK_BEHIND_HEAD'
+    | 'TWO_SHOT_ACTOR_OUT_OF_SAFE_FRAME';
   message: string;
 }
 
@@ -421,7 +426,8 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
     code === 'WALL_DOMINATES_FRAME' ||
     code === 'CAPTION_OVERLAPS_CHARACTER' ||
     code === 'HEAD_CUTOFF' ||
-    code === 'CAMERA_WALL_INTERSECTION';
+    code === 'CAMERA_WALL_INTERSECTION' ||
+    code === 'TWO_SHOT_ACTOR_OUT_OF_SAFE_FRAME';
 
   const applySingleRepairPass = (
     currentPlan: ShotPlan,
@@ -475,6 +481,15 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
         ];
         shot.fovEnd = Math.min(shot.fovEnd || shot.fovStart || 40, (shot.fovStart || 40) - 3);
         passChanged = true;
+      } else if (
+        !currentPlan.usesMountainManDemo &&
+        (issue.code === 'OBJECT_OCCLUDES_ACTOR' ||
+          issue.code === 'GENERIC_NEWSPAPER_HEADLINE' ||
+          issue.code === 'LANDMARK_BEHIND_HEAD')
+      ) {
+        const fixedShot = resolveSceneObjectsForShotFraming(shot, currentPlan.characters || [], biome);
+        shots[issue.shotIndex] = fixedShot;
+        passChanged = true;
       } else if (isFramingIssueCode(issue.code) && !enforcedThisPass.has(issue.shotIndex)) {
         enforcedThisPass.add(issue.shotIndex);
         const directed = enforceShotCameraFraming({
@@ -485,6 +500,12 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
           dialogue: currentPlan.dialogue,
           fps: currentPlan.fps || 30,
         });
+        if (directed.shotType !== shot.shotType) {
+          shot.shotType = directed.shotType;
+          if (directed.shotType === 'ots') {
+            shot.cameraAngle = 'Over-the-shoulder shot';
+          }
+        }
         shot.camStartPos = directed.camStartPos;
         shot.camStartLook = directed.camStartLook;
         shot.camEndPos = directed.camEndPos;
@@ -507,6 +528,7 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
           ];
         }
         if (directed.actors) shot.actors = directed.actors;
+        shots[issue.shotIndex] = resolveSceneObjectsForShotFraming(shot, currentPlan.characters || [], biome);
         passChanged = true;
       }
     }
@@ -536,7 +558,10 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
       i.code === 'TERRAIN_CLIPPING' ||
       i.code === 'FROZEN_SHOT' ||
       i.code === 'INSUFFICIENT_CAMERA_MOTION' ||
-      i.code === 'CAMERA_STATIC_HOLD'
+      i.code === 'CAMERA_STATIC_HOLD' ||
+      i.code === 'OBJECT_OCCLUDES_ACTOR' ||
+      i.code === 'GENERIC_NEWSPAPER_HEADLINE' ||
+      i.code === 'LANDMARK_BEHIND_HEAD'
   );
   if (!remainingFixable) {
     return first.nextPlan;

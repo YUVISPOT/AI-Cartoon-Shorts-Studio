@@ -327,28 +327,51 @@ export interface BuildSubtitleChunksOptions {
   bridgeGapSec?: number;
 }
 
+export type CaptionStyleMode = 'chunk' | 'word_pop';
+
 /**
- * Resolves word-pop caption typography and palette tokens for a shot plan.
+ * Resolves caption style mode ('chunk' | 'word_pop') or typography/palette tokens for a shot plan.
  */
+export function captionStyleForPlan(plan: { artDirectionLock: { artStyle?: string } | null }): CaptionStyleSpec;
 export function captionStyleForPlan(
-  plan?: { artDirectionLock?: { artStyle?: string } | null } | null
-): CaptionStyleSpec {
-  const artStyle = plan?.artDirectionLock?.artStyle || 'toon_short';
-  if (artStyle === 'noir_ink_cartoon') {
-    return {
-      mode: 'word_pop',
-      fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
-      fontWeight: 900,
-      maxWordsPerChunk: 3,
-      maxCharsPerChunk: 18,
-      activeColor: '#facc15',
-      baseColor: '#f8fafc',
-      outlineColor: '#030303',
-      popScaleMax: 1.15,
-      popDurationSec: 0.14,
-    };
-  }
-  if (artStyle === 'vintage_cel') {
+  plan?: { artDirection?: { visualStyle?: string; captionStyle?: CaptionStyleMode } | null } | null
+): CaptionStyleMode;
+export function captionStyleForPlan(
+  plan?: {
+    artDirection?: { visualStyle?: string; captionStyle?: CaptionStyleMode } | null;
+    artDirectionLock?: { artStyle?: string } | null;
+  } | null
+): CaptionStyleSpec | CaptionStyleMode {
+  if (plan && 'artDirectionLock' in plan && plan.artDirectionLock !== undefined && !('artDirection' in plan)) {
+    const artStyle = plan.artDirectionLock?.artStyle || 'toon_short';
+    if (artStyle === 'noir_ink_cartoon') {
+      return {
+        mode: 'word_pop',
+        fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+        fontWeight: 900,
+        maxWordsPerChunk: 3,
+        maxCharsPerChunk: 18,
+        activeColor: '#facc15',
+        baseColor: '#f8fafc',
+        outlineColor: '#030303',
+        popScaleMax: 1.15,
+        popDurationSec: 0.14,
+      };
+    }
+    if (artStyle === 'vintage_cel') {
+      return {
+        mode: 'word_pop',
+        fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+        fontWeight: 900,
+        maxWordsPerChunk: 3,
+        maxCharsPerChunk: 18,
+        activeColor: '#fbbf24',
+        baseColor: '#fffbeb',
+        outlineColor: '#161210',
+        popScaleMax: 1.13,
+        popDurationSec: 0.15,
+      };
+    }
     return {
       mode: 'word_pop',
       fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
@@ -356,24 +379,21 @@ export function captionStyleForPlan(
       maxWordsPerChunk: 3,
       maxCharsPerChunk: 18,
       activeColor: '#fbbf24',
-      baseColor: '#fffbeb',
-      outlineColor: '#161210',
-      popScaleMax: 1.13,
-      popDurationSec: 0.15,
+      baseColor: '#ffffff',
+      outlineColor: '#07090e',
+      popScaleMax: 1.14,
+      popDurationSec: 0.14,
     };
   }
-  return {
-    mode: 'word_pop',
-    fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
-    fontWeight: 900,
-    maxWordsPerChunk: 3,
-    maxCharsPerChunk: 18,
-    activeColor: '#fbbf24',
-    baseColor: '#ffffff',
-    outlineColor: '#07090e',
-    popScaleMax: 1.14,
-    popDurationSec: 0.14,
-  };
+
+  const ad = plan?.artDirection;
+  if (ad?.captionStyle === 'chunk' || ad?.captionStyle === 'word_pop') {
+    return ad.captionStyle;
+  }
+  if (ad?.visualStyle === 'ink_explainer_3d') {
+    return 'word_pop';
+  }
+  return 'chunk';
 }
 
 export interface LipSyncState {
@@ -412,20 +432,28 @@ function distributeWordsAcrossWindow(text: string, start: number, end: number): 
 }
 
 /**
- * Builds crisp 3-5 word vertical-short subtitle chunks from word timings, phrase timings, or shot narrations.
+ * Builds crisp vertical-short subtitle chunks from word timings, phrase timings, or shot narrations.
+ * Supports 'word_pop' (max 2 words / 12 chars, never pairing across punctuation) and default 'chunk' (max 3 words).
  */
 export function buildSubtitleChunks(
   timing: TimingSummary | null | undefined,
   shots: ShotWindowLike[] = [],
   fps = 30,
-  optionsOrMaxWords?: number | BuildSubtitleChunksOptions | CaptionStyleSpec
+  optionsOrMaxWords?: CaptionStyleMode | number | BuildSubtitleChunksOptions | CaptionStyleSpec
 ): SubtitleChunk[] {
   let maxWords = 3;
   let maxChars = 18;
   let pauseSplitSec = 0.45;
   let bridgeGapSec = 0.28;
+  let isWordPop = false;
 
-  if (typeof optionsOrMaxWords === 'number' && Number.isFinite(optionsOrMaxWords)) {
+  if (optionsOrMaxWords === 'word_pop') {
+    isWordPop = true;
+    maxWords = 2;
+    maxChars = 12;
+  } else if (optionsOrMaxWords === 'chunk') {
+    isWordPop = false;
+  } else if (typeof optionsOrMaxWords === 'number' && Number.isFinite(optionsOrMaxWords)) {
     maxWords = Math.max(1, Math.round(optionsOrMaxWords));
   } else if (optionsOrMaxWords && typeof optionsOrMaxWords === 'object') {
     if ('maxWordsPerChunk' in optionsOrMaxWords) {
@@ -490,11 +518,22 @@ export function buildSubtitleChunks(
     if (prev && w.start - prev.end > pauseSplitSec) {
       flush();
     }
+    if (isWordPop && bucket.length > 0) {
+      const candidateTextLen = bucket.reduce((s, b) => s + b.word.length + 1, 0) + w.word.length;
+      if (bucket.length >= maxWords || candidateTextLen > maxChars) {
+        flush();
+      }
+    }
     bucket.push(w);
     const endsSentence = /[.!?]$/.test(w.word);
     const endsClause = /[,;:—]$/.test(w.word);
     const charLen = bucket.reduce((s, b) => s + b.word.length + 1, 0);
-    if (bucket.length >= maxWords || charLen >= maxChars || endsSentence || (endsClause && bucket.length >= 2)) {
+    if (
+      bucket.length >= maxWords ||
+      (isWordPop ? charLen - 1 >= maxChars : charLen >= maxChars) ||
+      endsSentence ||
+      (isWordPop ? endsClause : endsClause && bucket.length >= 2)
+    ) {
       flush();
     }
   }

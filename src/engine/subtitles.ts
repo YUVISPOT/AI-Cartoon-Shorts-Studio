@@ -222,12 +222,19 @@ export function computeSubtitleChunkSafeZones(
 }
 
 export function wordPopScale(
-  ageSec: number,
-  active = true,
+  ageSec?: number,
+  active?: boolean,
   maxScale = 1.14,
   durationSec = 0.14
 ): number {
-  if (!active || !Number.isFinite(ageSec) || ageSec < 0) return 1.0;
+  if (active === undefined) {
+    if (ageSec === undefined || !Number.isFinite(ageSec) || ageSec < 0 || ageSec >= durationSec) {
+      return 1;
+    }
+    const t = clamp(ageSec / Math.max(0.02, durationSec), 0, 1);
+    return 0.78 + 0.22 * t + 0.06 * Math.sin(Math.PI * t);
+  }
+  if (!active || ageSec === undefined || !Number.isFinite(ageSec) || ageSec < 0) return 1.0;
   const safeMax = Math.max(1.0, maxScale);
   const settle = Math.min(safeMax, 1.07);
   const t = clamp(ageSec / Math.max(0.02, durationSec), 0, 1);

@@ -1900,12 +1900,39 @@ export function compileShotPlanFrameForShotIndex(
     const sz = cr.spacingZ || 1.5;
     const cDirX = cr.dirX ?? 1;
     const cDirZ = cr.dirZ ?? 0;
-    const baseOutfit: CharacterOutfit =
-      cr.faction === 'british'
-        ? { jacket: '#b91c1c', pants: '#e2e8f0', hat: 'shako_tall', belt: '#f8fafc', rifle: true, ...(cr.outfit || {}) }
-        : cr.faction === 'german'
-        ? { jacket: '#1e3a5f', pants: '#334155', hat: 'shako', belt: '#d4af37', rifle: true, ...(cr.outfit || {}) }
-        : { jacket: '#23477d', pants: '#3b4a64', hat: 'cap', cap: '#1e3a6e', belt: '#d6c3a5', rifle: true, ...(cr.outfit || {}) };
+    const isCivilianCrowd =
+      cr.role === 'civilian' ||
+      cr.role === 'worker' ||
+      cr.role === 'noble' ||
+      cr.faction === 'neutral' ||
+      !cr.faction;
+    const MILITARY_HATS = new Set<string>(['shako', 'shako_tall', 'cap', 'kepi', 'pickelhaube', 'helmet']);
+    const CIV_COATS = ['#4e5d52', '#7a5c3e', '#5b4b3a', '#3b526b', '#6d4c41', '#4a5568'];
+    const CIV_PANTS = ['#2c2520', '#2b2d38', '#3e3229', '#1f2937'];
+    const CIV_HATS: CharacterOutfit['hat'][] = ['fedora', 'straw_hat', 'tophat', 'flat_cap', 'hair', 'none'];
+    const sanitizedOverride: Partial<CharacterOutfit> = isCivilianCrowd && cr.outfit
+      ? {
+          ...cr.outfit,
+          hat: cr.outfit.hat && MILITARY_HATS.has(cr.outfit.hat) ? 'fedora' : cr.outfit.hat,
+          belt: undefined,
+          cap: undefined,
+          rifle: false,
+        }
+      : cr.outfit || {};
+    const baseOutfit: CharacterOutfit = isCivilianCrowd
+      ? {
+          jacket: '#4e5d52',
+          pants: '#2c2520',
+          hat: 'fedora',
+          coat: true,
+          rifle: false,
+          ...sanitizedOverride,
+        }
+      : cr.faction === 'british'
+      ? { jacket: '#b91c1c', pants: '#e2e8f0', hat: 'shako_tall', belt: '#f8fafc', rifle: true, ...(cr.outfit || {}) }
+      : cr.faction === 'german'
+      ? { jacket: '#1e3a5f', pants: '#334155', hat: 'shako', belt: '#d4af37', rifle: true, ...(cr.outfit || {}) }
+      : { jacket: '#23477d', pants: '#3b4a64', hat: 'cap', cap: '#1e3a6e', belt: '#d6c3a5', rifle: true, ...(cr.outfit || {}) };
     const cView: 'front' | 'side' = cr.view || 'side';
     const cMode = cr.mode || 'stand';
     const cMir = cView === 'side' ? mirrorOf(cam, [cDirX, cDirZ]) : 1;
@@ -1922,13 +1949,29 @@ export function compileShotPlanFrameForShotIndex(
       const cSeed = 31 + cIdx * 40 + u * 7;
       const cId = idle(f, cSeed);
       const soldierScale = 0.91 + ((u * 19 + cIdx * 11) % 13) * 0.01;
-      const soldierOutfit: CharacterOutfit = {
-        ...baseOutfit,
-        skin: CROWD_SKINS[(u + cIdx) % CROWD_SKINS.length],
-        moustache: u % 3 === 0 ? CROWD_HAIRS[(u + 1) % CROWD_HAIRS.length] : undefined,
-      };
+      const memberOutfit: CharacterOutfit = isCivilianCrowd
+        ? {
+            ...baseOutfit,
+            jacket: sanitizedOverride.jacket || CIV_COATS[(u + cIdx) % CIV_COATS.length],
+            pants: sanitizedOverride.pants || CIV_PANTS[(u + cIdx) % CIV_PANTS.length],
+            hat: sanitizedOverride.hat || CIV_HATS[(u + cIdx) % CIV_HATS.length],
+            hair: CROWD_HAIRS[(u + cIdx) % CROWD_HAIRS.length],
+            skin: CROWD_SKINS[(u + cIdx) % CROWD_SKINS.length],
+            moustache: u % 3 === 0 ? CROWD_HAIRS[(u + 1) % CROWD_HAIRS.length] : undefined,
+            rifle: false,
+          }
+        : {
+            ...baseOutfit,
+            skin: CROWD_SKINS[(u + cIdx) % CROWD_SKINS.length],
+            moustache: u % 3 === 0 ? CROWD_HAIRS[(u + 1) % CROWD_HAIRS.length] : undefined,
+          };
+      const memberProp = isCivilianCrowd
+        ? cr.prop && !['rifle', 'musket', 'shako'].includes(String(cr.prop))
+          ? cr.prop
+          : undefined
+        : cr.prop || 'rifle';
       const soldierOpts: Record<string, unknown> = {
-        expr: cr.expression || 'stern',
+        expr: cr.expression || (isCivilianCrowd ? 'neutral' : 'stern'),
         blink: blinkAt(f, cSeed),
         seed: cSeed,
         light: cLight,
@@ -1936,8 +1979,8 @@ export function compileShotPlanFrameForShotIndex(
         headTilt: q(cId.head * 0.5, 1),
         mode: cMode === 'march' || cMode === 'walk' ? (cView === 'side' ? 'walk' : cMode) : 'stand',
         phase: cMode === 'march' || cMode === 'walk' ? walkPhase((f - a) * 0.045 + u * 0.19) : 0,
-        rifle: baseOutfit.rifle !== false,
-        prop: cr.prop || 'rifle',
+        rifle: isCivilianCrowd ? false : baseOutfit.rifle !== false,
+        ...(memberProp ? { prop: memberProp } : {}),
       };
 
       actors.push({
@@ -1945,8 +1988,8 @@ export function compileShotPlanFrameForShotIndex(
         kind: cView,
         pull: 0.0,
         scale: soldierScale,
-        outfit: soldierOutfit,
-        outfitKey: cr.faction || 'soldier',
+        outfit: memberOutfit,
+        outfitKey: isCivilianCrowd ? 'civilian' : cr.faction || 'soldier',
         rigMode: '2d',
         pos: [px, pz],
         dir: [cDirX, cDirZ],

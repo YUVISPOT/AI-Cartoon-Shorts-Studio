@@ -22,7 +22,7 @@ import { computeSubtitleChunkSafeZones, getSubtitleChunkIndexAtFrame } from '../
 import { findActiveShotForFrame } from '../engine/storyCompiler';
 import { api } from '../lib/api';
 import { computeContactSheetGrid } from '../shared/contactSheet';
-import { buildSubtitleChunks, getSubtitleAtFrame } from '../shared/timing';
+import { buildSubtitleChunks, captionStyleForPlan, getSubtitleAtFrame } from '../shared/timing';
 import type { Project, ShotSpec } from '../shared/types';
 import { AutonomousQcPanel } from './AutonomousQcPanel';
 import { QcValidationPanel } from './QcValidationPanel';
@@ -295,8 +295,14 @@ export function StagePreview({
   const activeShotIndex = activeShotInfo?.index ?? 0;
 
   const subtitleChunks = useMemo(
-    () => buildSubtitleChunks(project.timing, plan?.shots || [], fps),
-    [project.timing, plan?.shots, fps]
+    () =>
+      buildSubtitleChunks(
+        project.timing,
+        plan?.shots || [],
+        fps,
+        captionStyleForPlan(plan ? { artDirection: plan.artDirection } : undefined)
+      ),
+    [project.timing, plan, fps]
   );
   const subtitleChunkSafeZones = useMemo(() => {
     if (!plan?.shots?.length || !subtitleChunks.length) return [];
