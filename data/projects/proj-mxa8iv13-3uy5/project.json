@@ -1,0 +1,2727 @@
+{
+  "id": "proj-mxa8iv13-3uy5",
+  "title": "Auto-Produced Short",
+  "genre": "Custom Script",
+  "targetDurationSec": 62,
+  "createdAt": "2026-12-05T09:53:25.911Z",
+  "updatedAt": "2026-12-05T09:56:16.583Z",
+  "stage": 5,
+  "selectedIdea": null,
+  "ideas": [],
+  "script": "One man spent twenty-two years chiseling through a mountain with a hammer and chisel. In rural Bihar, Dashrath Manjhi lived beside a rocky ridge that cut his village off from the nearest town. Every morning he climbed the slope and struck the stone. His neighbours laughed and called him a madman. Season after season his beard turned white as the notch deepened. Huge boulders cracked and crashed down the slope. You see, his wife Falguni had fallen on the narrow ridge path while carrying water, and the long detour around the mountain meant help arrived too late. Night after night he vowed no one else would suffer that journey. After twenty-two years the final wall gave way. Villagers walked straight through the mountain on a path sixty kilometers shorter. And the man they called crazy became the mountain man.",
+  "scriptApproved": true,
+  "visualPlanSummary": "",
+  "styleBible": {
+    "summary": "Locked vertical cartoon short look: 2D bean-head characters (~0.94 h/w, 3.5-head adults, 0.055 stick limbs, dot hands, dark plum #241726 ink, 0.93 face brightness, zero blush/eye highlights) in a lit painted 3D world with #030303 silhouette ink.",
+    "paletteHex": [
+      "#241726",
+      "#030303",
+      "#385F8C",
+      "#D97706",
+      "#E7D7B8"
+    ],
+    "outlineWeightPx": 3,
+    "contrastLevel": "balanced",
+    "shadowSoftness": 1.4,
+    "lightingMood": "Lit painted 3D key light with #030303 world silhouettes and 0.93 face brightness",
+    "proportionPreset": "storybook_3_5_head",
+    "surfaceStyle": "storybook_painted",
+    "captionPlacement": "lower_third",
+    "analyzedAt": "2026-12-05T09:53:25.911Z",
+    "source": "preset",
+    "referenceImages": []
+  },
+  "artDirectionLock": {
+    "locked": true,
+    "artStyle": "toon_short",
+    "lineStyle": "Dark plum #241726 character ink contours and near-black #030303 world silhouette ink (3px at 1080w)",
+    "outlinePx": 3,
+    "shadingMode": "two_tone_painted",
+    "paletteHex": [
+      "#241726",
+      "#030303",
+      "#385f8c",
+      "#d97706",
+      "#e7d7b8"
+    ],
+    "lightingStyle": "Lit painted 3D sunlight key with cool fill, 0.93 face brightness, zero blush or eye highlights",
+    "proportionPreset": "storybook_3_5_head",
+    "stylePrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism."
+  },
+  "audio": {
+    "mode": "tts",
+    "voiceName": "Charon",
+    "voiceStyle": "Warm, expressive cartoon storyteller",
+    "elevenlabsVoiceId": "JBFqnCBsd6RMkjVDRZzb",
+    "elevenlabsModelId": "eleven_multilingual_v2",
+    "musicEnabled": true,
+    "sfxEnabled": true,
+    "musicMood": "folk_march",
+    "hasVoiceAudio": true,
+    "hasMixedAudio": true,
+    "voiceFileName": "gemini-tts-narration.wav",
+    "voiceDurationSec": 61.97,
+    "mixReport": {
+      "voiceLufs": -19.28,
+      "voicePeakDbfs": -4.18,
+      "musicRelDb": -6,
+      "sfxRelDb": -6,
+      "sfxPeakRatio": 0.505,
+      "mixLufs": -18.65,
+      "masterLufs": -14.35,
+      "masterTruePeakDbtp": -1.3
+    }
+  },
+  "timing": {
+    "duration": 61.97,
+    "frames": 1859,
+    "segments": [
+      [
+        0.01,
+        0.79
+      ],
+      [
+        1.03,
+        1.35
+      ],
+      [
+        1.55,
+        3.23
+      ],
+      [
+        3.47,
+        5.11
+      ],
+      [
+        5.29,
+        6.69
+      ],
+      [
+        7.33,
+        8.73
+      ],
+      [
+        9.14,
+        10.34
+      ],
+      [
+        10.63,
+        12.66
+      ],
+      [
+        12.89,
+        15.47
+      ],
+      [
+        16.4,
+        19.78
+      ],
+      [
+        20.47,
+        23.02
+      ],
+      [
+        23.77,
+        25.25
+      ],
+      [
+        25.560000000000002,
+        28.14
+      ],
+      [
+        28.87,
+        31.88
+      ],
+      [
+        32.730000000000004,
+        33.08
+      ],
+      [
+        33.46,
+        34.72
+      ],
+      [
+        34.99,
+        38.13
+      ],
+      [
+        38.46,
+        40.68
+      ],
+      [
+        41.02,
+        42.6
+      ],
+      [
+        43.49,
+        44.52
+      ],
+      [
+        44.82,
+        47.300000000000004
+      ],
+      [
+        48.11,
+        49.31
+      ],
+      [
+        49.7,
+        51.31
+      ],
+      [
+        52.06,
+        52.65
+      ],
+      [
+        52.88,
+        57.08
+      ],
+      [
+        57.74,
+        59.19
+      ],
+      [
+        59.730000000000004,
+        60.25
+      ],
+      [
+        60.78,
+        61.550000000000004
+      ]
+    ],
+    "thresholdDb": -43.37,
+    "rateSylPerSec": 3.99,
+    "cost": 37.86,
+    "words": [
+      {
+        "word": "One",
+        "start": 0.01,
+        "end": 0.287,
+        "f": 0
+      },
+      {
+        "word": "man",
+        "start": 0.287,
+        "end": 0.564,
+        "f": 9
+      },
+      {
+        "word": "spent",
+        "start": 0.564,
+        "end": 1.081,
+        "f": 17
+      },
+      {
+        "word": "twenty-two",
+        "start": 1.081,
+        "end": 2.113,
+        "f": 32
+      },
+      {
+        "word": "years",
+        "start": 2.113,
+        "end": 2.39,
+        "f": 63
+      },
+      {
+        "word": "chiseling",
+        "start": 2.39,
+        "end": 3.221,
+        "f": 72
+      },
+      {
+        "word": "through",
+        "start": 3.221,
+        "end": 3.739,
+        "f": 97
+      },
+      {
+        "word": "a",
+        "start": 3.739,
+        "end": 4.016,
+        "f": 112
+      },
+      {
+        "word": "mountain",
+        "start": 4.016,
+        "end": 4.57,
+        "f": 120
+      },
+      {
+        "word": "with",
+        "start": 4.57,
+        "end": 4.847,
+        "f": 137
+      },
+      {
+        "word": "a",
+        "start": 4.847,
+        "end": 5.304,
+        "f": 145
+      },
+      {
+        "word": "hammer",
+        "start": 5.304,
+        "end": 5.859,
+        "f": 159
+      },
+      {
+        "word": "and",
+        "start": 5.859,
+        "end": 6.136,
+        "f": 176
+      },
+      {
+        "word": "chisel.",
+        "start": 6.136,
+        "end": 6.69,
+        "f": 184
+      },
+      {
+        "word": "In",
+        "start": 7.33,
+        "end": 7.61,
+        "f": 220
+      },
+      {
+        "word": "rural",
+        "start": 7.61,
+        "end": 8.17,
+        "f": 228
+      },
+      {
+        "word": "Bihar,",
+        "start": 8.17,
+        "end": 8.73,
+        "f": 245
+      },
+      {
+        "word": "Dashrath",
+        "start": 9.14,
+        "end": 9.668,
+        "f": 274
+      },
+      {
+        "word": "Manjhi",
+        "start": 9.668,
+        "end": 10.196,
+        "f": 290
+      },
+      {
+        "word": "lived",
+        "start": 10.196,
+        "end": 10.75,
+        "f": 306
+      },
+      {
+        "word": "beside",
+        "start": 10.75,
+        "end": 11.279,
+        "f": 323
+      },
+      {
+        "word": "a",
+        "start": 11.279,
+        "end": 11.543,
+        "f": 338
+      },
+      {
+        "word": "rocky",
+        "start": 11.543,
+        "end": 12.071,
+        "f": 346
+      },
+      {
+        "word": "ridge",
+        "start": 12.071,
+        "end": 12.335,
+        "f": 362
+      },
+      {
+        "word": "that",
+        "start": 12.335,
+        "end": 12.599,
+        "f": 370
+      },
+      {
+        "word": "cut",
+        "start": 12.599,
+        "end": 13.093,
+        "f": 378
+      },
+      {
+        "word": "his",
+        "start": 13.093,
+        "end": 13.357,
+        "f": 393
+      },
+      {
+        "word": "village",
+        "start": 13.357,
+        "end": 13.885,
+        "f": 401
+      },
+      {
+        "word": "off",
+        "start": 13.885,
+        "end": 14.15,
+        "f": 417
+      },
+      {
+        "word": "from",
+        "start": 14.15,
+        "end": 14.414,
+        "f": 424
+      },
+      {
+        "word": "the",
+        "start": 14.414,
+        "end": 14.678,
+        "f": 432
+      },
+      {
+        "word": "nearest",
+        "start": 14.678,
+        "end": 15.206,
+        "f": 440
+      },
+      {
+        "word": "town.",
+        "start": 15.206,
+        "end": 15.47,
+        "f": 456
+      },
+      {
+        "word": "Every",
+        "start": 16.4,
+        "end": 17.18,
+        "f": 492
+      },
+      {
+        "word": "morning",
+        "start": 17.18,
+        "end": 17.7,
+        "f": 515
+      },
+      {
+        "word": "he",
+        "start": 17.7,
+        "end": 17.96,
+        "f": 531
+      },
+      {
+        "word": "climbed",
+        "start": 17.96,
+        "end": 18.22,
+        "f": 539
+      },
+      {
+        "word": "the",
+        "start": 18.22,
+        "end": 18.48,
+        "f": 547
+      },
+      {
+        "word": "slope",
+        "start": 18.48,
+        "end": 18.74,
+        "f": 554
+      },
+      {
+        "word": "and",
+        "start": 18.74,
+        "end": 19,
+        "f": 562
+      },
+      {
+        "word": "struck",
+        "start": 19,
+        "end": 19.26,
+        "f": 570
+      },
+      {
+        "word": "the",
+        "start": 19.26,
+        "end": 19.52,
+        "f": 578
+      },
+      {
+        "word": "stone.",
+        "start": 19.52,
+        "end": 19.78,
+        "f": 586
+      },
+      {
+        "word": "His",
+        "start": 20.47,
+        "end": 20.725,
+        "f": 614
+      },
+      {
+        "word": "neighbours",
+        "start": 20.725,
+        "end": 21.235,
+        "f": 622
+      },
+      {
+        "word": "laughed",
+        "start": 21.235,
+        "end": 21.49,
+        "f": 637
+      },
+      {
+        "word": "and",
+        "start": 21.49,
+        "end": 21.745,
+        "f": 645
+      },
+      {
+        "word": "called",
+        "start": 21.745,
+        "end": 22,
+        "f": 652
+      },
+      {
+        "word": "him",
+        "start": 22,
+        "end": 22.255,
+        "f": 660
+      },
+      {
+        "word": "a",
+        "start": 22.255,
+        "end": 22.51,
+        "f": 668
+      },
+      {
+        "word": "madman.",
+        "start": 22.51,
+        "end": 23.02,
+        "f": 675
+      },
+      {
+        "word": "Season",
+        "start": 23.77,
+        "end": 24.311,
+        "f": 713
+      },
+      {
+        "word": "after",
+        "start": 24.311,
+        "end": 24.853,
+        "f": 729
+      },
+      {
+        "word": "season",
+        "start": 24.853,
+        "end": 25.704,
+        "f": 746
+      },
+      {
+        "word": "his",
+        "start": 25.704,
+        "end": 25.975,
+        "f": 771
+      },
+      {
+        "word": "beard",
+        "start": 25.975,
+        "end": 26.245,
+        "f": 779
+      },
+      {
+        "word": "turned",
+        "start": 26.245,
+        "end": 26.516,
+        "f": 787
+      },
+      {
+        "word": "white",
+        "start": 26.516,
+        "end": 26.787,
+        "f": 795
+      },
+      {
+        "word": "as",
+        "start": 26.787,
+        "end": 27.057,
+        "f": 804
+      },
+      {
+        "word": "the",
+        "start": 27.057,
+        "end": 27.328,
+        "f": 812
+      },
+      {
+        "word": "notch",
+        "start": 27.328,
+        "end": 27.599,
+        "f": 820
+      },
+      {
+        "word": "deepened.",
+        "start": 27.599,
+        "end": 28.14,
+        "f": 828
+      },
+      {
+        "word": "Huge",
+        "start": 28.87,
+        "end": 29.204,
+        "f": 866
+      },
+      {
+        "word": "boulders",
+        "start": 29.204,
+        "end": 29.873,
+        "f": 876
+      },
+      {
+        "word": "cracked",
+        "start": 29.873,
+        "end": 30.208,
+        "f": 896
+      },
+      {
+        "word": "and",
+        "start": 30.208,
+        "end": 30.542,
+        "f": 906
+      },
+      {
+        "word": "crashed",
+        "start": 30.542,
+        "end": 30.877,
+        "f": 916
+      },
+      {
+        "word": "down",
+        "start": 30.877,
+        "end": 31.211,
+        "f": 926
+      },
+      {
+        "word": "the",
+        "start": 31.211,
+        "end": 31.546,
+        "f": 936
+      },
+      {
+        "word": "slope.",
+        "start": 31.546,
+        "end": 31.88,
+        "f": 946
+      },
+      {
+        "word": "You",
+        "start": 32.73,
+        "end": 32.905,
+        "f": 982
+      },
+      {
+        "word": "see,",
+        "start": 32.905,
+        "end": 33.08,
+        "f": 987
+      },
+      {
+        "word": "his",
+        "start": 33.46,
+        "end": 33.68,
+        "f": 1004
+      },
+      {
+        "word": "wife",
+        "start": 33.68,
+        "end": 33.9,
+        "f": 1010
+      },
+      {
+        "word": "Falguni",
+        "start": 33.9,
+        "end": 34.56,
+        "f": 1017
+      },
+      {
+        "word": "had",
+        "start": 34.56,
+        "end": 35.05,
+        "f": 1037
+      },
+      {
+        "word": "fallen",
+        "start": 35.05,
+        "end": 35.49,
+        "f": 1052
+      },
+      {
+        "word": "on",
+        "start": 35.49,
+        "end": 35.71,
+        "f": 1065
+      },
+      {
+        "word": "the",
+        "start": 35.71,
+        "end": 35.93,
+        "f": 1071
+      },
+      {
+        "word": "narrow",
+        "start": 35.93,
+        "end": 36.37,
+        "f": 1078
+      },
+      {
+        "word": "ridge",
+        "start": 36.37,
+        "end": 36.59,
+        "f": 1091
+      },
+      {
+        "word": "path",
+        "start": 36.59,
+        "end": 36.81,
+        "f": 1098
+      },
+      {
+        "word": "while",
+        "start": 36.81,
+        "end": 37.25,
+        "f": 1104
+      },
+      {
+        "word": "carrying",
+        "start": 37.25,
+        "end": 37.69,
+        "f": 1118
+      },
+      {
+        "word": "water,",
+        "start": 37.69,
+        "end": 38.13,
+        "f": 1131
+      },
+      {
+        "word": "and",
+        "start": 38.46,
+        "end": 38.697,
+        "f": 1154
+      },
+      {
+        "word": "the",
+        "start": 38.697,
+        "end": 38.935,
+        "f": 1161
+      },
+      {
+        "word": "long",
+        "start": 38.935,
+        "end": 39.172,
+        "f": 1168
+      },
+      {
+        "word": "detour",
+        "start": 39.172,
+        "end": 39.648,
+        "f": 1175
+      },
+      {
+        "word": "around",
+        "start": 39.648,
+        "end": 40.123,
+        "f": 1189
+      },
+      {
+        "word": "the",
+        "start": 40.123,
+        "end": 40.36,
+        "f": 1204
+      },
+      {
+        "word": "mountain",
+        "start": 40.36,
+        "end": 41.175,
+        "f": 1211
+      },
+      {
+        "word": "meant",
+        "start": 41.175,
+        "end": 41.413,
+        "f": 1235
+      },
+      {
+        "word": "help",
+        "start": 41.413,
+        "end": 41.65,
+        "f": 1242
+      },
+      {
+        "word": "arrived",
+        "start": 41.65,
+        "end": 42.125,
+        "f": 1250
+      },
+      {
+        "word": "too",
+        "start": 42.125,
+        "end": 42.363,
+        "f": 1264
+      },
+      {
+        "word": "late.",
+        "start": 42.363,
+        "end": 42.6,
+        "f": 1271
+      },
+      {
+        "word": "Night",
+        "start": 43.49,
+        "end": 43.724,
+        "f": 1305
+      },
+      {
+        "word": "after",
+        "start": 43.724,
+        "end": 44.192,
+        "f": 1312
+      },
+      {
+        "word": "night",
+        "start": 44.192,
+        "end": 44.426,
+        "f": 1326
+      },
+      {
+        "word": "he",
+        "start": 44.426,
+        "end": 44.96,
+        "f": 1333
+      },
+      {
+        "word": "vowed",
+        "start": 44.96,
+        "end": 45.194,
+        "f": 1349
+      },
+      {
+        "word": "no",
+        "start": 45.194,
+        "end": 45.428,
+        "f": 1356
+      },
+      {
+        "word": "one",
+        "start": 45.428,
+        "end": 45.662,
+        "f": 1363
+      },
+      {
+        "word": "else",
+        "start": 45.662,
+        "end": 45.896,
+        "f": 1370
+      },
+      {
+        "word": "would",
+        "start": 45.896,
+        "end": 46.13,
+        "f": 1377
+      },
+      {
+        "word": "suffer",
+        "start": 46.13,
+        "end": 46.598,
+        "f": 1384
+      },
+      {
+        "word": "that",
+        "start": 46.598,
+        "end": 46.832,
+        "f": 1398
+      },
+      {
+        "word": "journey.",
+        "start": 46.832,
+        "end": 47.3,
+        "f": 1405
+      },
+      {
+        "word": "After",
+        "start": 48.11,
+        "end": 48.578,
+        "f": 1443
+      },
+      {
+        "word": "twenty-two",
+        "start": 48.578,
+        "end": 49.281,
+        "f": 1457
+      },
+      {
+        "word": "years",
+        "start": 49.281,
+        "end": 49.905,
+        "f": 1478
+      },
+      {
+        "word": "the",
+        "start": 49.905,
+        "end": 50.139,
+        "f": 1497
+      },
+      {
+        "word": "final",
+        "start": 50.139,
+        "end": 50.608,
+        "f": 1504
+      },
+      {
+        "word": "wall",
+        "start": 50.608,
+        "end": 50.842,
+        "f": 1518
+      },
+      {
+        "word": "gave",
+        "start": 50.842,
+        "end": 51.076,
+        "f": 1525
+      },
+      {
+        "word": "way.",
+        "start": 51.076,
+        "end": 51.31,
+        "f": 1532
+      },
+      {
+        "word": "Villagers",
+        "start": 52.06,
+        "end": 53.009,
+        "f": 1562
+      },
+      {
+        "word": "walked",
+        "start": 53.009,
+        "end": 53.248,
+        "f": 1590
+      },
+      {
+        "word": "straight",
+        "start": 53.248,
+        "end": 53.488,
+        "f": 1597
+      },
+      {
+        "word": "through",
+        "start": 53.488,
+        "end": 53.727,
+        "f": 1605
+      },
+      {
+        "word": "the",
+        "start": 53.727,
+        "end": 53.967,
+        "f": 1612
+      },
+      {
+        "word": "mountain",
+        "start": 53.967,
+        "end": 54.446,
+        "f": 1619
+      },
+      {
+        "word": "on",
+        "start": 54.446,
+        "end": 54.685,
+        "f": 1633
+      },
+      {
+        "word": "a",
+        "start": 54.685,
+        "end": 54.925,
+        "f": 1641
+      },
+      {
+        "word": "path",
+        "start": 54.925,
+        "end": 55.164,
+        "f": 1648
+      },
+      {
+        "word": "sixty",
+        "start": 55.164,
+        "end": 55.643,
+        "f": 1655
+      },
+      {
+        "word": "kilometers",
+        "start": 55.643,
+        "end": 56.601,
+        "f": 1669
+      },
+      {
+        "word": "shorter.",
+        "start": 56.601,
+        "end": 57.08,
+        "f": 1698
+      },
+      {
+        "word": "And",
+        "start": 57.74,
+        "end": 57.951,
+        "f": 1732
+      },
+      {
+        "word": "the",
+        "start": 57.951,
+        "end": 58.162,
+        "f": 1739
+      },
+      {
+        "word": "man",
+        "start": 58.162,
+        "end": 58.372,
+        "f": 1745
+      },
+      {
+        "word": "they",
+        "start": 58.372,
+        "end": 58.583,
+        "f": 1751
+      },
+      {
+        "word": "called",
+        "start": 58.583,
+        "end": 58.794,
+        "f": 1757
+      },
+      {
+        "word": "crazy",
+        "start": 58.794,
+        "end": 59.755,
+        "f": 1764
+      },
+      {
+        "word": "became",
+        "start": 59.755,
+        "end": 60.177,
+        "f": 1793
+      },
+      {
+        "word": "the",
+        "start": 60.177,
+        "end": 60.918,
+        "f": 1805
+      },
+      {
+        "word": "mountain",
+        "start": 60.918,
+        "end": 61.339,
+        "f": 1828
+      },
+      {
+        "word": "man.",
+        "start": 61.339,
+        "end": 61.55,
+        "f": 1840
+      }
+    ],
+    "phrases": [
+      {
+        "text": "One man spent twenty-two years chiseling through a mountain with a hammer and chisel.",
+        "start": 0.01,
+        "end": 6.69,
+        "f0": 0,
+        "f1": 201,
+        "segments": [
+          0,
+          5
+        ]
+      },
+      {
+        "text": "In rural Bihar,",
+        "start": 7.33,
+        "end": 8.73,
+        "f0": 220,
+        "f1": 262,
+        "segments": [
+          5,
+          6
+        ]
+      },
+      {
+        "text": "Dashrath Manjhi lived beside a rocky ridge that cut his village off from the nearest town.",
+        "start": 9.14,
+        "end": 15.47,
+        "f0": 274,
+        "f1": 464,
+        "segments": [
+          6,
+          9
+        ]
+      },
+      {
+        "text": "Every morning he climbed the slope and struck the stone.",
+        "start": 16.4,
+        "end": 19.78,
+        "f0": 492,
+        "f1": 593,
+        "segments": [
+          9,
+          10
+        ]
+      },
+      {
+        "text": "His neighbours laughed and called him a madman.",
+        "start": 20.47,
+        "end": 23.02,
+        "f0": 614,
+        "f1": 691,
+        "segments": [
+          10,
+          11
+        ]
+      },
+      {
+        "text": "Season after season his beard turned white as the notch deepened.",
+        "start": 23.77,
+        "end": 28.14,
+        "f0": 713,
+        "f1": 844,
+        "segments": [
+          11,
+          13
+        ]
+      },
+      {
+        "text": "Huge boulders cracked and crashed down the slope.",
+        "start": 28.87,
+        "end": 31.88,
+        "f0": 866,
+        "f1": 956,
+        "segments": [
+          13,
+          14
+        ]
+      },
+      {
+        "text": "You see,",
+        "start": 32.73,
+        "end": 33.08,
+        "f0": 982,
+        "f1": 992,
+        "segments": [
+          14,
+          15
+        ]
+      },
+      {
+        "text": "his wife Falguni had fallen on the narrow ridge path while carrying water,",
+        "start": 33.46,
+        "end": 38.13,
+        "f0": 1004,
+        "f1": 1144,
+        "segments": [
+          15,
+          17
+        ]
+      },
+      {
+        "text": "and the long detour around the mountain meant help arrived too late.",
+        "start": 38.46,
+        "end": 42.6,
+        "f0": 1154,
+        "f1": 1278,
+        "segments": [
+          17,
+          19
+        ]
+      },
+      {
+        "text": "Night after night he vowed no one else would suffer that journey.",
+        "start": 43.49,
+        "end": 47.3,
+        "f0": 1305,
+        "f1": 1419,
+        "segments": [
+          19,
+          21
+        ]
+      },
+      {
+        "text": "After twenty-two years the final wall gave way.",
+        "start": 48.11,
+        "end": 51.31,
+        "f0": 1443,
+        "f1": 1539,
+        "segments": [
+          21,
+          23
+        ]
+      },
+      {
+        "text": "Villagers walked straight through the mountain on a path sixty kilometers shorter.",
+        "start": 52.06,
+        "end": 57.08,
+        "f0": 1562,
+        "f1": 1712,
+        "segments": [
+          23,
+          25
+        ]
+      },
+      {
+        "text": "And the man they called crazy became the mountain man.",
+        "start": 57.74,
+        "end": 61.55,
+        "f0": 1732,
+        "f1": 1847,
+        "segments": [
+          25,
+          28
+        ]
+      }
+    ],
+    "alignmentEngine": "rms_syllable_dp"
+  },
+  "shotPlan": {
+    "biome": "mountain_village",
+    "fps": 30,
+    "totalFrames": 1859,
+    "twistFrame": 1551,
+    "musicMood": "folk_march",
+    "characters": [
+      {
+        "id": "dashrath",
+        "name": "Dashrath Manjhi",
+        "role": "Mountain Man",
+        "seed": 3,
+        "outfitKey": "manjhi_o",
+        "useExtendedBody": true,
+        "outfit": {
+          "top": "#dccfb4",
+          "short": true,
+          "dhoti": "#ece5d4",
+          "pagri": "#b7402e",
+          "skin": "#ab7048",
+          "beard": "#eceff4",
+          "beardSize": 1.5,
+          "moustache": "#f2f0ea",
+          "barefoot": true,
+          "hairWhite": "#f2f0ea",
+          "presetId": "manjhi_o",
+          "species": "human"
+        },
+        "visualDescription": "Lean, weathered man in simple dhoti, long white beard, expressive eyes, holding a heavy iron hammer.",
+        "identityType": "named"
+      },
+      {
+        "id": "falguni",
+        "name": "Falguni Devi",
+        "role": "Wife",
+        "seed": 10,
+        "outfitKey": "falguni",
+        "useExtendedBody": true,
+        "outfit": {
+          "sari": "#d8572e",
+          "border": "#efc13c",
+          "top": "#8a3460",
+          "skin": "#c3875a",
+          "hairCol": "#221816",
+          "barefoot": true,
+          "presetId": "falguni",
+          "species": "human"
+        },
+        "visualDescription": "Woman in simple terracotta-colored sari, kind expression.",
+        "identityType": "named"
+      },
+      {
+        "id": "villager1",
+        "name": "Local Villager",
+        "role": "Neighbor",
+        "seed": 17,
+        "outfitKey": "vil_1",
+        "useExtendedBody": true,
+        "outfit": {
+          "top": "#3f6fb5",
+          "kurta": true,
+          "dhoti": "#efe8d8",
+          "pagri": "#e0b84a",
+          "skin": "#c58c5e",
+          "moustache": "#2a1f1a",
+          "barefoot": true,
+          "presetId": "vil_1",
+          "species": "human"
+        },
+        "visualDescription": "Man in rural kurta, skeptical expression.",
+        "identityType": "unnamed"
+      }
+    ],
+    "shots": [
+      {
+        "id": "shot_1",
+        "index": 0,
+        "title": "Chiseling the Mountain",
+        "startFrame": 0,
+        "endFrame": 211,
+        "narration": "One man spent twenty-two years chiseling through a mountain with a hammer and chisel.",
+        "sceneDescription": "Dashrath hammering a large boulder in the narrow mountain notch.",
+        "environment": "mountain_village",
+        "lighting": "day",
+        "cameraAngle": "medium side view",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          2.83,
+          12.06,
+          5.66
+        ],
+        "camStartLook": [
+          0,
+          12.12,
+          0
+        ],
+        "camEndPos": [
+          2.21,
+          11.99,
+          4.41
+        ],
+        "camEndLook": [
+          0,
+          12.05,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 37,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "work",
+            "expression": "strain",
+            "prop": "hammer"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 0,
+          "narration": "One man spent twenty-two years chiseling through a mountain with a hammer and chisel.",
+          "subjects": [],
+          "charactersNeeded": [
+            "dashrath"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "hammer_hit",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "medium"
+      },
+      {
+        "id": "shot_2",
+        "index": 1,
+        "title": "Rural Bihar",
+        "startFrame": 211,
+        "endFrame": 268,
+        "narration": "In rural Bihar,",
+        "sceneDescription": "Wide shot showing the rugged mountain landscape of Bihar.",
+        "environment": "mountain_village",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          0,
+          0.85,
+          27.58
+        ],
+        "camStartLook": [
+          0,
+          0.91,
+          38
+        ],
+        "camEndPos": [
+          1.15,
+          0.85,
+          27.64
+        ],
+        "camEndLook": [
+          0,
+          0.91,
+          38
+        ],
+        "camVia": [
+          -0.08,
+          0.85,
+          27.61
+        ],
+        "fovStart": 50,
+        "fovEnd": 50,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 38,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 1,
+          "narration": "In rural Bihar,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "breeze",
+            "offsetSec": 0
+          }
+        ],
+        "shotType": "wide",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_3",
+        "index": 2,
+        "title": "Life Beside the Ridge",
+        "startFrame": 268,
+        "endFrame": 478,
+        "narration": "Dashrath Manjhi lived beside a rocky ridge that cut his village off from the nearest town.",
+        "sceneDescription": "Dashrath looking at the steep mountain ridge blocking the path.",
+        "environment": "mountain_village",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          12.25,
+          6.33
+        ],
+        "camStartLook": [
+          0,
+          12.29,
+          0
+        ],
+        "camEndPos": [
+          0,
+          12.09,
+          7.3
+        ],
+        "camEndLook": [
+          0,
+          12.15,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 35,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 2,
+          "narration": "Dashrath Manjhi lived beside a rocky ridge that cut his village off from the nearest town.",
+          "subjects": [],
+          "charactersNeeded": [
+            "dashrath"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_4",
+        "index": 3,
+        "title": "Daily Struggle",
+        "startFrame": 478,
+        "endFrame": 604,
+        "narration": "Every morning he climbed the slope and struck the stone.",
+        "sceneDescription": "Dashrath climbing and striking the stone.",
+        "environment": "mountain_village",
+        "lighting": "morning",
+        "cameraAngle": "side",
+        "cameraMovement": "track_side",
+        "camStartPos": [
+          -5.39,
+          12.48,
+          5.34
+        ],
+        "camStartLook": [
+          -2,
+          12.53,
+          0
+        ],
+        "camEndPos": [
+          5.4,
+          11.82,
+          5.33
+        ],
+        "camEndLook": [
+          2,
+          11.88,
+          0
+        ],
+        "camVia": [
+          -0.54,
+          12.15,
+          5.33
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "side",
+            "x": -2,
+            "z": 0,
+            "moveToX": 2,
+            "moveToZ": 0,
+            "mode": "walk",
+            "action": "walk",
+            "expression": "strain"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 3,
+          "narration": "Every morning he climbed the slope and struck the stone.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "lead",
+              "action": "walk"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "action:walk"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "step_soft",
+            "offsetSec": 0.2
+          }
+        ],
+        "shotType": "tracking",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_5",
+        "index": 4,
+        "title": "Mocking Neighbors",
+        "startFrame": 604,
+        "endFrame": 702,
+        "narration": "His neighbours laughed and called him a madman.",
+        "sceneDescription": "Villagers laughing at Dashrath.",
+        "environment": "mountain_village",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          12.25,
+          6.33
+        ],
+        "camStartLook": [
+          0,
+          12.29,
+          0
+        ],
+        "camEndPos": [
+          0,
+          12.254,
+          4.9374
+        ],
+        "camEndLook": [
+          0,
+          12.29,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 37,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "villager1",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "laugh",
+            "expression": "laugh"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 4,
+          "narration": "His neighbours laughed and called him a madman.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "lead",
+              "action": "laugh"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "action:laugh"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "applause",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "medium",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_6",
+        "index": 5,
+        "title": "Seasons Pass",
+        "startFrame": 702,
+        "endFrame": 855,
+        "narration": "Season after season his beard turned white as the notch deepened.",
+        "sceneDescription": "Dashrath with a long white beard, looking older and more tired.",
+        "environment": "mountain_village",
+        "lighting": "golden",
+        "cameraAngle": "close-up",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          12.04,
+          3.6
+        ],
+        "camStartLook": [
+          0,
+          12.1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          12.046,
+          2.8080000000000003
+        ],
+        "camEndLook": [
+          0,
+          12.1,
+          0
+        ],
+        "fovStart": 30,
+        "fovEnd": 27,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 5,
+          "narration": "Season after season his beard turned white as the notch deepened.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_7",
+        "index": 6,
+        "title": "Boulders Falling",
+        "startFrame": 855,
+        "endFrame": 969,
+        "narration": "Huge boulders cracked and crashed down the slope.",
+        "sceneDescription": "Boulders crashing down the mountain side.",
+        "environment": "mountain_village",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "crane_down",
+        "camStartPos": [
+          0,
+          0.85,
+          27.58
+        ],
+        "camStartLook": [
+          0,
+          0.91,
+          38
+        ],
+        "camEndPos": [
+          0,
+          0.85,
+          28.41
+        ],
+        "camEndLook": [
+          0,
+          0.91,
+          38
+        ],
+        "fovStart": 50,
+        "fovEnd": 50,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 38,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "boulder_6_0",
+            "kind": "boulder",
+            "x": 0,
+            "y": 10.575,
+            "z": 0
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 6,
+          "narration": "Huge boulders cracked and crashed down the slope.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "boulder"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "wide",
+          "requiredVisuals": [
+            "structure:boulder"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "crash_big",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "wide",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_8",
+        "index": 7,
+        "title": "The Reason",
+        "startFrame": 969,
+        "endFrame": 998,
+        "narration": "You see,",
+        "sceneDescription": "Dashrath pauses, remembering.",
+        "environment": "mountain_village",
+        "lighting": "memory",
+        "cameraAngle": "close-up",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          12.04,
+          3.6
+        ],
+        "camStartLook": [
+          0,
+          12.1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          12.046,
+          2.8080000000000003
+        ],
+        "camEndLook": [
+          0,
+          12.1,
+          0
+        ],
+        "fovStart": 30,
+        "fovEnd": 27,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "sad"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 7,
+          "narration": "You see,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_9",
+        "index": 8,
+        "title": "Falguni's Accident",
+        "startFrame": 998,
+        "endFrame": 1149,
+        "narration": "his wife Falguni had fallen on the narrow ridge path while carrying water,",
+        "sceneDescription": "Falguni carrying water and falling on the narrow path.",
+        "environment": "mountain_village",
+        "lighting": "memory",
+        "cameraAngle": "medium",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          1.24,
+          12.24,
+          6.2
+        ],
+        "camStartLook": [
+          0,
+          12.27,
+          0
+        ],
+        "camEndPos": [
+          -1.24,
+          12.26,
+          6.2
+        ],
+        "camEndLook": [
+          0,
+          12.32,
+          0
+        ],
+        "camVia": [
+          0.55,
+          12.24,
+          6.2
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "falguni",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "fall",
+            "action": "fall",
+            "expression": "shock"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 8,
+          "narration": "his wife Falguni had fallen on the narrow ridge path while carrying water,",
+          "subjects": [],
+          "charactersNeeded": [
+            "falguni"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "clay_break",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "medium",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_10",
+        "index": 9,
+        "title": "Help Too Late",
+        "startFrame": 1149,
+        "endFrame": 1292,
+        "narration": "and the long detour around the mountain meant help arrived too late.",
+        "sceneDescription": "Dashrath mourning, looking at the distance.",
+        "environment": "mountain_village",
+        "lighting": "memory",
+        "cameraAngle": "medium",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          12.25,
+          6.33
+        ],
+        "camStartLook": [
+          0,
+          12.29,
+          0
+        ],
+        "camEndPos": [
+          0,
+          12.254,
+          4.9374
+        ],
+        "camEndLook": [
+          0,
+          12.29,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 37,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "pained"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 9,
+          "narration": "and the long detour around the mountain meant help arrived too late.",
+          "subjects": [],
+          "charactersNeeded": [
+            "dashrath"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "group",
+              "action": "march"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_11",
+        "index": 10,
+        "title": "The Vow",
+        "startFrame": 1292,
+        "endFrame": 1431,
+        "narration": "Night after night he vowed no one else would suffer that journey.",
+        "sceneDescription": "Dashrath looking determinedly at the mountain.",
+        "environment": "mountain_village",
+        "lighting": "night",
+        "cameraAngle": "close-up",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          12.04,
+          3.6
+        ],
+        "camStartLook": [
+          0,
+          12.1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          12.07,
+          3.87
+        ],
+        "camEndLook": [
+          0,
+          12.13,
+          0
+        ],
+        "fovStart": 30,
+        "fovEnd": 28,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "stubborn"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 10,
+          "narration": "Night after night he vowed no one else would suffer that journey.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "dissolve"
+      },
+      {
+        "id": "shot_12",
+        "index": 11,
+        "title": "Wall Breaks",
+        "startFrame": 1431,
+        "endFrame": 1551,
+        "narration": "After twenty-two years the final wall gave way.",
+        "sceneDescription": "The final hit by the hammer breaks the rock wall.",
+        "environment": "mountain_village",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "whip_dramatic",
+        "camStartPos": [
+          0,
+          11.41,
+          10.42
+        ],
+        "camStartLook": [
+          0,
+          11.49,
+          0
+        ],
+        "camEndPos": [
+          0,
+          12.24,
+          6.65
+        ],
+        "camEndLook": [
+          0,
+          12.25,
+          0
+        ],
+        "fovStart": 50,
+        "fovEnd": 50,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [
+          "explosion"
+        ],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "work",
+            "expression": "relief",
+            "prop": "hammer"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 11,
+          "narration": "After twenty-two years the final wall gave way.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "crash_big",
+            "offsetSec": 0.2
+          }
+        ],
+        "shotType": "wide",
+        "transition": "whip"
+      },
+      {
+        "id": "shot_13",
+        "index": 12,
+        "title": "Path Through",
+        "startFrame": 1551,
+        "endFrame": 1722,
+        "narration": "Villagers walked straight through the mountain on a path sixty kilometers shorter.",
+        "sceneDescription": "Villagers walking through the new path.",
+        "environment": "mountain_village",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "dolly_smooth",
+        "camStartPos": [
+          -13.01,
+          13.15,
+          -2.12
+        ],
+        "camStartLook": [
+          -2.8,
+          13.19,
+          0
+        ],
+        "camEndPos": [
+          12.56,
+          12.05,
+          -3.67
+        ],
+        "camEndLook": [
+          2.8,
+          12.11,
+          0
+        ],
+        "camVia": [
+          0.21,
+          12.6,
+          -2.9
+        ],
+        "fovStart": 50,
+        "fovEnd": 50,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "villager1",
+            "view": "side",
+            "x": -2.8,
+            "z": 0,
+            "moveToX": 2.8,
+            "moveToZ": 0,
+            "mode": "walk",
+            "action": "walk",
+            "expression": "neutral"
+          },
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 1.8,
+            "z": 38.3,
+            "mode": "stand",
+            "expression": "neutral",
+            "lookAtTargetId": "villager1"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 12,
+          "narration": "Villagers walked straight through the mountain on a path sixty kilometers shorter.",
+          "subjects": [],
+          "charactersNeeded": [
+            "dashrath"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "lead",
+              "action": "walk"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "action:walk"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "step_soft",
+            "offsetSec": 0.1
+          }
+        ],
+        "shotType": "wide",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_14",
+        "index": 13,
+        "title": "Mountain Man",
+        "startFrame": 1722,
+        "endFrame": 1859,
+        "narration": "And the man they called crazy became the mountain man.",
+        "sceneDescription": "Dashrath standing proud as the mountain man.",
+        "environment": "mountain_village",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "pan_orbit",
+        "camStartPos": [
+          4.47,
+          12,
+          4.47
+        ],
+        "camStartLook": [
+          0,
+          12.02,
+          0
+        ],
+        "camEndPos": [
+          0,
+          12.22,
+          5
+        ],
+        "camEndLook": [
+          0,
+          12.25,
+          0
+        ],
+        "camVia": [
+          1.58,
+          12.15,
+          4.73
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "dashrath",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "wave",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 13,
+          "narration": "And the man they called crazy became the mountain man.",
+          "subjects": [],
+          "charactersNeeded": [
+            "dashrath"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "hurrah",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "medium",
+        "transition": "cut"
+      }
+    ],
+    "characterRenderMode": "vector",
+    "usesMountainManDemo": false,
+    "visualAssets": [
+      {
+        "id": "asset_prop_hammer",
+        "name": "hammer",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_boulder",
+        "name": "boulder",
+        "category": "prop",
+        "source": "procedural"
+      }
+    ],
+    "artDirection": {
+      "environment": {
+        "biome": "mountain_village",
+        "atmosphere": "golden_haze",
+        "fogDensity": 0.85,
+        "skySaturation": 0.85,
+        "cloudDensity": 0.65,
+        "propRichness": "balanced",
+        "stagingNotes": "The mountain_village biome requires a layered approach: jagged, imposing rock faces in the foreground, receding layers of arid plains in the mid-ground, and distant, hazier peaks in the background to emphasize the scale of the obstacle."
+      },
+      "texture": {
+        "surfaceStyle": "weathered_natural",
+        "microRelief": 1.45,
+        "materialContrast": 1.15,
+        "inkWeight": 0.95,
+        "fillLightBoost": 1.1,
+        "specularBoost": 1.15,
+        "warmthShift": 0.1,
+        "shadowSoftness": 1.85,
+        "qualityProfile": "cinematic",
+        "keyLightIntensity": 1.25,
+        "ambientIntensity": 0.75,
+        "rimLightIntensity": 0.95,
+        "aoIntensity": 0.65,
+        "bloomIntensity": 0.25,
+        "exposure": 1.05,
+        "envIntensity": 0.65,
+        "volumetricIntensity": 0.55,
+        "lightingDiagnosis": "The contrast between the harsh, sun-baked rock texture and the cooler, softer shadows of the village creates a strong visual metaphor for Manjhi's internal struggle and external environment.",
+        "paletteNotes": "Warm earthy ochres, terracotta, and dust-greys for the mountain; contrasting deep indigos and cool shadows for the 'memory' sequences to signify detachment and longing."
+      },
+      "cinematography": {
+        "pacingStyle": "steady_narrative",
+        "cameraEnergy": "balanced",
+        "framingBias": "Low-angle medium shots for Manjhi emphasize his Herculean task against the mountain; wide static shots for the villagers emphasize their distance/insignificance.",
+        "transitionNotes": "Slow, methodical cuts during the hammering sequences to convey passage of time, transitioning to fluid, seamless pans during the memory and eventual payoff sequences."
+      }
+    },
+    "artDirectionLock": {
+      "locked": true,
+      "artStyle": "toon_short",
+      "lineStyle": "Dark plum #241726 character ink contours and near-black #030303 world silhouette ink (3px at 1080w)",
+      "outlinePx": 3,
+      "shadingMode": "two_tone_painted",
+      "paletteHex": [
+        "#241726",
+        "#030303",
+        "#385f8c",
+        "#d97706",
+        "#e7d7b8"
+      ],
+      "lightingStyle": "Lit painted 3D sunlight key with cool fill, 0.93 face brightness, zero blush or eye highlights",
+      "proportionPreset": "storybook_3_5_head",
+      "stylePrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism."
+    },
+    "proceduralModels": [],
+    "customEnvironment": null
+  },
+  "agents": {
+    "texture": {
+      "role": "texture",
+      "enabled": true,
+      "focusNote": "Crisp high-definition material grain, warm-cool key/rim separation, subtle contact AO, and balanced highlight roll-off.",
+      "status": "ready",
+      "lastSummary": "weathered_natural (cinematic) · key 1.25x · rim 0.95x · AO 0.65",
+      "updatedAt": "2026-12-05T09:53:55.878Z"
+    },
+    "environment": {
+      "role": "environment",
+      "enabled": true,
+      "focusNote": "Stage layered foreground/background landmarks and atmospheric depth tailored to the story world.",
+      "status": "ready",
+      "lastSummary": "Biome mountain_village · golden_haze atmosphere · fog 0.85x",
+      "updatedAt": "2026-12-05T09:53:55.878Z"
+    },
+    "character": {
+      "role": "character",
+      "enabled": true,
+      "focusNote": "Preserve distinct historical/species traits, readable silhouettes, and expressive facial designs.",
+      "status": "ready",
+      "lastSummary": "Gemini image model requires a paid-tier API key (free-tier quota limit: 0); retaining animated procedural characters.",
+      "updatedAt": "2026-12-05T09:53:55.878Z"
+    },
+    "cinematography": {
+      "role": "cinematography",
+      "enabled": true,
+      "focusNote": "Alternate wide/medium/close-up scales with smooth camera arcs and motivated character eye-lines.",
+      "status": "ready",
+      "lastSummary": "14 shots · steady_narrative (balanced)",
+      "updatedAt": "2026-12-05T09:53:55.878Z"
+    },
+    "script": {
+      "role": "script",
+      "enabled": true,
+      "focusNote": "Keep spoken sentences crisp, punchy for 9:16 retention, and rich in concrete physical actions.",
+      "status": "ready",
+      "lastSummary": "139 spoken words aligned across 14 shots",
+      "updatedAt": "2026-12-05T09:53:55.878Z"
+    },
+    "audio": {
+      "role": "audio",
+      "enabled": true,
+      "focusNote": "Match musical instrumentation to the setting and place crisp SFX cues on physical action beats.",
+      "status": "ready",
+      "lastSummary": "Mood folk_march · 9 timed SFX cues",
+      "updatedAt": "2026-12-05T09:53:55.878Z"
+    }
+  },
+  "render": {
+    "state": "failed",
+    "stageLabel": "Auto-production failed.",
+    "progress": 7,
+    "renderedFrames": 0,
+    "totalFrames": 1859,
+    "etaSeconds": null,
+    "resolution": "1080x1920",
+    "hasContactSheet": false,
+    "hasVideo": false,
+    "updatedAt": "2026-12-05T09:54:41.391Z",
+    "renderEngineLabel": "Built-in WebGL Toon Engine (Three.js)",
+    "qaSummary": "Frame review: 14 shots (70 checkpoints), 5 error(s), 0 warning(s).",
+    "error": "Cannot start render: 5 unresolved frame review error(s) remain after auto-repair (shot 3:HORIZON_OUT_OF_LOWER_HALF, shot 8:HORIZON_OUT_OF_LOWER_HALF, shot 11:HORIZON_OUT_OF_LOWER_HALF, shot 12:SUBJECT_OUT_OF_FRAME, shot 12:SUBJECT_NOT_IN_MIDDLE_THIRD)."
+  },
+  "analysis": {
+    "analyzedAt": "2026-12-05T09:53:39.681Z",
+    "eraLabel": "Historical / Narrative Period",
+    "countryRegion": "Unspecified Region",
+    "setting": "Town plaza",
+    "recommendedBiome": "mountain_village",
+    "timeOfDay": "night",
+    "weather": "clear",
+    "mood": "Cinematic Storytelling",
+    "characters": [],
+    "crowdRequirements": [],
+    "keyProps": [],
+    "vehicles": [],
+    "buildings": [],
+    "locationLabel": "Town plaza",
+    "importantObjects": [],
+    "structures": [],
+    "visualActionBeats": [
+      "One man spent twenty-two years chiseling through a mountain with a hammer and chisel.",
+      "In rural Bihar, Dashrath Manjhi lived beside a rocky ridge that cut his village off from the nearest town.",
+      "Every morning he climbed the slope and struck the stone.",
+      "His neighbours laughed and called him a madman.",
+      "Season after season his beard turned white as the notch deepened.",
+      "Huge boulders cracked and crashed down the slope.",
+      "You see, his wife Falguni had fallen on the narrow ridge path while carrying water, and the long detour around the mountain meant help arrived too late.",
+      "Night after night he vowed no one else would suffer that journey.",
+      "After twenty-two years the final wall gave way.",
+      "Villagers walked straight through the mountain on a path sixty kilometers shorter.",
+      "And the man they called crazy became the mountain man."
+    ]
+  },
+  "research": {
+    "researchedAt": "2026-12-05T09:53:39.698Z",
+    "isGrounded": false,
+    "eraSummary": "Historical / Narrative Period — Town plaza",
+    "countryRegion": "Unspecified Region",
+    "architectureNotes": "Period architecture suitable for Town plaza.",
+    "clothingNotes": "Period wardrobe matching Historical / Narrative Period.",
+    "vehicleNotes": "No period vehicles required unless added in blueprint.",
+    "propNotes": "Supporting props derived from script beats.",
+    "lightingWeatherNotes": "night sky, clear atmosphere (One man spent twenty-two years chiseling through a mountain with a hammer and ch).",
+    "verifiedFacts": [
+      "Story set in Historical / Narrative Period (Unspecified Region) within Town plaza.",
+      "Detected time of day: night, weather: clear."
+    ],
+    "artisticInterpretations": [
+      "Hybrid 2D cartoon characters composited with grounded contact shadows inside a stylized 3D world."
+    ],
+    "groundingSources": [],
+    "characterReferences": []
+  },
+  "blueprint": {
+    "generatedAt": "2026-12-05T09:53:55.850Z",
+    "sceneInfo": {
+      "title": "Auto-Produced Short",
+      "era": "Historical / Narrative Period",
+      "location": "Unspecified Region",
+      "timeOfDay": "night",
+      "weather": "clear",
+      "mood": "Cinematic Storytelling",
+      "recommendedBiome": "mountain_village"
+    },
+    "characterInfo": [],
+    "environmentInfo": {
+      "architectureStyle": "Period architecture suitable for Town plaza.",
+      "roadAndGroundType": "Period natural & cobblestone terrain",
+      "practicalLights": [
+        "Wrought-iron boulevard streetlamps"
+      ],
+      "vehicles": [],
+      "props": [],
+      "crowdPlan": []
+    }
+  },
+  "propSpecs": [],
+  "environmentBlueprints": [
+    {
+      "id": "env_primary_mountain_village",
+      "biome": "mountain_village",
+      "title": "Town plaza",
+      "timeOfDay": "night",
+      "weather": "clear",
+      "streetLayout": "mountain_village open 3D staging layout",
+      "structures": [],
+      "vehicles": [],
+      "crowdFormations": [],
+      "keyObjects": []
+    }
+  ],
+  "characterBible": [
+    {
+      "characterId": "dashrath",
+      "name": "Dashrath Manjhi",
+      "role": "Mountain Man",
+      "locked": false,
+      "canonicalPrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism. Character: Dashrath Manjhi (Mountain Man). Lean, weathered man in simple dhoti, long white beard, expressive eyes, holding a heavy iron hammer.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-12-05T09:54:33.859Z"
+    },
+    {
+      "characterId": "falguni",
+      "name": "Falguni Devi",
+      "role": "Wife",
+      "locked": false,
+      "canonicalPrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism. Character: Falguni Devi (Wife). Woman in simple terracotta-colored sari, kind expression.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-12-05T09:54:33.859Z"
+    },
+    {
+      "characterId": "villager1",
+      "name": "Local Villager",
+      "role": "Neighbor",
+      "locked": false,
+      "canonicalPrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism. Character: Local Villager (Neighbor). Man in rural kurta, skeptical expression.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-12-05T09:54:33.859Z"
+    }
+  ]
+}

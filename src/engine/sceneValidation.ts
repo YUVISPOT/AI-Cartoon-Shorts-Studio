@@ -1047,6 +1047,56 @@ export function resolveSceneObjectsForShotFraming(
     }
   }
 
+  // Item 5 (Establishing): ensure lower half of frame has foreground grounded props (not just plain ground)
+  if (shotType === 'establishing' && primary) {
+    const camPos = shot.camStartPos || [0, 1.5, 18];
+    const camLook = shot.camStartLook || [primary.x, 1.0, primary.z];
+    const fov = shot.fovStart || 42;
+    const hasLowerHalfProp = objs.some((o) => {
+      if (o.carriedByActorId || LANDMARK_OBJECT_KINDS.has(o.kind)) return false;
+      const ogy = groundAt(o.x, o.z, terrP, biome);
+      const b = projectSceneObjectScreenBox({
+        id: o.id || o.kind,
+        obj: o,
+        groundY: ogy,
+        camPos,
+        camLook,
+        fovDeg: fov,
+        aspect: 9 / 16,
+        rollDeg: shot.rollDeg || 0,
+      });
+      return b.inFrame && b.y1 > 0.56 && b.x1 > 0.05 && b.x0 < 0.95;
+    });
+
+    if (!hasLowerHalfProp) {
+      const fdx = primary.x - camPos[0];
+      const fdz = primary.z - camPos[2];
+      const fLen = Math.hypot(fdx, fdz) || 1;
+      const fx = fdx / fLen;
+      const fz = fdz / fLen;
+      const rx = -fz;
+      const rz = fx;
+      const fgDist = Math.min(fLen * 0.68, Math.max(2.6, fLen - 2.4));
+      const lat = fgDist * Math.tan((fov * Math.PI) / 360) * (9 / 16) * 0.62;
+      const kind: SceneObjectKind =
+        biome === 'historic_street' || biome === 'town_square'
+          ? 'bench'
+          : biome === 'mountain_village' || biome === 'island_coast' || biome === 'castle_cliff'
+          ? 'boulder'
+          : 'crate';
+      const fxPos = Number((camPos[0] + fx * fgDist - rx * lat).toFixed(2));
+      const fzPos = Number((camPos[2] + fz * fgDist - rz * lat).toFixed(2));
+      objs.push({
+        id: `${kind}_fg_${shot.index}`,
+        kind,
+        x: fxPos,
+        y: Number(groundAt(fxPos, fzPos, terrP, biome).toFixed(3)),
+        z: fzPos,
+        rotY: 0.4,
+      });
+    }
+  }
+
   return {
     ...shot,
     actors,
@@ -1512,7 +1562,11 @@ export function repairShotWithVisualAnalysis(
       } else if (st === 'eiffel_tower') {
         sceneObjects.push({ id: `eiffel_tower_${shot.index}`, kind: 'eiffel_tower', x: 3.8, z: -42, scale: 1.05 });
       } else if (st === 'train') {
-        sceneObjects.push({ id: `train_${shot.index}`, kind: 'train', x: anchorX + 3.4, z: anchorZ - 2.6, scale: 0.72, rotY: Math.PI / 2 });
+        const track = sceneObjects.find((o) => o.kind === 'train_track');
+        const tx = track ? track.x + 0.4 : objAnchorX + 0.6;
+        const tz = track ? track.z : objAnchorZ - 2.4;
+        const trot = track?.rotY ?? Math.PI / 2;
+        sceneObjects.push({ id: `train_${shot.index}`, kind: 'train', x: Number(tx.toFixed(2)), z: Number(tz.toFixed(2)), scale: 0.82, rotY: trot });
       } else if (st === 'hotel_facade') {
         sceneObjects.push({ id: `hotel_facade_${shot.index}`, kind: 'hotel_facade', x: -5.4, z: -2.2, scale: 0.9, rotY: 0.25 });
       }
@@ -2125,6 +2179,41 @@ export function diversifyPlanCameras(
           Number(midZ.toFixed(2)),
         ],
       };
+    }
+
+    // 5. Ensure consecutive close-ups never share the same body pose (vary arm poses / actions)
+    const finalType = resolveStoryShotType(cur);
+    if (
+      (finalType === 'closeup' || finalType === 'extreme_closeup' || finalType === 'reaction') &&
+      cur.actors.length > 0
+    ) {
+      const a0 = cur.actors[0];
+      const poseKey = (a: ShotActorPlacement) =>
+        `${a.mode || 'stand'}|${a.action || 'idle'}|${a.armL || 'hang'}|${a.armR || 'hang'}|${a.prop || 'none'}`;
+      const curKey = poseKey(a0);
+      const prevCUKey = (out as ShotSpec[] & { _lastCUPose?: string })._lastCUPose;
+      if (prevCUKey && curKey === prevCUKey && !a0.prop && !a0.heldObjectId) {
+        const poseAlts: Array<{ action: ShotActorPlacement['action']; armL: ShotActorPlacement['armL']; armR: ShotActorPlacement['armR'] }> = [
+          { action: 'point', armL: 'hip', armR: 'point' },
+          { action: 'wave', armL: 'hang', armR: 'up' },
+          { action: 'react', armL: 'chin', armR: 'hang' },
+          { action: 'laugh', armL: 'belly', armR: 'belly' },
+          { action: 'glare', armL: 'hip', armR: 'hip' },
+          { action: 'celebrate', armL: 'up', armR: 'up' },
+        ];
+        const chosen =
+          poseAlts.find(
+            (alt) => `${a0.mode || 'stand'}|${alt.action}|${alt.armL}|${alt.armR}|none` !== prevCUKey
+          ) || poseAlts[0];
+        cur = {
+          ...cur,
+          actors: [
+            { ...a0, action: chosen.action, armL: chosen.armL, armR: chosen.armR },
+            ...cur.actors.slice(1),
+          ],
+        };
+      }
+      (out as ShotSpec[] & { _lastCUPose?: string })._lastCUPose = poseKey(cur.actors[0]);
     }
 
     out.push(resolveSceneObjectsForShotFraming(cur, characters, biome));

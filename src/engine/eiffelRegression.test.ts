@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildMyPlan } from '../../scripts/my-plan';
 import { autoRepairPlanIssues, reviewShotPlanFrames } from './frameReview';
-import { compileShotPlanFrameForShotIndex } from './storyCompiler';
+import { compileShotPlanFrameForShotIndex, resolveTransitionAtFrame } from './storyCompiler';
 import { compileInstancedCrowdGroup } from './crowdSystem';
+import { diversifyPlanCameras } from './sceneValidation';
 import { groundAt } from './terrain';
 import {
   LANDMARK_OBJECT_KINDS,
@@ -296,9 +297,196 @@ describe('Eiffel Tower story (non-demo, historic_street) regression', () => {
     assert.equal(otsRes.shotType, 'ots');
   });
 
+  it('Shot 7 ("Train to Vienna"): train and tracks appear in frame and Lustig runs past them', () => {
+    const s = plan.shots[7];
+    const train = (s.sceneObjects || []).find((o) => o.kind === 'train');
+    const tracks = (s.sceneObjects || []).filter((o) => o.kind === 'train_track');
+    assert.ok(train, 'Shot 7 must stage a train scene object');
+    assert.ok(tracks.length > 0, 'Shot 7 must stage train_track scene objects');
+
+    let sawTrainInFrame = false;
+    let sawTrackInFrame = false;
+    let minLustigX = Infinity;
+    let maxLustigX = -Infinity;
+
+    for (let k = 0; k <= 10; k++) {
+      const f = Math.round(s.startFrame + ((s.endFrame - 1 - s.startFrame) * k) / 10);
+      const st = compileShotPlanFrameForShotIndex(plan, 7, f, null);
+      const lustig = st.actors.find((a) => a.id.startsWith('lustig'));
+      if (lustig) {
+        minLustigX = Math.min(minLustigX, lustig.pos[0]);
+        maxLustigX = Math.max(maxLustigX, lustig.pos[0]);
+      }
+      for (const obj of st.sceneObjects || []) {
+        if (obj.kind !== 'train' && obj.kind !== 'train_track') continue;
+        const ob = projectSceneObjectScreenBox({
+          id: obj.id || obj.kind,
+          obj,
+          groundY: groundAt(obj.x, obj.z, st.world.progress, st.biome),
+          camPos: st.cam.pos as Vec3,
+          camLook: st.cam.look as Vec3,
+          fovDeg: st.cam.fov,
+          aspect: 9 / 16,
+          rollDeg: st.cam.roll || 0,
+        });
+        if (ob.inFrame && obj.kind === 'train') sawTrainInFrame = true;
+        if (ob.inFrame && obj.kind === 'train_track') sawTrackInFrame = true;
+      }
+    }
+
+    assert.ok(sawTrainInFrame, 'Train was never visible in Shot 7 frame');
+    assert.ok(sawTrackInFrame, 'Train tracks were never visible in Shot 7 frame');
+    assert.ok(
+      minLustigX < train!.x - 1.0 && maxLustigX > train!.x + 1.0,
+      `Expected Lustig (${minLustigX.toFixed(2)}..${maxLustigX.toFixed(2)}) to pass train at x=${train!.x}`
+    );
+  });
+
+  it('Shot 10 ("Police arrive"): Lustig is >= 12% frame height and uncovered by crowd >= 70% of the shot', () => {
+    const s = plan.shots[10];
+    let total = 0;
+    let uncovered = 0;
+    for (let f = s.startFrame; f < s.endFrame; f++) {
+      total++;
+      const st = compileShotPlanFrameForShotIndex(plan, 10, f, null);
+      const lustig = st.actors.find((a) => a.visible !== false && a.id.startsWith('lustig'));
+      assert.ok(lustig, `Shot 10 frame ${f}: Lustig missing`);
+      const lBox = projectActorScreenBox({
+        id: lustig!.id,
+        x: lustig!.pos[0],
+        groundY: lustig!.y ?? groundAt(lustig!.pos[0], lustig!.pos[1], st.world.progress, st.biome),
+        z: lustig!.pos[1],
+        height: getActorWorldHeight(lustig!.outfit?.species as any, lustig!.opts?.mode as any, lustig!.outfit?.build as any, lustig!.scale ?? 1),
+        camPos: st.cam.pos as Vec3,
+        camLook: st.cam.look as Vec3,
+        fovDeg: st.cam.fov,
+        aspect: 9 / 16,
+        rollDeg: st.cam.roll || 0,
+      });
+      assert.ok(lBox.inFrame && lBox.heightFraction >= 0.12, `Shot 10 frame ${f}: Lustig height ${(lBox.heightFraction * 100).toFixed(1)}% < 12%`);
+
+      let maxCrowdOv = 0;
+      for (const c of st.actors.filter((a) => a.visible !== false && String(a.id).includes('crowd_'))) {
+        const cBox = projectActorScreenBox({
+          id: c.id,
+          x: c.pos[0],
+          groundY: c.y ?? groundAt(c.pos[0], c.pos[1], st.world.progress, st.biome),
+          z: c.pos[1],
+          height: getActorWorldHeight(c.outfit?.species as any, c.opts?.mode as any, c.outfit?.build as any, c.scale ?? 1),
+          camPos: st.cam.pos as Vec3,
+          camLook: st.cam.look as Vec3,
+          fovDeg: st.cam.fov,
+          aspect: 9 / 16,
+          rollDeg: st.cam.roll || 0,
+        });
+        if (cBox.inFrame && cBox.depth <= lBox.depth + 0.15) {
+          maxCrowdOv = Math.max(maxCrowdOv, computeScreenBoxOverlapFraction(cBox, lBox));
+        }
+      }
+      if (maxCrowdOv <= 0.15) uncovered++;
+    }
+    assert.ok(uncovered / total >= 0.7, `Shot 10 uncovered ratio ${(uncovered / total * 100).toFixed(1)}% < 70%`);
+  });
+
+  it('Whip transitions limit full-frame blur to <= 6 frames total across each cut and report measured counts', () => {
+    const totalFrames = plan.shots[plan.shots.length - 1].endFrame;
+    const cuts: Record<number, { pre: number; post: number; total: number }> = {};
+    for (let f = 0; f < totalFrames; f++) {
+      const tr = resolveTransitionAtFrame(plan, f);
+      if (tr && tr.mode === 'whip') {
+        const boundary = plan.shots[tr.nextIndex].startFrame;
+        if (!cuts[boundary]) cuts[boundary] = { pre: 0, post: 0, total: 0 };
+        if (f < boundary) cuts[boundary].pre++;
+        else cuts[boundary].post++;
+        cuts[boundary].total++;
+      }
+    }
+    const entries = Object.entries(cuts);
+    assert.ok(entries.length > 0, 'Expected whip transitions in Eiffel plan');
+    for (const [boundary, counts] of entries) {
+      assert.ok(counts.total > 0 && counts.total <= 6, `Whip cut @ ${boundary} has ${counts.total} blur frames (> 6)`);
+    }
+    console.log('Measured whip transition blur frames per cut:', JSON.stringify(cuts));
+  });
+
+  it('No two consecutive close-ups share the same body pose', () => {
+    const fps = plan.fps || 30;
+    const poseSig = (shotIdx: number, sPlan: typeof plan) => {
+      const s = sPlan.shots[shotIdx];
+      const f = Math.round((s.startFrame + s.endFrame) * 0.5);
+      const st = compileShotPlanFrameForShotIndex(sPlan, shotIdx, f, null);
+      const a = st.actors[0];
+      return `${a.opts?.mode || 'stand'}|${a.opts?.action || s.actors[0]?.action || 'idle'}|${a.opts?.armL || 'hang'}|${a.opts?.armR || 'hang'}|${a.opts?.prop || 'none'}`;
+    };
+
+    const closeUpIndices = plan.shots
+      .map((s, idx) => ({ idx, st: resolveStoryShotType(s, plan.dialogue, fps) }))
+      .filter((x) => x.st === 'closeup' || x.st === 'extreme_closeup' || x.st === 'reaction')
+      .map((x) => x.idx);
+    assert.ok(closeUpIndices.length >= 2);
+    for (let i = 1; i < closeUpIndices.length; i++) {
+      const p0 = poseSig(closeUpIndices[i - 1], plan);
+      const p1 = poseSig(closeUpIndices[i], plan);
+      assert.notEqual(p0, p1, `Consecutive close-ups ${closeUpIndices[i - 1]} & ${closeUpIndices[i]} share pose ${p0}`);
+    }
+
+    // Verify diversifyPlanCameras also breaks identical consecutive close-up poses automatically
+    const dupPlan = structuredClone(plan);
+    dupPlan.shots[4] = {
+      ...dupPlan.shots[4],
+      shotType: 'closeup',
+      cameraAngle: 'Close-up',
+      actors: [{ ...dupPlan.shots[4].actors[0], mode: 'stand', action: 'celebrate', armL: undefined, armR: undefined, prop: undefined }],
+    };
+    dupPlan.shots[6] = {
+      ...dupPlan.shots[6],
+      shotType: 'closeup',
+      cameraAngle: 'Close-up',
+      actors: [{ ...dupPlan.shots[6].actors[0], mode: 'stand', action: 'celebrate', armL: undefined, armR: undefined, prop: undefined, heldObjectId: undefined }],
+      sceneObjects: [],
+    };
+    dupPlan.shots = diversifyPlanCameras(dupPlan.shots, dupPlan.characters, dupPlan.biome);
+    assert.notEqual(poseSig(4, dupPlan), poseSig(6, dupPlan), 'diversifyPlanCameras must diversify consecutive close-up poses');
+  });
+
+  it('Wide establishing shots keep principal actor >= 18% height and populate lower half beyond plain ground', () => {
+    const fps = plan.fps || 30;
+    const estIndices = plan.shots
+      .map((s, idx) => ({ idx, st: resolveStoryShotType(s, plan.dialogue, fps) }))
+      .filter((x) => x.st === 'establishing')
+      .map((x) => x.idx);
+    assert.ok(estIndices.length > 0, 'Expected at least one wide establishing shot');
+    for (const sIdx of estIndices) {
+      const hs = primaryHeights(plan, sIdx);
+      assert.ok(
+        hs.every((h) => h !== null && h >= 0.18),
+        `Establishing shot ${sIdx} heights: ${hs.map((h) => (h === null ? 'OUT' : Math.round(h * 100) + '%')).join(' ')}`
+      );
+      const s = plan.shots[sIdx];
+      const midF = Math.round((s.startFrame + s.endFrame) * 0.5);
+      const st = compileShotPlanFrameForShotIndex(plan, sIdx, midF, null);
+      const lowerHalfProps = (st.sceneObjects || []).filter((obj) => {
+        if (obj.carriedByActorId || LANDMARK_OBJECT_KINDS.has(obj.kind)) return false;
+        const ob = projectSceneObjectScreenBox({
+          id: obj.id || obj.kind,
+          obj,
+          groundY: groundAt(obj.x, obj.z, st.world.progress, st.biome),
+          camPos: st.cam.pos as Vec3,
+          camLook: st.cam.look as Vec3,
+          fovDeg: st.cam.fov,
+          aspect: 9 / 16,
+          rollDeg: st.cam.roll || 0,
+        });
+        return ob.inFrame && ob.y1 > 0.60;
+      });
+      assert.ok(lowerHalfProps.length > 0, `Establishing shot ${sIdx} lower half is plain ground`);
+    }
+  });
+
   it('frame review has 0 errors after auto-repair', () => {
     const r = reviewShotPlanFrames(plan, null);
     assert.equal(r.issues.filter((i) => i.severity === 'error').length, 0, r.issues.map((i) => `${i.shotIndex}:${i.code}`).join(' '));
   });
 });
+
 

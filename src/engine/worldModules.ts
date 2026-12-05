@@ -249,14 +249,18 @@ export function extractSceneObjectObstacles(
         break;
     }
 
+    const rotatedQuarter = Math.abs(Math.sin(o.rotY || 0)) > 0.7;
+    const effHalfW = rotatedQuarter ? halfD : halfW;
+    const effHalfD = rotatedQuarter ? halfW : halfD;
+
     out.push({
       id: o.id || `${o.kind}_${i}`,
       kind: o.kind,
       x: o.x,
       z: o.z,
-      radius: Math.max(halfW, halfD),
-      halfW,
-      halfD,
+      radius: Math.max(effHalfW, effHalfD),
+      halfW: effHalfW,
+      halfD: effHalfD,
       height,
       interactive,
       seatY,
@@ -291,6 +295,8 @@ export function placeObjectCollisionFree(
   const collides = (tx: number, tz: number) =>
     obstacles.some((ob) => {
       if (ob.id === candidate.id) return false;
+      if (candidate.kind === 'train' && ob.kind === 'train_track') return false;
+      if (candidate.kind === 'train_track' && (ob.kind === 'train' || ob.kind === 'train_track')) return false;
       return Math.hypot(tx - ob.x, tz - ob.z) < ob.radius + rad * 0.75;
     });
 

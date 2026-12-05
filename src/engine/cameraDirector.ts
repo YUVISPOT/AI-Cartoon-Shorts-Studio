@@ -78,7 +78,17 @@ export function getShotFramingBounds(shotType: CameraShotType): {
       isWideClass: false,
     };
   }
-  if (shotType === 'wide' || shotType === 'establishing') {
+  if (shotType === 'establishing') {
+    return {
+      minHeight: 0.18,
+      targetHeight: 0.24,
+      maxHeight: 0.30,
+      requireMiddleThird: true,
+      isCloseupClass: false,
+      isWideClass: true,
+    };
+  }
+  if (shotType === 'wide') {
     return {
       minHeight: 0.15,
       targetHeight: 0.22,
@@ -327,7 +337,7 @@ export function getSceneObjectLocalBounds(obj: SceneObjectPlacement): {
     case 'eiffel_tower':
       return { halfW: 3.1 * s, minY: 0, maxY: 22.5 * s, halfD: 3.1 * s };
     default: {
-      const obs = extractSceneObjectObstacles([obj])[0];
+      const obs = extractSceneObjectObstacles([{ ...obj, rotY: 0 }])[0];
       return {
         halfW: obs ? obs.halfW : 0.65 * s,
         minY: 0,
