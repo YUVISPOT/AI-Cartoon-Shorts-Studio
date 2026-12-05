@@ -25,6 +25,7 @@ import { computeContactSheetGrid } from '../shared/contactSheet';
 import { buildSubtitleChunks, captionStyleForPlan, getSubtitleAtFrame } from '../shared/timing';
 import type { Project, ShotSpec } from '../shared/types';
 import { AutonomousQcPanel } from './AutonomousQcPanel';
+import { PreviewQaPanel } from './PreviewQaPanel';
 import { QcValidationPanel } from './QcValidationPanel';
 import { VersionHistoryDrawer } from './VersionHistoryDrawer';
 
@@ -763,6 +764,17 @@ export function StagePreview({
           ) : null}
         </div>
       </div>
+
+      {onProjectUpdate ? (
+        <PreviewQaPanel
+          project={project}
+          onProjectUpdate={onProjectUpdate}
+          onJumpToFrame={(_shotIdx, targetFrame) => {
+            setPlaying(false);
+            setFrame(targetFrame);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

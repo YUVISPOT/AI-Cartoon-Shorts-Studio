@@ -127,6 +127,81 @@ const POSE_ALTERNATIVES: Array<{ action: string; armL: string; armR: string }> =
   { action: 'wave', armL: 'hang', armR: 'up' },
 ];
 
+const NUMBER_WORDS: Record<string, number> = {
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  twenty: 20,
+};
+
+interface StatedCountRequirement {
+  count: number;
+  noun: string;
+  targetType: 'people' | 'object';
+  objectKinds?: SceneObjectKind[];
+}
+
+const COUNT_PEOPLE_NOUN_RE =
+  /^(?:dealers?|scrap\s+dealers?|men|women|people|persons?|villagers?|workers?|customers?|guests?|friends?|boys?|girls?|kids?|children|soldiers?|troops?|troopers?|officers?|guards?|policemen|citizens?|onlookers?|spectators?|buyers?|travelers?|armies)$/i;
+
+const COUNT_OBJECT_NOUN_MAP: Array<{ re: RegExp; kinds: SceneObjectKind[] }> = [
+  { re: /^(?:warships?|battleships?|frigates?|ships?)$/i, kinds: ['warship'] },
+  { re: /^boats?$/i, kinds: ['boat'] },
+  { re: /^(?:police\s+cars?|cars?|cruisers?|sedans?)$/i, kinds: ['police_car', 'car_sedan'] },
+  { re: /^trains?$/i, kinds: ['train'] },
+  { re: /^(?:crates?|suitcases?|briefcases?|chests?)$/i, kinds: ['crate', 'pickup_item'] },
+  { re: /^(?:desks?|tables?)$/i, kinds: ['desk'] },
+  { re: /^benches?$/i, kinds: ['bench'] },
+  { re: /^tents?$/i, kinds: ['tent'] },
+  { re: /^(?:flags?|banners?)$/i, kinds: ['flag'] },
+  { re: /^trees?$/i, kinds: ['tree'] },
+  { re: /^(?:houses?|buildings?)$/i, kinds: ['historic_building', 'hotel_facade'] },
+];
+
+function extractStatedCountRequirements(narration: string): StatedCountRequirement[] {
+  const text = String(narration || '').trim();
+  if (!text) return [];
+  const results: StatedCountRequirement[] = [];
+  const seen = new Set<string>();
+
+  const re =
+    /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|twenty|[2-9]|[1-4]\d|50)\s+(?:(?:[a-z'-]+\s+){0,2}?)(scrap\s+dealers?|police\s+cars?|dealers?|men|women|people|persons?|villagers?|workers?|customers?|guests?|friends?|boys?|girls?|kids?|children|soldiers?|troops?|troopers?|officers?|guards?|policemen|citizens?|onlookers?|spectators?|buyers?|travelers?|armies|warships?|battleships?|frigates?|ships?|boats?|cars?|cruisers?|sedans?|trains?|crates?|suitcases?|briefcases?|chests?|desks?|tables?|benches?|tents?|flags?|banners?|trees?|houses?|buildings?)\b/gi;
+
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const rawNum = m[1].toLowerCase();
+    const count = NUMBER_WORDS[rawNum] ?? Number.parseInt(rawNum, 10);
+    if (!Number.isFinite(count) || count < 2) continue;
+    const noun = m[2].trim();
+    const key = `${count}:${noun.toLowerCase()}`;
+    if (seen.has(key)) continue;
+
+    if (COUNT_PEOPLE_NOUN_RE.test(noun)) {
+      seen.add(key);
+      results.push({ count, noun, targetType: 'people' });
+      continue;
+    }
+    const matchedObj = COUNT_OBJECT_NOUN_MAP.find((entry) => entry.re.test(noun));
+    if (matchedObj) {
+      seen.add(key);
+      results.push({ count, noun, targetType: 'object', objectKinds: matchedObj.kinds });
+    }
+  }
+  return results;
+}
+
 const EXTRA_STORY_OBJECTS: Array<{
   re: RegExp;
   kinds: SceneObjectKind[];
@@ -271,6 +346,7 @@ export function runLayerADeterministicChecks(
     'layerA.blurAndCutTransitions',
     'layerA.consecutivePoseAndSize',
     'layerA.crowdOutfitsAndRoles',
+    'layerA.statedCountVisible',
     'layerA.storyCriticalObjects',
     'layerA.groundAndWallComposition',
   ];
@@ -376,9 +452,12 @@ export function runLayerADeterministicChecks(
       });
     }
 
-    // Track which story objects appeared in frame across the 5 sampled frames
+    // Track which story objects and counted entities appeared cleanly across the 5 sampled frames
     const visibleKindsInAnySample = new Set<SceneObjectKind>();
     const visibleActorProps = new Set<string>();
+    const maxVisibleKindCounts = new Map<SceneObjectKind, number>();
+    let maxVisibleCrowdCount = 0;
+    let maxVisibleTotalPeopleCount = 0;
 
     // Per-sampled-frame deterministic geometry & composition checks (checks 1, 2, 3, 8, 9)
     for (const sample of compiledSamples) {
@@ -395,6 +474,7 @@ export function runLayerADeterministicChecks(
         if (sa.prop) visibleActorProps.add(String(sa.prop));
       }
 
+      const sampleKindCounts = new Map<SceneObjectKind, number>();
       // Check scene objects visible inside camera frustum at this sample
       for (let oIdx = 0; oIdx < (state.sceneObjects || []).length; oIdx++) {
         const obj = state.sceneObjects![oIdx];
@@ -427,6 +507,13 @@ export function runLayerADeterministicChecks(
         });
         if (objBox.inFrame && objBox.minDepth > 0.2) {
           visibleKindsInAnySample.add(obj.kind);
+          const ox0 = Math.max(0, objBox.x0);
+          const ox1 = Math.min(1, objBox.x1);
+          const oy0 = Math.max(0, objBox.y0);
+          const oy1 = Math.min(1, objBox.y1);
+          if (ox1 - ox0 >= 0.025 && oy1 - oy0 >= 0.025 && objBox.x1 > 0.02 && objBox.x0 < 0.98) {
+            sampleKindCounts.set(obj.kind, (sampleKindCounts.get(obj.kind) ?? 0) + 1);
+          }
         } else if (LANDMARK_KIND_SET.has(obj.kind)) {
           // Landmark top point check (tall landmarks like eiffel_tower)
           const topProj = projectPointToNdc(
@@ -439,8 +526,81 @@ export function runLayerADeterministicChecks(
           );
           if (topProj.depth > 0.25 && Math.abs(topProj.x) <= 1.0 && Math.abs(topProj.y) <= 1.0) {
             visibleKindsInAnySample.add(obj.kind);
+            sampleKindCounts.set(obj.kind, (sampleKindCounts.get(obj.kind) ?? 0) + 1);
           }
         }
+      }
+      for (const [k, cnt] of sampleKindCounts.entries()) {
+        if (cnt > (maxVisibleKindCounts.get(k) ?? 0)) {
+          maxVisibleKindCounts.set(k, cnt);
+        }
+      }
+
+      // Count visible & recognizable people / crowd members in this sampled frame
+      let sampleCrowdVisible = 0;
+      let sampleLeadVisible = 0;
+      const visibleCenters: Array<{ cx: number; cy: number }> = [];
+      const isRecognizablePerson = (box: ActorScreenBox): boolean => {
+        if (!box.inFrame || box.depth <= 0.25) return false;
+        if (box.x1 <= 0.03 || box.x0 >= 0.97 || box.y1 <= 0.03 || box.y0 >= 0.97) return false;
+        if (box.heightFraction < 0.045) return false;
+        const cx = (Math.max(0, box.x0) + Math.min(1, box.x1)) * 0.5;
+        const cy = (Math.max(0, box.y0) + Math.min(1, box.y1)) * 0.5;
+        // Skip members completely stacked onto the same screen spot (<1.5% apart)
+        if (visibleCenters.some((pt) => Math.hypot(pt.cx - cx, pt.cy - cy) < 0.015)) {
+          return false;
+        }
+        visibleCenters.push({ cx, cy });
+        return true;
+      };
+
+      for (const a of state.actors) {
+        if (a.visible === false) continue;
+        const aCh = charById.get(a.id);
+        const aSp = (a.outfit?.species as string | undefined) || aCh?.outfit?.species || 'human';
+        const aGy = groundAt(a.pos[0], a.pos[1], terrP, stBiome);
+        const aH = getActorWorldHeight(aSp, a.opts?.mode as string | undefined, aCh?.outfit?.build, a.scale ?? 1);
+        const aBox = projectActorScreenBox({
+          id: a.id,
+          x: a.pos[0],
+          groundY: a.y ?? aGy,
+          z: a.pos[1],
+          height: aH,
+          camPos: state.cam.pos as Vec3,
+          camLook: state.cam.look as Vec3,
+          fovDeg: state.cam.fov,
+          aspect,
+          rollDeg: state.cam.roll || 0,
+        });
+        if (isRecognizablePerson(aBox)) {
+          if (isCrowdActorId(a.id, crowdIds)) sampleCrowdVisible++;
+          else sampleLeadVisible++;
+        }
+      }
+      for (const cGroup of state.instancedCrowds || []) {
+        for (let mIdx = 0; mIdx < cGroup.members.length; mIdx++) {
+          const member = cGroup.members[mIdx];
+          const mBox = projectActorScreenBox({
+            id: `${cGroup.id}_${mIdx}`,
+            x: member.x,
+            groundY: member.y,
+            z: member.z,
+            height: 1.72 * (member.scale || 1),
+            camPos: state.cam.pos as Vec3,
+            camLook: state.cam.look as Vec3,
+            fovDeg: state.cam.fov,
+            aspect,
+            rollDeg: state.cam.roll || 0,
+          });
+          if (isRecognizablePerson(mBox)) {
+            sampleCrowdVisible++;
+          }
+        }
+      }
+      if (sampleCrowdVisible > maxVisibleCrowdCount) maxVisibleCrowdCount = sampleCrowdVisible;
+      const totalPeopleInSample = sampleCrowdVisible + sampleLeadVisible;
+      if (totalPeopleInSample > maxVisibleTotalPeopleCount) {
+        maxVisibleTotalPeopleCount = totalPeopleInSample;
       }
 
       const primary =
@@ -1033,6 +1193,82 @@ export function runLayerADeterministicChecks(
               ? { type: 'landmark.offset', shotIndex: i, params: { kind: rule.kinds[0] } }
               : { type: 'object.move', shotIndex: i, params: { kind: rule.kinds[0], bringIntoView: true } },
           });
+        }
+      }
+
+      // Check 8b: Stated numeric counts in narration ("six dealers", "three warships", etc.)
+      // At least half of the stated people or objects must be visible & recognizable in some sampled frame.
+      const countReqs = extractStatedCountRequirements(narrationOnly);
+      for (const req of countReqs) {
+        const minRequired = Math.ceil(req.count / 2);
+        if (req.targetType === 'people') {
+          const authoredCrowdCount = (shot.crowds || []).reduce((acc, c) => acc + Math.max(0, c.count || 0), 0);
+          const visibleCount = authoredCrowdCount > 0 ? maxVisibleCrowdCount : maxVisibleTotalPeopleCount;
+          if (visibleCount < minRequired) {
+            const hasEnoughAuthored = authoredCrowdCount >= minRequired;
+            pushIssue({
+              shotIndex: i,
+              frame: compiledSamples[0]?.frame ?? shot.startFrame,
+              severity: 'error',
+              code: 'CROWD_COUNT_NOT_VISIBLE',
+              evidence: `Narration states ${req.count} ${req.noun}, but only ${visibleCount} visible/recognizable in sampled frames (need at least ${minRequired}).`,
+              category: 'crowd',
+              fixAction: hasEnoughAuthored
+                ? {
+                    type: 'camera.pullBack',
+                    shotIndex: i,
+                    params: {
+                      pullCrowdIntoFrame: true,
+                      expectedCount: req.count,
+                      minVisible: minRequired,
+                    },
+                  }
+                : {
+                    type: 'actor.move',
+                    shotIndex: i,
+                    params: {
+                      ensureCrowdVisibleCount: req.count,
+                      groupLabel: req.noun,
+                    },
+                  },
+            });
+          }
+        } else if (req.objectKinds?.length) {
+          let visibleObjCount = 0;
+          let authoredObjCount = 0;
+          for (const k of req.objectKinds) {
+            visibleObjCount += maxVisibleKindCounts.get(k) ?? 0;
+            authoredObjCount += (shot.sceneObjects || []).filter((o) => o.kind === k).length;
+          }
+          if (visibleObjCount < minRequired) {
+            pushIssue({
+              shotIndex: i,
+              frame: compiledSamples[0]?.frame ?? shot.startFrame,
+              severity: 'error',
+              code: 'CROWD_COUNT_NOT_VISIBLE',
+              evidence: `Narration states ${req.count} ${req.noun}, but only ${visibleObjCount} visible/recognizable in sampled frames (need at least ${minRequired}).`,
+              category: 'crowd',
+              fixAction:
+                authoredObjCount >= minRequired
+                  ? {
+                      type: 'camera.pullBack',
+                      shotIndex: i,
+                      params: {
+                        pullObjectsIntoFrame: req.objectKinds,
+                        expectedCount: req.count,
+                        minVisible: minRequired,
+                      },
+                    }
+                  : {
+                      type: 'object.replace',
+                      shotIndex: i,
+                      params: {
+                        addKind: req.objectKinds[0],
+                        targetCount: req.count,
+                      },
+                    },
+            });
+          }
         }
       }
     }

@@ -13,7 +13,7 @@ export type QaFixActionType =
   | 'transition.shorten'
   | 'shot.swapOrder';
 
-export const QA_FIX_ACTION_TYPES: ReadonlySet<QaFixActionType> = new Set<QaFixActionType>([
+export const QA_FIX_ACTION_LIST: readonly QaFixActionType[] = [
   'camera.pullBack',
   'camera.pushIn',
   'camera.changeShotType',
@@ -27,7 +27,11 @@ export const QA_FIX_ACTION_TYPES: ReadonlySet<QaFixActionType> = new Set<QaFixAc
   'landmark.offset',
   'transition.shorten',
   'shot.swapOrder',
-]);
+];
+
+export const QA_FIX_ACTION_TYPES: ReadonlySet<QaFixActionType> = new Set<QaFixActionType>(
+  QA_FIX_ACTION_LIST
+);
 
 export interface QaFixAction {
   type: QaFixActionType;
@@ -118,4 +122,92 @@ export interface LayerADeterministicReport {
   checksRun: string[];
   blurCoverageFraction: number;
   summary: string;
+}
+
+export interface LayerBDisagreement {
+  shotIndex: number;
+  category: PreviewQaCategory;
+  evidence: string;
+  layerAReason: string;
+}
+
+export interface LayerBReviewResult {
+  issues: PreviewQaIssue[];
+  disagreements: LayerBDisagreement[];
+  rawResponseText: string;
+  usedMock: boolean;
+  elapsedMs: number;
+}
+
+export interface QaIterationRecord {
+  iteration: number;
+  score: number;
+  errorCount: number;
+  warningCount: number;
+  issuesFound: number;
+  issuesFixed: number;
+  secondsSpent: number;
+  reverted: boolean;
+  snapshotVersionId?: string;
+  summary: string;
+}
+
+export interface QaFixedIssueRecord extends PreviewQaIssue {
+  fixedAtIteration: number;
+  appliedAction: QaFixAction;
+  description?: string;
+}
+
+export interface QaHumanNoteRecord {
+  id: string;
+  text: string;
+  shotIndex?: number;
+  createdAt: string;
+  actions: QaFixAction[];
+  lessonRule?: string;
+  lessonId?: string;
+}
+
+export interface QaLesson {
+  id: string;
+  rule: string;
+  note: string;
+  projectId?: string;
+  shotIndex?: number;
+  category?: PreviewQaCategory;
+  createdAt: string;
+  updatedAt: string;
+  usesCount: number;
+}
+
+export type PreviewQaStopReason =
+  | 'score_threshold'
+  | 'max_iterations'
+  | 'no_improvement'
+  | 'human_feedback';
+
+export interface PreviewQaContactSheetMeta {
+  sheetIndex: number;
+  shotRange: [number, number];
+  width: number;
+  height: number;
+  url: string;
+}
+
+export interface PreviewQaState {
+  runAt: string;
+  finalScore: number;
+  errorCount: number;
+  warningCount: number;
+  passed: boolean;
+  iterationsRun: number;
+  stoppedReason: PreviewQaStopReason;
+  bestVersionId?: string;
+  contactSheets: PreviewQaContactSheetMeta[];
+  iterationTable: QaIterationRecord[];
+  fixedIssues: QaFixedIssueRecord[];
+  openIssues: PreviewQaIssue[];
+  humanNotes: QaHumanNoteRecord[];
+  disagreements: string[];
+  elapsedMs: number;
 }

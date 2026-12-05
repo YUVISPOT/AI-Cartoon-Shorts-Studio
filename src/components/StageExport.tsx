@@ -416,6 +416,18 @@ export function StageExport({
               </div>
             )}
 
+            {project.previewQa && project.previewQa.errorCount > 0 ? (
+              <div
+                data-testid="preview-qa-export-warning"
+                className="rounded border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 flex items-start gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>
+                  Preview QA Warning: {project.previewQa.errorCount} error(s) remain (score {project.previewQa.finalScore}/100). Review Stage 5 Preview QA before running full render.
+                </span>
+              </div>
+            ) : null}
+
             {renderTarget === 'cloud' ? (
               <div className="flex items-center gap-3">
                 {isRunning ? (
@@ -430,12 +442,14 @@ export function StageExport({
                 ) : (
                   <button
                     type="button"
+                    data-testid="start-mp4-render-btn"
                     disabled={starting || !hasShots || (!project.audio.hasVoiceAudio && !allowInstrumental)}
                     onClick={handleStartCloud}
                     className="w-full py-2.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-white/[0.08] disabled:text-slate-400 disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
                   >
                     {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                     {r.hasVideo ? `Re-Render MP4 (${resolution})` : `Start MP4 Render (${resolution})`}
+                    {project.previewQa ? ` · QA ${project.previewQa.finalScore}/100` : ''}
                   </button>
                 )}
               </div>
@@ -576,12 +590,14 @@ export function StageExport({
                       <>
                         <button
                           type="button"
+                          data-testid="start-blender-render-btn"
                           disabled={starting || !hasShots || (!project.audio.hasVoiceAudio && !allowInstrumental)}
                           onClick={handleStartPrimaryBlender}
                           className="flex-1 min-w-[200px] py-2.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-white/[0.08] disabled:text-slate-400 disabled:border disabled:border-white/10 disabled:cursor-not-allowed text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                         >
                           {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                           {r.hasVideo ? `Render in Primary Blender (${resolution})` : `Start Primary Blender Render (${resolution})`}
+                          {project.previewQa ? ` · QA ${project.previewQa.finalScore}/100` : ''}
                         </button>
                         <button
                           type="button"

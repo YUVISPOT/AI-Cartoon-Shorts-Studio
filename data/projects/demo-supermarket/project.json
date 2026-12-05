@@ -4,7 +4,7 @@
   "genre": "Slice of Life Comedy",
   "targetDurationSec": 16,
   "createdAt": "2026-12-05T10:08:54.158Z",
-  "updatedAt": "2026-12-05T10:08:54.159Z",
+  "updatedAt": "2026-12-05T10:53:23.697Z",
   "stage": 5,
   "isDemo": true,
   "selectedIdea": {
@@ -257,27 +257,27 @@
         "speakerId": "maya",
         "dialogue": "Grab the cereal on aisle one, Alex!",
         "camStartPos": [
-          0.35,
-          0.9,
-          11.4
+          0.07499999999999996,
+          1.17,
+          12.65
         ],
         "camStartLook": [
-          0.95,
-          0.98,
+          1.45,
+          1.25,
           6.4
         ],
         "camEndPos": [
-          0.85,
-          0.9,
-          10.8
+          0.7,
+          1.17,
+          11.9
         ],
         "camEndLook": [
-          1.15,
-          0.98,
+          1.45,
+          1.25,
           6.4
         ],
-        "fovStart": 44,
-        "fovEnd": 42,
+        "fovStart": 48,
+        "fovEnd": 46,
         "actors": [
           {
             "characterId": "alex",
@@ -334,7 +334,8 @@
             "kind": "step_soft",
             "offsetSec": 0.3
           }
-        ]
+        ],
+        "followActorId": "maya"
       },
       {
         "id": "shot_3",
@@ -346,33 +347,33 @@
         "sceneDescription": "Maya walks up and picks up a 3D cereal carton beside the parked 3D shopping cart and 3D checkout counter.",
         "environment": "supermarket",
         "lighting": "day",
-        "shotType": "two_shot",
+        "shotType": "ots",
         "emotion": "warm_joy",
-        "cameraAngle": "Medium front 3/4",
+        "cameraAngle": "Over-the-shoulder shot",
         "cameraMovement": "push_in",
         "speakerId": "maya",
         "dialogue": "Found the crunchy oats! Ready to check out?",
         "camStartPos": [
-          -0.05,
-          0.88,
-          10.6
+          -0.4125000000000001,
+          1.24,
+          10.3125
         ],
         "camStartLook": [
-          0,
-          0.96,
-          4.85
+          -1.1,
+          1.32,
+          4.9
         ],
         "camEndPos": [
-          0.05,
-          0.88,
+          0.6125000000000002,
+          1.24,
           9.8
         ],
         "camEndLook": [
-          0,
-          0.96,
-          4.85
+          -0.6,
+          1.32,
+          4.9
         ],
-        "fovStart": 44,
+        "fovStart": 43,
         "fovEnd": 41,
         "actors": [
           {
@@ -409,8 +410,8 @@
           {
             "id": "side_shelf_3",
             "kind": "shelf",
-            "x": -2.35,
-            "z": 3.5,
+            "x": 0.7,
+            "z": 4.1,
             "scale": 0.82,
             "rotY": 1.5707963267948966,
             "label": "Breakfast Shelf"
@@ -437,6 +438,13 @@
             "x": -0.6,
             "z": 4.65,
             "label": "CRUNCHY OATS"
+          },
+          {
+            "id": "crate_qa_2",
+            "kind": "crate",
+            "x": 0.5,
+            "z": 3.7,
+            "scale": 0.95
           }
         ],
         "sfxCues": [
@@ -444,7 +452,8 @@
             "kind": "tap",
             "offsetSec": 0.9
           }
-        ]
+        ],
+        "followActorId": "maya"
       },
       {
         "id": "shot_4",
@@ -511,13 +520,15 @@
             "x": 1.15,
             "z": 5.23,
             "mode": "sit",
-            "action": "sit_on",
+            "action": "open door",
             "expression": "laugh",
             "rigMode": "2d",
             "interaction": {
               "kind": "sit_on",
               "objectId": "cafe_chair_1"
-            }
+            },
+            "armL": "hip",
+            "armR": "up"
           }
         ],
         "sceneObjects": [
@@ -540,8 +551,8 @@
           {
             "id": "cart_4",
             "kind": "shopping_cart",
-            "x": 0.25,
-            "z": 4.95,
+            "x": 2.95,
+            "z": 4.43,
             "rotY": -0.35,
             "label": "Parked Cart"
           }

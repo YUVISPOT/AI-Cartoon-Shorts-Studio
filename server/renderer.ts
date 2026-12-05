@@ -49,6 +49,7 @@ import {
 import { validateShotPlanQuality } from '../src/engine/qcValidators';
 import { appendRenderHistory, ensureProjectDirs, findRawVoiceFile, getProject, projectPaths, saveProject } from './storage';
 import { getFfmpegExecutable, getFfprobeExecutable, verifyFinalMp4File } from './desktopConfig';
+import { runPreviewQaLoop } from './previewQaLoop';
 
 const execFileAsync = promisify(execFile);
 
@@ -1581,6 +1582,37 @@ export async function startAutoProduceJob(
       project.audio.mixReport = remixed.mixReport;
       await saveProject(project);
       await updateRenderStatus(projectId, { totalFrames: shotPlan.totalFrames });
+
+      await requireActiveProject();
+
+      // Step 2b: Preview QA Loop (fast 270x480 preview check + auto-repair BEFORE slow full render)
+      await updateRenderStatus(projectId, {
+        state: 'qa',
+        stageLabel: 'Running Preview QA Loop (sampling preview frames & checking shots)...',
+        progress: 6,
+      });
+      try {
+        const qaRes = await runPreviewQaLoop(projectId, {
+          port,
+          persistToProject: true,
+          onProgress: ({ iteration, score }) => {
+            void updateRenderStatus(projectId, {
+              state: 'qa',
+              stageLabel: `Preview QA pass ${iteration + 1} (score ${score}/100)...`,
+              progress: Math.min(9, 6 + iteration),
+            });
+          },
+        });
+        shotPlan = qaRes.shotPlan;
+        await updateRenderStatus(projectId, {
+          qaSummary: `Preview QA ${qaRes.previewQa.finalScore}/100 (${qaRes.previewQa.fixedIssues.length} fixed, ${qaRes.previewQa.errorCount} error(s) remaining)`,
+        });
+      } catch (qaErr) {
+        console.warn(
+          `[renderer:preview-qa] Non-blocking Preview QA failure on ${projectId}:`,
+          qaErr instanceof Error ? qaErr.message : String(qaErr)
+        );
+      }
 
       await requireActiveProject();
 

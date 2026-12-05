@@ -29,6 +29,15 @@ import type {
   StoryIdea,
   TimingSummary,
 } from '../src/shared/types';
+import { formatQaLessonsPromptBlock, getTopQaLessons } from './qaLessons';
+
+export async function buildLearnedQaLessonsSection(
+  limit = 8,
+  lessonsPath?: string
+): Promise<string> {
+  const lessons = await getTopQaLessons(limit, lessonsPath);
+  return formatQaLessonsPromptBlock(lessons);
+}
 
 export function sanitizeApiKey(raw?: string): string {
   if (typeof raw !== 'string') return '';
@@ -1213,6 +1222,7 @@ export async function generateShotPlan(params: {
     const rangeLabel = batchWindows.length
       ? `${batchWindows[0].index}..${batchWindows[batchWindows.length - 1].index}`
       : '0..0';
+    const learnedLessonsBlock = await buildLearnedQaLessonsSection(8);
 
     return withGeminiRetry(
       `generateShotPlan[${rangeLabel}]`,
@@ -1230,7 +1240,7 @@ ${params.script}
 ${activeBiomePrompt}
 Total Frames: ${totalFrames} at ${fps} FPS.
 Cast Guidance: ${lockedCastPrompt}
-${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${repairBlock}
+${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${learnedLessonsBlock}${repairBlock}
 Phrase Windows & Sentence-Level Visual Requirements (produce EXACTLY 1 shot for EACH index listed below; keep each index number exact):
 ${formatSentenceRequirements(batchWindows, deterministicAnalyses)}
 

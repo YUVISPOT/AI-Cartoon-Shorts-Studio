@@ -61,6 +61,8 @@ import {
 } from './server/autonomousQcLoop';
 import { runProductionPipeline } from './server/pipelineOrchestrator';
 import { runExtendedVisualQa } from './server/qaAgent';
+import { runPreviewQaLoop, submitHumanQaFeedbackAndContinue } from './server/previewQaLoop';
+import { loadQaLessons } from './server/qaLessons';
 import { analyzeAndPlanProject, buildDeterministicShotPlan, runScriptResearch } from './server/research';
 import { analyzeStyleBibleFromUpload, createDefaultStyleBible } from './server/styleBible';
 import { createDefaultArtDirectionLock, deriveEnvironmentBlueprints } from './src/engine/scriptAnalysis';
@@ -1503,6 +1505,82 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       res.json(result);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Preview QA Loop (fast 270x480 preview sampling + Layer A + Layer B + auto-fix loop)
+  app.post('/api/projects/:id/preview-qa/run', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      if (!proj.shotPlan?.shots?.length) {
+        return res.status(400).json({ error: 'Generate or load a Shot Plan first before running Preview QA.' });
+      }
+      const { maxIterations } = (req.body || {}) as { maxIterations?: number };
+      const result = await runPreviewQaLoop(id, {
+        port: portRef.current,
+        persistToProject: true,
+        maxIterations: typeof maxIterations === 'number' ? maxIterations : 6,
+      });
+      const updated = await getProject(id);
+      res.json({
+        project: updated,
+        previewQa: result.previewQa,
+        tableText: result.tableText,
+      });
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/projects/:id/preview-qa/sheets/:sheetIndex', (req, res) => {
+    const id = paramId(req);
+    const sheetIdx = Number(req.params.sheetIndex);
+    if (!Number.isInteger(sheetIdx) || sheetIdx < 0) {
+      return res.status(400).json({ error: 'Invalid sheet index.' });
+    }
+    const sheetPath = path.join(projectPaths(id).dir, 'preview-qa', `contact_sheet_${sheetIdx}.jpg`);
+    if (!fsSync.existsSync(sheetPath)) {
+      return res.status(404).json({ error: 'Preview QA contact sheet not generated yet.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(sheetPath);
+  });
+
+  app.post('/api/projects/:id/preview-qa/feedback', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const { note, shotIndex } = (req.body || {}) as { note?: string; shotIndex?: number };
+      if (!note?.trim()) {
+        return res.status(400).json({ error: 'Provide feedback describing what looks wrong.' });
+      }
+      const result = await submitHumanQaFeedbackAndContinue(id, {
+        note: note.trim(),
+        shotIndex: typeof shotIndex === 'number' && Number.isInteger(shotIndex) ? shotIndex : undefined,
+        port: portRef.current,
+        persistToProject: true,
+      });
+      const updated = await getProject(id);
+      res.json({
+        project: updated,
+        previewQa: result.previewQa,
+        noteRecord: result.noteRecord,
+        fixturePath: result.fixturePath,
+      });
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/qa-lessons', async (_req, res) => {
+    try {
+      const lessons = await loadQaLessons();
+      res.json({ lessons });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

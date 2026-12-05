@@ -16,6 +16,7 @@ import type {
   ShotPlan,
   StoryIdea,
 } from '../shared/types';
+import type { PreviewQaState, QaHumanNoteRecord, QaLesson } from '../shared/previewQaTypes';
 
 export interface LocalBridgeServerStateResponse {
   settings: LocalBlenderSettings;
@@ -629,6 +630,30 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ allowInstrumental }),
     }),
+
+  runPreviewQa: (id: string, maxIterations = 6) =>
+    reqJson<{ project: Project; previewQa: PreviewQaState; tableText: string }>(
+      `/api/projects/${encodeURIComponent(id)}/preview-qa/run`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxIterations }),
+      }
+    ),
+
+  submitPreviewQaFeedback: (id: string, body: { note: string; shotIndex?: number }) =>
+    reqJson<{
+      project: Project;
+      previewQa: PreviewQaState;
+      noteRecord: QaHumanNoteRecord;
+      fixturePath: string;
+    }>(`/api/projects/${encodeURIComponent(id)}/preview-qa/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  listQaLessons: () => reqJson<{ lessons: QaLesson[] }>('/api/qa-lessons'),
 };
 
 

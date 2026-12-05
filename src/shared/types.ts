@@ -1,5 +1,7 @@
 export type LightPresetId = 'day' | 'morning' | 'golden' | 'night' | 'memory';
 
+import type { PreviewQaState } from './previewQaTypes';
+
 export type EnvironmentBiome =
   | 'mountain_village'
   | 'town_square'
@@ -1237,6 +1239,7 @@ export interface Project {
   qcReport?: QcValidationReport | null;
   qcOverrides?: QcApprovalOverride | null;
   autonomousQc?: AutonomousQcState | null;
+  previewQa?: PreviewQaState | null;
   sceneLocks?: SceneLockRecord[];
   renderHistory?: RenderHistoryEntry[];
   isDemo?: boolean;

@@ -304,4 +304,41 @@ describe('Preview QA Layer A — deterministic validators & calibration', () => 
       true
     );
   });
+
+  it('flags CROWD_COUNT_NOT_VISIBLE when narration states "six dealers" or "four warships" and less than half are visible', () => {
+    const plan = makeCleanSingleShotPlan();
+    plan.shots[0].narration = 'He invited six scrap dealers to a fancy hotel.';
+    plan.shots[0].crowds = [
+      {
+        id: 'offscreen_dealers',
+        label: 'scrap dealers',
+        faction: 'neutral',
+        role: 'civilian',
+        formation: 'scatter',
+        count: 6,
+        originX: 8.5, // far offscreen right
+        originZ: 11,
+        mode: 'stand',
+      },
+    ];
+    const reportPeople = runLayerADeterministicChecks(plan);
+    const peopleIssue = reportPeople.issues.find((x) => x.code === 'CROWD_COUNT_NOT_VISIBLE');
+    assert.ok(peopleIssue, 'expected CROWD_COUNT_NOT_VISIBLE for offscreen six scrap dealers');
+    assert.equal(peopleIssue.fixAction.type, 'camera.pullBack');
+
+    // Now test counted objects: narration asks for 4 warships, only 1 is placed
+    const objPlan = makeCleanSingleShotPlan();
+    objPlan.shots[0].narration = 'Four warships anchored in the bay.';
+    objPlan.shots[0].sceneObjects = [
+      { id: 'ship_0', kind: 'warship', x: 0, z: 4, scale: 1 },
+    ];
+    const reportObj = runLayerADeterministicChecks(objPlan);
+    const objIssue = reportObj.issues.find((x) => x.code === 'CROWD_COUNT_NOT_VISIBLE');
+    assert.ok(objIssue, 'expected CROWD_COUNT_NOT_VISIBLE when only 1 of 4 warships is present');
+    assert.equal(objIssue.fixAction.type, 'object.replace');
+
+    // Verify scripts/my-plan.ts real Eiffel plan checks cleanly and inspects Shot 3 ("six scrap dealers")
+    const eiffelReport = runLayerADeterministicChecks(buildMyPlan());
+    assert.ok(eiffelReport.checksRun.includes('layerA.statedCountVisible'));
+  });
 });
