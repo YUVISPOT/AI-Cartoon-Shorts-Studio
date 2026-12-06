@@ -1,0 +1,6874 @@
+{
+  "id": "proj-mxbnusuc-vepb",
+  "title": "Auto-Produced Short",
+  "genre": "Custom Script",
+  "targetDurationSec": 56.9,
+  "createdAt": "2026-12-06T09:50:23.364Z",
+  "updatedAt": "2026-12-06T10:22:52.456Z",
+  "stage": 4,
+  "selectedIdea": null,
+  "ideas": [],
+  "script": "In 1925, a con man named Victor Lustig read a newspaper in Paris. It said the Eiffel Tower was rusting and costing a fortune to maintain. So he forged government papers and invited six scrap dealers to a fancy hotel. He told them the tower would be sold for scrap, in total secret. One dealer, Andre Poisson, badly wanted to impress the important people. Lustig hinted he needed a bribe, and Poisson happily paid it. Poisson then handed over the money for the tower itself. Lustig vanished by train to Vienna with a suitcase of cash. Poisson was too embarrassed to tell the police. Lustig read the papers, found nothing, and came back to try again. The second group of dealers smelled a rat and called the police, so he fled. Today he's famous as the man who sold the Eiffel Tower, twice.",
+  "scriptApproved": true,
+  "visualPlanSummary": "",
+  "styleBible": {
+    "summary": "Locked vertical cartoon short look: 2D bean-head characters (~0.94 h/w, 3.5-head adults, 0.055 stick limbs, dot hands, dark plum #241726 ink, 0.93 face brightness, zero blush/eye highlights) in a lit painted 3D world with #030303 silhouette ink.",
+    "paletteHex": [
+      "#241726",
+      "#030303",
+      "#385F8C",
+      "#D97706",
+      "#E7D7B8"
+    ],
+    "outlineWeightPx": 3,
+    "contrastLevel": "balanced",
+    "shadowSoftness": 1.4,
+    "lightingMood": "Lit painted 3D key light with #030303 world silhouettes and 0.93 face brightness",
+    "proportionPreset": "storybook_3_5_head",
+    "surfaceStyle": "storybook_painted",
+    "captionPlacement": "lower_third",
+    "analyzedAt": "2026-12-06T09:50:23.365Z",
+    "source": "preset",
+    "referenceImages": []
+  },
+  "artDirectionLock": {
+    "locked": true,
+    "artStyle": "toon_short",
+    "lineStyle": "Dark plum #241726 character ink contours and near-black #030303 world silhouette ink (3px at 1080w)",
+    "outlinePx": 3,
+    "shadingMode": "two_tone_painted",
+    "paletteHex": [
+      "#241726",
+      "#030303",
+      "#385f8c",
+      "#d97706",
+      "#e7d7b8"
+    ],
+    "lightingStyle": "Lit painted 3D sunlight key with cool fill, 0.93 face brightness, zero blush or eye highlights",
+    "proportionPreset": "storybook_3_5_head",
+    "stylePrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism."
+  },
+  "audio": {
+    "mode": "tts",
+    "voiceName": "Charon",
+    "voiceStyle": "Warm, expressive cartoon storyteller",
+    "elevenlabsVoiceId": "JBFqnCBsd6RMkjVDRZzb",
+    "elevenlabsModelId": "eleven_multilingual_v2",
+    "musicEnabled": true,
+    "sfxEnabled": true,
+    "musicMood": "folk_march",
+    "hasVoiceAudio": true,
+    "hasMixedAudio": true,
+    "voiceFileName": "gemini-tts-narration.wav",
+    "voiceDurationSec": 56.94,
+    "mixReport": {
+      "voiceLufs": -19.55,
+      "voicePeakDbfs": -4.55,
+      "musicRelDb": -6,
+      "sfxRelDb": -6,
+      "sfxPeakRatio": 0.505,
+      "mixLufs": -18.81,
+      "masterLufs": -14.17,
+      "masterTruePeakDbtp": -1.3
+    }
+  },
+  "timing": {
+    "duration": 56.94,
+    "frames": 1708,
+    "segments": [
+      [
+        0.01,
+        5.8500000000000005
+      ],
+      [
+        6.21,
+        10.73
+      ],
+      [
+        11.370000000000001,
+        11.74
+      ],
+      [
+        11.950000000000001,
+        16.830000000000002
+      ],
+      [
+        17.52,
+        20.13
+      ],
+      [
+        20.45,
+        20.61
+      ],
+      [
+        20.8,
+        21.6
+      ],
+      [
+        22.240000000000002,
+        22.93
+      ],
+      [
+        23.22,
+        24.13
+      ],
+      [
+        24.54,
+        27.09
+      ],
+      [
+        27.59,
+        31.26
+      ],
+      [
+        31.93,
+        35.71
+      ],
+      [
+        36.2,
+        39.9
+      ],
+      [
+        40.39,
+        42.7
+      ],
+      [
+        43.29,
+        44.660000000000004
+      ],
+      [
+        44.84,
+        47.26
+      ],
+      [
+        47.910000000000004,
+        50.800000000000004
+      ],
+      [
+        51,
+        51.620000000000005
+      ],
+      [
+        52.18,
+        52.65
+      ],
+      [
+        52.86,
+        55.69
+      ],
+      [
+        56.14,
+        56.65
+      ]
+    ],
+    "thresholdDb": -43.57,
+    "rateSylPerSec": 4.24,
+    "cost": 10.84,
+    "words": [
+      {
+        "word": "In",
+        "start": 0.01,
+        "end": 0.354,
+        "f": 0
+      },
+      {
+        "word": "1925,",
+        "start": 0.354,
+        "end": 0.354,
+        "f": 11
+      },
+      {
+        "word": "a",
+        "start": 0.354,
+        "end": 0.697,
+        "f": 11
+      },
+      {
+        "word": "con",
+        "start": 0.697,
+        "end": 1.041,
+        "f": 21
+      },
+      {
+        "word": "man",
+        "start": 1.041,
+        "end": 1.384,
+        "f": 31
+      },
+      {
+        "word": "named",
+        "start": 1.384,
+        "end": 1.728,
+        "f": 42
+      },
+      {
+        "word": "Victor",
+        "start": 1.728,
+        "end": 2.415,
+        "f": 52
+      },
+      {
+        "word": "Lustig",
+        "start": 2.415,
+        "end": 3.102,
+        "f": 72
+      },
+      {
+        "word": "read",
+        "start": 3.102,
+        "end": 3.445,
+        "f": 93
+      },
+      {
+        "word": "a",
+        "start": 3.445,
+        "end": 3.789,
+        "f": 103
+      },
+      {
+        "word": "newspaper",
+        "start": 3.789,
+        "end": 4.819,
+        "f": 114
+      },
+      {
+        "word": "in",
+        "start": 4.819,
+        "end": 5.163,
+        "f": 145
+      },
+      {
+        "word": "Paris.",
+        "start": 5.163,
+        "end": 5.85,
+        "f": 155
+      },
+      {
+        "word": "It",
+        "start": 6.21,
+        "end": 6.448,
+        "f": 186
+      },
+      {
+        "word": "said",
+        "start": 6.448,
+        "end": 6.686,
+        "f": 193
+      },
+      {
+        "word": "the",
+        "start": 6.686,
+        "end": 6.924,
+        "f": 201
+      },
+      {
+        "word": "Eiffel",
+        "start": 6.924,
+        "end": 7.399,
+        "f": 208
+      },
+      {
+        "word": "Tower",
+        "start": 7.399,
+        "end": 7.875,
+        "f": 222
+      },
+      {
+        "word": "was",
+        "start": 7.875,
+        "end": 8.113,
+        "f": 236
+      },
+      {
+        "word": "rusting",
+        "start": 8.113,
+        "end": 8.589,
+        "f": 243
+      },
+      {
+        "word": "and",
+        "start": 8.589,
+        "end": 8.827,
+        "f": 258
+      },
+      {
+        "word": "costing",
+        "start": 8.827,
+        "end": 9.303,
+        "f": 265
+      },
+      {
+        "word": "a",
+        "start": 9.303,
+        "end": 9.541,
+        "f": 279
+      },
+      {
+        "word": "fortune",
+        "start": 9.541,
+        "end": 10.016,
+        "f": 286
+      },
+      {
+        "word": "to",
+        "start": 10.016,
+        "end": 10.254,
+        "f": 300
+      },
+      {
+        "word": "maintain.",
+        "start": 10.254,
+        "end": 10.73,
+        "f": 308
+      },
+      {
+        "word": "So",
+        "start": 11.37,
+        "end": 11.609,
+        "f": 341
+      },
+      {
+        "word": "he",
+        "start": 11.609,
+        "end": 12.057,
+        "f": 348
+      },
+      {
+        "word": "forged",
+        "start": 12.057,
+        "end": 12.296,
+        "f": 362
+      },
+      {
+        "word": "government",
+        "start": 12.296,
+        "end": 13.012,
+        "f": 369
+      },
+      {
+        "word": "papers",
+        "start": 13.012,
+        "end": 13.489,
+        "f": 390
+      },
+      {
+        "word": "and",
+        "start": 13.489,
+        "end": 13.728,
+        "f": 405
+      },
+      {
+        "word": "invited",
+        "start": 13.728,
+        "end": 14.444,
+        "f": 412
+      },
+      {
+        "word": "six",
+        "start": 14.444,
+        "end": 14.682,
+        "f": 433
+      },
+      {
+        "word": "scrap",
+        "start": 14.682,
+        "end": 14.921,
+        "f": 440
+      },
+      {
+        "word": "dealers",
+        "start": 14.921,
+        "end": 15.398,
+        "f": 448
+      },
+      {
+        "word": "to",
+        "start": 15.398,
+        "end": 15.637,
+        "f": 462
+      },
+      {
+        "word": "a",
+        "start": 15.637,
+        "end": 15.875,
+        "f": 469
+      },
+      {
+        "word": "fancy",
+        "start": 15.875,
+        "end": 16.353,
+        "f": 476
+      },
+      {
+        "word": "hotel.",
+        "start": 16.353,
+        "end": 16.83,
+        "f": 491
+      },
+      {
+        "word": "He",
+        "start": 17.52,
+        "end": 17.757,
+        "f": 526
+      },
+      {
+        "word": "told",
+        "start": 17.757,
+        "end": 17.995,
+        "f": 533
+      },
+      {
+        "word": "them",
+        "start": 17.995,
+        "end": 18.232,
+        "f": 540
+      },
+      {
+        "word": "the",
+        "start": 18.232,
+        "end": 18.469,
+        "f": 547
+      },
+      {
+        "word": "tower",
+        "start": 18.469,
+        "end": 18.944,
+        "f": 554
+      },
+      {
+        "word": "would",
+        "start": 18.944,
+        "end": 19.181,
+        "f": 568
+      },
+      {
+        "word": "be",
+        "start": 19.181,
+        "end": 19.418,
+        "f": 575
+      },
+      {
+        "word": "sold",
+        "start": 19.418,
+        "end": 19.655,
+        "f": 583
+      },
+      {
+        "word": "for",
+        "start": 19.655,
+        "end": 19.893,
+        "f": 590
+      },
+      {
+        "word": "scrap,",
+        "start": 19.893,
+        "end": 20.13,
+        "f": 597
+      },
+      {
+        "word": "in",
+        "start": 20.45,
+        "end": 20.832,
+        "f": 614
+      },
+      {
+        "word": "total",
+        "start": 20.832,
+        "end": 21.216,
+        "f": 625
+      },
+      {
+        "word": "secret.",
+        "start": 21.216,
+        "end": 21.6,
+        "f": 636
+      },
+      {
+        "word": "One",
+        "start": 22.24,
+        "end": 22.47,
+        "f": 667
+      },
+      {
+        "word": "dealer,",
+        "start": 22.47,
+        "end": 22.93,
+        "f": 674
+      },
+      {
+        "word": "Andre",
+        "start": 23.22,
+        "end": 23.523,
+        "f": 697
+      },
+      {
+        "word": "Poisson,",
+        "start": 23.523,
+        "end": 24.13,
+        "f": 706
+      },
+      {
+        "word": "badly",
+        "start": 24.54,
+        "end": 24.932,
+        "f": 736
+      },
+      {
+        "word": "wanted",
+        "start": 24.932,
+        "end": 25.325,
+        "f": 748
+      },
+      {
+        "word": "to",
+        "start": 25.325,
+        "end": 25.521,
+        "f": 760
+      },
+      {
+        "word": "impress",
+        "start": 25.521,
+        "end": 25.913,
+        "f": 766
+      },
+      {
+        "word": "the",
+        "start": 25.913,
+        "end": 26.109,
+        "f": 777
+      },
+      {
+        "word": "important",
+        "start": 26.109,
+        "end": 26.698,
+        "f": 783
+      },
+      {
+        "word": "people.",
+        "start": 26.698,
+        "end": 27.09,
+        "f": 801
+      },
+      {
+        "word": "Lustig",
+        "start": 27.59,
+        "end": 28.022,
+        "f": 828
+      },
+      {
+        "word": "hinted",
+        "start": 28.022,
+        "end": 28.454,
+        "f": 841
+      },
+      {
+        "word": "he",
+        "start": 28.454,
+        "end": 28.669,
+        "f": 854
+      },
+      {
+        "word": "needed",
+        "start": 28.669,
+        "end": 29.101,
+        "f": 860
+      },
+      {
+        "word": "a",
+        "start": 29.101,
+        "end": 29.317,
+        "f": 873
+      },
+      {
+        "word": "bribe,",
+        "start": 29.317,
+        "end": 29.533,
+        "f": 880
+      },
+      {
+        "word": "and",
+        "start": 29.533,
+        "end": 29.749,
+        "f": 886
+      },
+      {
+        "word": "Poisson",
+        "start": 29.749,
+        "end": 30.181,
+        "f": 892
+      },
+      {
+        "word": "happily",
+        "start": 30.181,
+        "end": 30.828,
+        "f": 905
+      },
+      {
+        "word": "paid",
+        "start": 30.828,
+        "end": 31.044,
+        "f": 925
+      },
+      {
+        "word": "it.",
+        "start": 31.044,
+        "end": 31.26,
+        "f": 931
+      },
+      {
+        "word": "Poisson",
+        "start": 31.93,
+        "end": 32.403,
+        "f": 958
+      },
+      {
+        "word": "then",
+        "start": 32.403,
+        "end": 32.639,
+        "f": 972
+      },
+      {
+        "word": "handed",
+        "start": 32.639,
+        "end": 33.111,
+        "f": 979
+      },
+      {
+        "word": "over",
+        "start": 33.111,
+        "end": 33.584,
+        "f": 993
+      },
+      {
+        "word": "the",
+        "start": 33.584,
+        "end": 33.82,
+        "f": 1008
+      },
+      {
+        "word": "money",
+        "start": 33.82,
+        "end": 34.293,
+        "f": 1015
+      },
+      {
+        "word": "for",
+        "start": 34.293,
+        "end": 34.529,
+        "f": 1029
+      },
+      {
+        "word": "the",
+        "start": 34.529,
+        "end": 34.765,
+        "f": 1036
+      },
+      {
+        "word": "tower",
+        "start": 34.765,
+        "end": 35.237,
+        "f": 1043
+      },
+      {
+        "word": "itself.",
+        "start": 35.237,
+        "end": 35.71,
+        "f": 1057
+      },
+      {
+        "word": "Lustig",
+        "start": 36.2,
+        "end": 36.693,
+        "f": 1086
+      },
+      {
+        "word": "vanished",
+        "start": 36.693,
+        "end": 37.187,
+        "f": 1101
+      },
+      {
+        "word": "by",
+        "start": 37.187,
+        "end": 37.433,
+        "f": 1116
+      },
+      {
+        "word": "train",
+        "start": 37.433,
+        "end": 37.68,
+        "f": 1123
+      },
+      {
+        "word": "to",
+        "start": 37.68,
+        "end": 37.927,
+        "f": 1130
+      },
+      {
+        "word": "Vienna",
+        "start": 37.927,
+        "end": 38.42,
+        "f": 1138
+      },
+      {
+        "word": "with",
+        "start": 38.42,
+        "end": 38.667,
+        "f": 1153
+      },
+      {
+        "word": "a",
+        "start": 38.667,
+        "end": 38.913,
+        "f": 1160
+      },
+      {
+        "word": "suitcase",
+        "start": 38.913,
+        "end": 39.407,
+        "f": 1167
+      },
+      {
+        "word": "of",
+        "start": 39.407,
+        "end": 39.653,
+        "f": 1182
+      },
+      {
+        "word": "cash.",
+        "start": 39.653,
+        "end": 39.9,
+        "f": 1190
+      },
+      {
+        "word": "Poisson",
+        "start": 40.39,
+        "end": 40.775,
+        "f": 1212
+      },
+      {
+        "word": "was",
+        "start": 40.775,
+        "end": 40.968,
+        "f": 1223
+      },
+      {
+        "word": "too",
+        "start": 40.968,
+        "end": 41.16,
+        "f": 1229
+      },
+      {
+        "word": "embarrassed",
+        "start": 41.16,
+        "end": 41.738,
+        "f": 1235
+      },
+      {
+        "word": "to",
+        "start": 41.738,
+        "end": 41.93,
+        "f": 1252
+      },
+      {
+        "word": "tell",
+        "start": 41.93,
+        "end": 42.123,
+        "f": 1258
+      },
+      {
+        "word": "the",
+        "start": 42.123,
+        "end": 42.315,
+        "f": 1264
+      },
+      {
+        "word": "police.",
+        "start": 42.315,
+        "end": 42.7,
+        "f": 1269
+      },
+      {
+        "word": "Lustig",
+        "start": 43.29,
+        "end": 43.747,
+        "f": 1299
+      },
+      {
+        "word": "read",
+        "start": 43.747,
+        "end": 43.975,
+        "f": 1312
+      },
+      {
+        "word": "the",
+        "start": 43.975,
+        "end": 44.203,
+        "f": 1319
+      },
+      {
+        "word": "papers,",
+        "start": 44.203,
+        "end": 44.66,
+        "f": 1326
+      },
+      {
+        "word": "found",
+        "start": 44.84,
+        "end": 45.082,
+        "f": 1345
+      },
+      {
+        "word": "nothing,",
+        "start": 45.082,
+        "end": 45.566,
+        "f": 1352
+      },
+      {
+        "word": "and",
+        "start": 45.566,
+        "end": 45.808,
+        "f": 1367
+      },
+      {
+        "word": "came",
+        "start": 45.808,
+        "end": 46.05,
+        "f": 1374
+      },
+      {
+        "word": "back",
+        "start": 46.05,
+        "end": 46.292,
+        "f": 1382
+      },
+      {
+        "word": "to",
+        "start": 46.292,
+        "end": 46.534,
+        "f": 1389
+      },
+      {
+        "word": "try",
+        "start": 46.534,
+        "end": 46.776,
+        "f": 1396
+      },
+      {
+        "word": "again.",
+        "start": 46.776,
+        "end": 47.26,
+        "f": 1403
+      },
+      {
+        "word": "The",
+        "start": 47.91,
+        "end": 48.103,
+        "f": 1437
+      },
+      {
+        "word": "second",
+        "start": 48.103,
+        "end": 48.488,
+        "f": 1443
+      },
+      {
+        "word": "group",
+        "start": 48.488,
+        "end": 48.681,
+        "f": 1455
+      },
+      {
+        "word": "of",
+        "start": 48.681,
+        "end": 48.873,
+        "f": 1460
+      },
+      {
+        "word": "dealers",
+        "start": 48.873,
+        "end": 49.259,
+        "f": 1466
+      },
+      {
+        "word": "smelled",
+        "start": 49.259,
+        "end": 49.451,
+        "f": 1478
+      },
+      {
+        "word": "a",
+        "start": 49.451,
+        "end": 49.644,
+        "f": 1484
+      },
+      {
+        "word": "rat",
+        "start": 49.644,
+        "end": 49.837,
+        "f": 1489
+      },
+      {
+        "word": "and",
+        "start": 49.837,
+        "end": 50.029,
+        "f": 1495
+      },
+      {
+        "word": "called",
+        "start": 50.029,
+        "end": 50.222,
+        "f": 1501
+      },
+      {
+        "word": "the",
+        "start": 50.222,
+        "end": 50.415,
+        "f": 1507
+      },
+      {
+        "word": "police,",
+        "start": 50.415,
+        "end": 50.8,
+        "f": 1512
+      },
+      {
+        "word": "so",
+        "start": 51,
+        "end": 51.207,
+        "f": 1530
+      },
+      {
+        "word": "he",
+        "start": 51.207,
+        "end": 51.413,
+        "f": 1536
+      },
+      {
+        "word": "fled.",
+        "start": 51.413,
+        "end": 51.62,
+        "f": 1542
+      },
+      {
+        "word": "Today",
+        "start": 52.18,
+        "end": 52.62,
+        "f": 1565
+      },
+      {
+        "word": "he's",
+        "start": 52.62,
+        "end": 53.05,
+        "f": 1579
+      },
+      {
+        "word": "famous",
+        "start": 53.05,
+        "end": 53.49,
+        "f": 1592
+      },
+      {
+        "word": "as",
+        "start": 53.49,
+        "end": 53.71,
+        "f": 1605
+      },
+      {
+        "word": "the",
+        "start": 53.71,
+        "end": 53.93,
+        "f": 1611
+      },
+      {
+        "word": "man",
+        "start": 53.93,
+        "end": 54.15,
+        "f": 1618
+      },
+      {
+        "word": "who",
+        "start": 54.15,
+        "end": 54.37,
+        "f": 1625
+      },
+      {
+        "word": "sold",
+        "start": 54.37,
+        "end": 54.59,
+        "f": 1631
+      },
+      {
+        "word": "the",
+        "start": 54.59,
+        "end": 54.81,
+        "f": 1638
+      },
+      {
+        "word": "Eiffel",
+        "start": 54.81,
+        "end": 55.25,
+        "f": 1644
+      },
+      {
+        "word": "Tower,",
+        "start": 55.25,
+        "end": 55.69,
+        "f": 1658
+      },
+      {
+        "word": "twice.",
+        "start": 56.14,
+        "end": 56.65,
+        "f": 1684
+      }
+    ],
+    "phrases": [
+      {
+        "text": "In 1925,",
+        "start": 0.01,
+        "end": 0.354,
+        "f0": 0,
+        "f1": 11,
+        "segments": [
+          0,
+          1
+        ]
+      },
+      {
+        "text": "a con man named Victor Lustig read a newspaper in Paris.",
+        "start": 0.354,
+        "end": 5.85,
+        "f0": 11,
+        "f1": 176,
+        "segments": [
+          0,
+          1
+        ]
+      },
+      {
+        "text": "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+        "start": 6.21,
+        "end": 10.73,
+        "f0": 186,
+        "f1": 322,
+        "segments": [
+          1,
+          2
+        ]
+      },
+      {
+        "text": "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+        "start": 11.37,
+        "end": 16.83,
+        "f0": 341,
+        "f1": 505,
+        "segments": [
+          2,
+          4
+        ]
+      },
+      {
+        "text": "He told them the tower would be sold for scrap,",
+        "start": 17.52,
+        "end": 20.13,
+        "f0": 526,
+        "f1": 604,
+        "segments": [
+          4,
+          5
+        ]
+      },
+      {
+        "text": "in total secret.",
+        "start": 20.45,
+        "end": 21.6,
+        "f0": 614,
+        "f1": 648,
+        "segments": [
+          5,
+          7
+        ]
+      },
+      {
+        "text": "One dealer,",
+        "start": 22.24,
+        "end": 22.93,
+        "f0": 667,
+        "f1": 688,
+        "segments": [
+          7,
+          8
+        ]
+      },
+      {
+        "text": "Andre Poisson,",
+        "start": 23.22,
+        "end": 24.13,
+        "f0": 697,
+        "f1": 724,
+        "segments": [
+          8,
+          9
+        ]
+      },
+      {
+        "text": "badly wanted to impress the important people.",
+        "start": 24.54,
+        "end": 27.09,
+        "f0": 736,
+        "f1": 813,
+        "segments": [
+          9,
+          10
+        ]
+      },
+      {
+        "text": "Lustig hinted he needed a bribe,",
+        "start": 27.59,
+        "end": 29.533,
+        "f0": 828,
+        "f1": 886,
+        "segments": [
+          10,
+          11
+        ]
+      },
+      {
+        "text": "and Poisson happily paid it.",
+        "start": 29.533,
+        "end": 31.26,
+        "f0": 886,
+        "f1": 938,
+        "segments": [
+          10,
+          11
+        ]
+      },
+      {
+        "text": "Poisson then handed over the money for the tower itself.",
+        "start": 31.93,
+        "end": 35.71,
+        "f0": 958,
+        "f1": 1071,
+        "segments": [
+          11,
+          12
+        ]
+      },
+      {
+        "text": "Lustig vanished by train to Vienna with a suitcase of cash.",
+        "start": 36.2,
+        "end": 39.9,
+        "f0": 1086,
+        "f1": 1197,
+        "segments": [
+          12,
+          13
+        ]
+      },
+      {
+        "text": "Poisson was too embarrassed to tell the police.",
+        "start": 40.39,
+        "end": 42.7,
+        "f0": 1212,
+        "f1": 1281,
+        "segments": [
+          13,
+          14
+        ]
+      },
+      {
+        "text": "Lustig read the papers,",
+        "start": 43.29,
+        "end": 44.66,
+        "f0": 1299,
+        "f1": 1340,
+        "segments": [
+          14,
+          15
+        ]
+      },
+      {
+        "text": "found nothing,",
+        "start": 44.84,
+        "end": 45.566,
+        "f0": 1345,
+        "f1": 1367,
+        "segments": [
+          15,
+          16
+        ]
+      },
+      {
+        "text": "and came back to try again.",
+        "start": 45.566,
+        "end": 47.26,
+        "f0": 1367,
+        "f1": 1418,
+        "segments": [
+          15,
+          16
+        ]
+      },
+      {
+        "text": "The second group of dealers smelled a rat and called the police,",
+        "start": 47.91,
+        "end": 50.8,
+        "f0": 1437,
+        "f1": 1524,
+        "segments": [
+          16,
+          17
+        ]
+      },
+      {
+        "text": "so he fled.",
+        "start": 51,
+        "end": 51.62,
+        "f0": 1530,
+        "f1": 1549,
+        "segments": [
+          17,
+          18
+        ]
+      },
+      {
+        "text": "Today he's famous as the man who sold the Eiffel Tower,",
+        "start": 52.18,
+        "end": 55.69,
+        "f0": 1565,
+        "f1": 1671,
+        "segments": [
+          18,
+          20
+        ]
+      },
+      {
+        "text": "twice.",
+        "start": 56.14,
+        "end": 56.65,
+        "f0": 1684,
+        "f1": 1700,
+        "segments": [
+          20,
+          21
+        ]
+      }
+    ],
+    "alignmentEngine": "rms_syllable_dp"
+  },
+  "shotPlan": {
+    "biome": "town_square",
+    "fps": 30,
+    "totalFrames": 1708,
+    "twistFrame": 1527,
+    "musicMood": "folk_march",
+    "characters": [
+      {
+        "id": "lustig",
+        "name": "Victor Lustig",
+        "role": "Con Man",
+        "seed": 3,
+        "outfitKey": "mysterious_stranger",
+        "useExtendedBody": false,
+        "outfit": {
+          "jacket": "#2d323d",
+          "pants": "#171923",
+          "hat": "fedora",
+          "cap": "#1e212d",
+          "coat": true,
+          "collarUp": true,
+          "buttons": "#334155",
+          "presetId": "mysterious_stranger",
+          "species": "human",
+          "build": "adult"
+        },
+        "visualDescription": "Tall, sophisticated, wearing a sharp 1920s charcoal trenchcoat and a matching fedora. Has clean-shaven sharp features and calculating eyes.",
+        "identityType": "named"
+      },
+      {
+        "id": "poisson",
+        "name": "Andre Poisson",
+        "role": "Scrap Dealer",
+        "seed": 10,
+        "outfitKey": "townsfolk_m",
+        "useExtendedBody": false,
+        "outfit": {
+          "jacket": "#3f6fb5",
+          "pants": "#3b3f52",
+          "boots": "#4a3426",
+          "skin": "#ffe2c2",
+          "hat": "flat_cap",
+          "presetId": "townsfolk_m",
+          "species": "human",
+          "build": "stout",
+          "moustache": "#2b201b"
+        },
+        "visualDescription": "Short, slightly stout, wearing a formal suit with a flat cap. Looks eager to please and easily manipulated.",
+        "identityType": "named"
+      }
+    ],
+    "shots": [
+      {
+        "id": "shot_1",
+        "index": 0,
+        "title": "Introduction",
+        "startFrame": 0,
+        "endFrame": 11,
+        "narration": "In 1925,",
+        "sceneDescription": "Victor Lustig stands in a historic Paris square in 1925.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Medium shot",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0.45,
+          0.86,
+          3.94
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.86,
+          3.92
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 37,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "genprop_eiffel_tower_5958ecc3_s0",
+            "kind": "generated_prop",
+            "label": "Eiffel Tower",
+            "assetId": "genprop_eiffel_tower_2effbb7c",
+            "modelId": "genprop_eiffel_tower_2effbb7c",
+            "modelSpec": {
+              "id": "genprop_eiffel_tower_2effbb7c",
+              "name": "Eiffel Tower",
+              "category": "structure",
+              "description": "1889 wrought-iron lattice Eiffel Tower landmark with four arched base piers, two viewing decks, tapered upper shaft, summit balcony, and radio spire.",
+              "eraNotes": "1889-1930s Paris wrought-iron landmark",
+              "boundsHalfW": 3.08,
+              "boundsHalfD": 2.92,
+              "boundsHeight": 21.76,
+              "interaction": "focal",
+              "inkOutline": true,
+              "parts": [
+                {
+                  "id": "plinth_fl",
+                  "role": "secondary",
+                  "shape": "box",
+                  "position": [
+                    -2.35,
+                    0.28,
+                    2.35
+                  ],
+                  "dims": [
+                    1.15,
+                    0.56,
+                    1.15
+                  ],
+                  "colorHex": "#908a81",
+                  "materialClass": "stone",
+                  "roughness": 0.88,
+                  "inkOutline": true
+                },
+                {
+                  "id": "plinth_fr",
+                  "role": "secondary",
+                  "shape": "box",
+                  "position": [
+                    2.35,
+                    0.28,
+                    2.35
+                  ],
+                  "dims": [
+                    1.15,
+                    0.56,
+                    1.15
+                  ],
+                  "colorHex": "#908a81",
+                  "materialClass": "stone",
+                  "roughness": 0.88,
+                  "inkOutline": true
+                },
+                {
+                  "id": "plinth_bl",
+                  "role": "secondary",
+                  "shape": "box",
+                  "position": [
+                    -2.35,
+                    0.28,
+                    -2.35
+                  ],
+                  "dims": [
+                    1.15,
+                    0.56,
+                    1.15
+                  ],
+                  "colorHex": "#908a81",
+                  "materialClass": "stone",
+                  "roughness": 0.88,
+                  "inkOutline": true
+                },
+                {
+                  "id": "plinth_br",
+                  "role": "secondary",
+                  "shape": "box",
+                  "position": [
+                    2.35,
+                    0.28,
+                    -2.35
+                  ],
+                  "dims": [
+                    1.15,
+                    0.56,
+                    1.15
+                  ],
+                  "colorHex": "#908a81",
+                  "materialClass": "stone",
+                  "roughness": 0.88,
+                  "inkOutline": true
+                },
+                {
+                  "id": "pier_fl",
+                  "role": "primary",
+                  "shape": "box",
+                  "position": [
+                    -1.9,
+                    2.6,
+                    1.9
+                  ],
+                  "rotation": [
+                    -0.34,
+                    0,
+                    -0.34
+                  ],
+                  "dims": [
+                    0.68,
+                    4.7,
+                    0.68
+                  ],
+                  "colorHex": "#675c53",
+                  "materialClass": "iron",
+                  "roughness": 0.48,
+                  "inkOutline": true
+                },
+                {
+                  "id": "pier_fr",
+                  "role": "primary",
+                  "shape": "box",
+                  "position": [
+                    1.9,
+                    2.6,
+                    1.9
+                  ],
+                  "rotation": [
+                    -0.34,
+                    0,
+                    0.34
+                  ],
+                  "dims": [
+                    0.68,
+                    4.7,
+                    0.68
+                  ],
+                  "colorHex": "#675c53",
+                  "materialClass": "iron",
+                  "roughness": 0.48,
+                  "inkOutline": true
+                },
+                {
+                  "id": "pier_bl",
+                  "role": "primary",
+                  "shape": "box",
+                  "position": [
+                    -1.9,
+                    2.6,
+                    -1.9
+                  ],
+                  "rotation": [
+                    0.34,
+                    0,
+                    -0.34
+                  ],
+                  "dims": [
+                    0.68,
+                    4.7,
+                    0.68
+                  ],
+                  "colorHex": "#675c53",
+                  "materialClass": "iron",
+                  "roughness": 0.48,
+                  "inkOutline": true
+                },
+                {
+                  "id": "pier_br",
+                  "role": "primary",
+                  "shape": "box",
+                  "position": [
+                    1.9,
+                    2.6,
+                    -1.9
+                  ],
+                  "rotation": [
+                    0.34,
+                    0,
+                    0.34
+                  ],
+                  "dims": [
+                    0.68,
+                    4.7,
+                    0.68
+                  ],
+                  "colorHex": "#675c53",
+                  "materialClass": "iron",
+                  "roughness": 0.48,
+                  "inkOutline": true
+                },
+                {
+                  "id": "arch_front",
+                  "role": "secondary",
+                  "shape": "extrude",
+                  "position": [
+                    0,
+                    3.35,
+                    1.68
+                  ],
+                  "dims": [
+                    0.2,
+                    0.2,
+                    0.14
+                  ],
+                  "colorHex": "#74685e",
+                  "materialClass": "iron",
+                  "roughness": 0.46,
+                  "inkOutline": true,
+                  "extrudeShape": [
+                    [
+                      -1.4,
+                      0
+                    ],
+                    [
+                      -1.4,
+                      1.3
+                    ],
+                    [
+                      1.4,
+                      1.3
+                    ],
+                    [
+                      1.4,
+                      0
+                    ],
+                    [
+                      1.05,
+                      0
+                    ],
+                    [
+                      0.85,
+                      0.78
+                    ],
+                    [
+                      0.45,
+                      1.02
+                    ],
+                    [
+                      -0.45,
+                      1.02
+                    ],
+                    [
+                      -0.85,
+                      0.78
+                    ],
+                    [
+                      -1.05,
+                      0
+                    ]
+                  ]
+                },
+                {
+                  "id": "arch_back",
+                  "role": "secondary",
+                  "shape": "extrude",
+                  "position": [
+                    0,
+                    3.35,
+                    -1.68
+                  ],
+                  "dims": [
+                    0.2,
+                    0.2,
+                    0.14
+                  ],
+                  "colorHex": "#74685e",
+                  "materialClass": "iron",
+                  "roughness": 0.46,
+                  "inkOutline": true,
+                  "extrudeShape": [
+                    [
+                      -1.4,
+                      0
+                    ],
+                    [
+                      -1.4,
+                      1.3
+                    ],
+                    [
+                      1.4,
+                      1.3
+                    ],
+                    [
+                      1.4,
+                      0
+                    ],
+                    [
+                      1.05,
+                      0
+                    ],
+                    [
+                      0.85,
+                      0.78
+                    ],
+                    [
+                      0.45,
+                      1.02
+                    ],
+                    [
+                      -0.45,
+                      1.02
+                    ],
+                    [
+                      -0.85,
+                      0.78
+                    ],
+                    [
+                      -1.05,
+                      0
+                    ]
+                  ]
+                },
+                {
+                  "id": "arch_left",
+                  "role": "secondary",
+                  "shape": "extrude",
+                  "position": [
+                    -1.68,
+                    3.35,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    1.5707963267948966,
+                    0
+                  ],
+                  "dims": [
+                    0.2,
+                    0.2,
+                    0.14
+                  ],
+                  "colorHex": "#74685e",
+                  "materialClass": "iron",
+                  "roughness": 0.46,
+                  "inkOutline": true,
+                  "extrudeShape": [
+                    [
+                      -1.4,
+                      0
+                    ],
+                    [
+                      -1.4,
+                      1.3
+                    ],
+                    [
+                      1.4,
+                      1.3
+                    ],
+                    [
+                      1.4,
+                      0
+                    ],
+                    [
+                      1.05,
+                      0
+                    ],
+                    [
+                      0.85,
+                      0.78
+                    ],
+                    [
+                      0.45,
+                      1.02
+                    ],
+                    [
+                      -0.45,
+                      1.02
+                    ],
+                    [
+                      -0.85,
+                      0.78
+                    ],
+                    [
+                      -1.05,
+                      0
+                    ]
+                  ]
+                },
+                {
+                  "id": "arch_right",
+                  "role": "secondary",
+                  "shape": "extrude",
+                  "position": [
+                    1.68,
+                    3.35,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    1.5707963267948966,
+                    0
+                  ],
+                  "dims": [
+                    0.2,
+                    0.2,
+                    0.14
+                  ],
+                  "colorHex": "#74685e",
+                  "materialClass": "iron",
+                  "roughness": 0.46,
+                  "inkOutline": true,
+                  "extrudeShape": [
+                    [
+                      -1.4,
+                      0
+                    ],
+                    [
+                      -1.4,
+                      1.3
+                    ],
+                    [
+                      1.4,
+                      1.3
+                    ],
+                    [
+                      1.4,
+                      0
+                    ],
+                    [
+                      1.05,
+                      0
+                    ],
+                    [
+                      0.85,
+                      0.78
+                    ],
+                    [
+                      0.45,
+                      1.02
+                    ],
+                    [
+                      -0.45,
+                      1.02
+                    ],
+                    [
+                      -0.85,
+                      0.78
+                    ],
+                    [
+                      -1.05,
+                      0
+                    ]
+                  ]
+                },
+                {
+                  "id": "deck_1",
+                  "role": "primary",
+                  "shape": "rounded_box",
+                  "position": [
+                    0,
+                    4.95,
+                    0
+                  ],
+                  "dims": [
+                    3.35,
+                    0.48,
+                    3.35
+                  ],
+                  "colorHex": "#574338",
+                  "materialClass": "iron",
+                  "roughness": 0.44,
+                  "bevel": 0.05,
+                  "inkOutline": true
+                },
+                {
+                  "id": "deck_1_railing",
+                  "role": "accent",
+                  "shape": "box",
+                  "position": [
+                    0,
+                    5.32,
+                    0
+                  ],
+                  "dims": [
+                    3.48,
+                    0.22,
+                    3.48
+                  ],
+                  "colorHex": "#79716a",
+                  "materialClass": "copper",
+                  "roughness": 0.84,
+                  "inkOutline": true
+                },
+                {
+                  "id": "mid_fl",
+                  "role": "primary",
+                  "shape": "box",
+                  "position": [
+                    -0.95,
+                    7.25,
+                    0.95
+                  ],
+                  "rotation": [
+                    -0.22,
+                    0,
+                    -0.22
+                  ],
+                  "dims": [
+                    0.48,
+                    4.4,
+                    0.48
+                  ],
+                  "colorHex": "#675c53",
+                  "materialClass": "iron",
+                  "roughness": 0.48,
+                  "inkOutline": true
+                },
+                {
+                  "id": "mid_fr",
+                  "role": "primary",
+                  "shape": "box",
+                  "position": [
+                    0.95,
+                    7.25,
+                    0.95
+                  ],
+                  "rotation": [
+                    -0.22,
+                    0,
+                    0.22
+                  ],
+                  "dims": [
+                    0.48,
+                    4.4,
+                    0.48
+                  ],
+                  "colorHex": "#675c53",
+                  "materialClass": "iron",
+                  "roughness": 0.48,
+                  "inkOutline": true
+                },
+                {
+                  "id": "mid_bl",
+                  "role": "primary",
+                  "shape": "box",
+                  "position": [
+                    -0.95,
+                    7.25,
+                    -0.95
+                  ],
+                  "rotation": [
+                    0.22,
+                    0,
+                    -0.22
+                  ],
+                  "dims": [
+                    0.48,
+                    4.4,
+                    0.48
+                  ],
+                  "colorHex": "#675c53",
+                  "materialClass": "iron",
+                  "roughness": 0.48,
+                  "inkOutline": true
+                },
+                {
+                  "id": "mid_br",
+                  "role": "primary",
+                  "shape": "box",
+                  "position": [
+                    0.95,
+                    7.25,
+                    -0.95
+                  ],
+                  "rotation": [
+                    0.22,
+                    0,
+                    0.22
+                  ],
+                  "dims": [
+                    0.48,
+                    4.4,
+                    0.48
+                  ],
+                  "colorHex": "#675c53",
+                  "materialClass": "iron",
+                  "roughness": 0.48,
+                  "inkOutline": true
+                },
+                {
+                  "id": "deck_2",
+                  "role": "primary",
+                  "shape": "rounded_box",
+                  "position": [
+                    0,
+                    9.45,
+                    0
+                  ],
+                  "dims": [
+                    2.05,
+                    0.44,
+                    2.05
+                  ],
+                  "colorHex": "#574338",
+                  "materialClass": "iron",
+                  "roughness": 0.44,
+                  "bevel": 0.04,
+                  "inkOutline": true
+                },
+                {
+                  "id": "upper_spire_lathe",
+                  "role": "primary",
+                  "shape": "lathe",
+                  "position": [
+                    0,
+                    9.65,
+                    0
+                  ],
+                  "colorHex": "#695d54",
+                  "materialClass": "iron",
+                  "roughness": 0.46,
+                  "inkOutline": true,
+                  "latheProfile": [
+                    [
+                      0.72,
+                      0
+                    ],
+                    [
+                      0.52,
+                      2.4
+                    ],
+                    [
+                      0.36,
+                      5.2
+                    ],
+                    [
+                      0.24,
+                      7.6
+                    ],
+                    [
+                      0.2,
+                      8.6
+                    ]
+                  ]
+                },
+                {
+                  "id": "summit_deck",
+                  "role": "secondary",
+                  "shape": "cylinder",
+                  "position": [
+                    0,
+                    18.25,
+                    0
+                  ],
+                  "dims": [
+                    0.48,
+                    0.38,
+                    0.48
+                  ],
+                  "colorHex": "#4e3c32",
+                  "materialClass": "iron",
+                  "roughness": 0.42,
+                  "inkOutline": true
+                },
+                {
+                  "id": "summit_cupola",
+                  "role": "secondary",
+                  "shape": "cone",
+                  "position": [
+                    0,
+                    18.88,
+                    0
+                  ],
+                  "dims": [
+                    0.38,
+                    0.9,
+                    0.38
+                  ],
+                  "colorHex": "#75685e",
+                  "materialClass": "iron",
+                  "roughness": 0.4,
+                  "inkOutline": true
+                },
+                {
+                  "id": "antenna_needle",
+                  "role": "accent",
+                  "shape": "cylinder",
+                  "position": [
+                    0,
+                    20.4,
+                    0
+                  ],
+                  "dims": [
+                    0.05,
+                    2.35,
+                    0.09
+                  ],
+                  "colorHex": "#d1a134",
+                  "materialClass": "copper",
+                  "roughness": 0.84,
+                  "inkOutline": true
+                },
+                {
+                  "id": "summit_beacon",
+                  "role": "accent",
+                  "shape": "sphere",
+                  "position": [
+                    0,
+                    21.62,
+                    0
+                  ],
+                  "dims": [
+                    0.14,
+                    0.14,
+                    0.14
+                  ],
+                  "colorHex": "#fde047",
+                  "materialClass": "copper",
+                  "roughness": 0.2,
+                  "emissiveHex": "#facc15",
+                  "emissiveIntensity": 1.5,
+                  "inkOutline": true
+                }
+              ],
+              "styleSignature": "toon_short|two_tone_painted|3|#241726,#030303,#385f8c,#d97706,#e7d7b8",
+              "promptHash": "2effbb7cb41078b0",
+              "sourceModel": "procedural-fallback",
+              "fallbackUsed": true,
+              "generatedAt": "2026-12-06T10:22:52.362Z",
+              "variantSeed": 1796552550795
+            },
+            "x": 1.8,
+            "z": -1.2,
+            "scale": 1,
+            "y": 0
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 0,
+          "narration": "In 1925,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "followActorId": "lustig",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_2",
+        "index": 1,
+        "title": "Reading the News",
+        "startFrame": 11,
+        "endFrame": 181,
+        "narration": "a con man named Victor Lustig read a newspaper in Paris.",
+        "sceneDescription": "Lustig reads a newspaper about the Eiffel Tower.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Close-up",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          1.46,
+          1.28,
+          2.73
+        ],
+        "camStartLook": [
+          0,
+          1.42,
+          0
+        ],
+        "camEndPos": [
+          1.32,
+          1.28,
+          2.46
+        ],
+        "camEndLook": [
+          0,
+          1.42,
+          0
+        ],
+        "fovStart": 35,
+        "fovEnd": 33,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "reading newspaper",
+            "expression": "grin",
+            "armL": "hip",
+            "armR": "up"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_1_0",
+            "kind": "eiffel_tower",
+            "x": 0,
+            "y": 0,
+            "z": -44,
+            "scale": 5
+          },
+          {
+            "id": "newspaper_qa_1_0",
+            "kind": "newspaper",
+            "x": -1.45,
+            "z": -0.6,
+            "scale": 0.95,
+            "label": "Reading the News"
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 1,
+          "narration": "a con man named Victor Lustig read a newspaper in Paris.",
+          "subjects": [],
+          "charactersNeeded": [
+            "lustig"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_3",
+        "index": 2,
+        "title": "The Rusting Tower",
+        "startFrame": 181,
+        "endFrame": 332,
+        "narration": "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+        "sceneDescription": "Focus on the headlines about the Eiffel Tower rust.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Medium shot",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          0,
+          0.85,
+          3.92
+        ],
+        "camStartLook": [
+          0,
+          0.99,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.85,
+          3.92
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "camVia": [
+          -1.99,
+          0.79,
+          4.02
+        ],
+        "fovStart": 45,
+        "fovEnd": 43,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_2_0",
+            "kind": "eiffel_tower",
+            "x": -3.6,
+            "y": 0,
+            "z": -44,
+            "scale": 5
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 2,
+          "narration": "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut",
+        "followActorId": "lustig",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_4",
+        "index": 3,
+        "title": "Inviting the Dealers",
+        "startFrame": 332,
+        "endFrame": 516,
+        "narration": "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+        "sceneDescription": "Lustig stands outside a fancy hotel, signaling to unseen dealers.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Two-shot",
+        "cameraMovement": "crane_up",
+        "camStartPos": [
+          -1.05,
+          0.9,
+          3.65
+        ],
+        "camStartLook": [
+          0,
+          0.98,
+          0
+        ],
+        "camEndPos": [
+          -1.05,
+          0.9,
+          3.65
+        ],
+        "camEndLook": [
+          0,
+          0.98,
+          0
+        ],
+        "camVia": [
+          -1.6,
+          0.84,
+          3.65
+        ],
+        "fovStart": 44,
+        "fovEnd": 44,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "wave",
+            "lookAtTargetId": "poisson",
+            "expression": "smile_closed"
+          },
+          {
+            "characterId": "poisson",
+            "view": "front",
+            "x": 1.8,
+            "z": 18.3,
+            "mode": "stand",
+            "expression": "neutral",
+            "lookAtTargetId": "lustig"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "hotel_facade_3_0",
+            "kind": "hotel_facade",
+            "x": -4,
+            "y": 0,
+            "z": -5
+          },
+          {
+            "id": "document_qa_3_0",
+            "kind": "document",
+            "x": 1.5,
+            "z": -2,
+            "scale": 0.95
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 3,
+          "narration": "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+          "subjects": [],
+          "charactersNeeded": [
+            "poisson"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "hotel_facade"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:hotel_facade"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "ots",
+        "transition": "cut",
+        "crowds": [
+          {
+            "id": "crowd_req_3",
+            "label": "scrap dealers",
+            "faction": "neutral",
+            "role": "civilian",
+            "formation": "scatter",
+            "scaleCategory": "small_group",
+            "count": 6,
+            "originX": 1.45,
+            "originZ": -0.8,
+            "mode": "stand",
+            "view": "front",
+            "spacingX": 0.85,
+            "spacingZ": 1
+          }
+        ],
+        "followActorId": "lustig",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_5",
+        "index": 4,
+        "title": "The Sales Pitch",
+        "startFrame": 516,
+        "endFrame": 609,
+        "narration": "He told them the tower would be sold for scrap,",
+        "sceneDescription": "Lustig gestures towards the Eiffel Tower.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "pan_orbit",
+        "camStartPos": [
+          1.19,
+          1.15,
+          -1.57
+        ],
+        "camStartLook": [
+          0,
+          1.53,
+          0
+        ],
+        "camEndPos": [
+          -1.42,
+          1.12,
+          -1.36
+        ],
+        "camEndLook": [
+          0,
+          1.53,
+          0
+        ],
+        "camVia": [
+          -0.16,
+          1.14,
+          -1.99
+        ],
+        "fovStart": 38,
+        "fovEnd": 35,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "point",
+            "lookAtTargetId": "poisson",
+            "expression": "grin"
+          },
+          {
+            "characterId": "poisson",
+            "view": "front",
+            "x": 1.8,
+            "z": 18.3,
+            "mode": "stand",
+            "expression": "neutral",
+            "lookAtTargetId": "lustig"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_4_0",
+            "kind": "eiffel_tower",
+            "x": 0,
+            "y": 0,
+            "z": -44,
+            "scale": 5
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 4,
+          "narration": "He told them the tower would be sold for scrap,",
+          "subjects": [],
+          "charactersNeeded": [
+            "poisson"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_6",
+        "index": 5,
+        "title": "Total Secret",
+        "startFrame": 609,
+        "endFrame": 658,
+        "narration": "in total secret.",
+        "sceneDescription": "Lustig looks conspiratorial.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "close_up",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          1.09,
+          3.74
+        ],
+        "camStartLook": [
+          0,
+          1.23,
+          0
+        ],
+        "camEndPos": [
+          0,
+          1.09,
+          3.35
+        ],
+        "camEndLook": [
+          0,
+          1.23,
+          0
+        ],
+        "fovStart": 38,
+        "fovEnd": 35,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "sign",
+            "expression": "mock"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 5,
+          "narration": "in total secret.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "cut",
+        "followActorId": "lustig",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_7",
+        "index": 6,
+        "title": "One Dealer",
+        "startFrame": 658,
+        "endFrame": 693,
+        "narration": "One dealer,",
+        "sceneDescription": "Andre Poisson enters.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "dolly_smooth",
+        "camStartPos": [
+          5,
+          0.85,
+          6.33
+        ],
+        "camStartLook": [
+          5,
+          1.01,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "camVia": [
+          2.88,
+          0.85,
+          4.61
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "poisson",
+            "view": "side",
+            "x": 5,
+            "z": 0,
+            "moveToX": 0,
+            "moveToZ": 0,
+            "mode": "walk",
+            "action": "walk",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 6,
+          "narration": "One dealer,",
+          "subjects": [],
+          "charactersNeeded": [
+            "poisson"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "step_soft",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "medium",
+        "transition": "cut",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_8",
+        "index": 7,
+        "title": "Andre Poisson",
+        "startFrame": 693,
+        "endFrame": 730,
+        "narration": "Andre Poisson,",
+        "sceneDescription": "Poisson looks eager.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Close-up",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          1.28,
+          3.1
+        ],
+        "camStartLook": [
+          0,
+          1.42,
+          0
+        ],
+        "camEndPos": [
+          0,
+          1.28,
+          2.79
+        ],
+        "camEndLook": [
+          0,
+          1.42,
+          0
+        ],
+        "fovStart": 35,
+        "fovEnd": 33,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "poisson",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 7,
+          "narration": "Andre Poisson,",
+          "subjects": [],
+          "charactersNeeded": [
+            "poisson"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_9",
+        "index": 8,
+        "title": "Wants to Impress",
+        "startFrame": 730,
+        "endFrame": 821,
+        "narration": "badly wanted to impress the important people.",
+        "sceneDescription": "Poisson adjusts his coat, looking proud.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Medium shot",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          -2.5,
+          0.85,
+          4.78
+        ],
+        "camStartLook": [
+          0,
+          0.99,
+          0
+        ],
+        "camEndPos": [
+          -2.73,
+          0.85,
+          4.96
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "camVia": [
+          0.66,
+          0.82,
+          3.6
+        ],
+        "fovStart": 45,
+        "fovEnd": 43,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "poisson",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "look",
+            "expression": "smile_closed"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 8,
+          "narration": "badly wanted to impress the important people.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut",
+        "followActorId": "poisson",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_10",
+        "index": 9,
+        "title": "Hinting at a Bribe",
+        "startFrame": 821,
+        "endFrame": 886,
+        "narration": "Lustig hinted he needed a bribe,",
+        "sceneDescription": "Lustig whispers to Poisson.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Close-up",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          -1,
+          1.09,
+          3.35
+        ],
+        "camStartLook": [
+          -1,
+          1.23,
+          0
+        ],
+        "camEndPos": [
+          -1,
+          1.09,
+          3.57
+        ],
+        "camEndLook": [
+          -1,
+          1.23,
+          0
+        ],
+        "fovStart": 43,
+        "fovEnd": 41,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "side",
+            "x": -1,
+            "z": 0,
+            "mode": "stand",
+            "action": "look",
+            "targetCharacterId": "poisson",
+            "expression": "grin"
+          },
+          {
+            "characterId": "poisson",
+            "view": "side",
+            "x": 1,
+            "z": 0,
+            "mode": "stand",
+            "action": "look",
+            "targetCharacterId": "lustig",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 9,
+          "narration": "Lustig hinted he needed a bribe,",
+          "subjects": [],
+          "charactersNeeded": [
+            "lustig"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "glide",
+        "followActorId": "lustig",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_11",
+        "index": 10,
+        "title": "Paying the Bribe",
+        "startFrame": 886,
+        "endFrame": 948,
+        "narration": "and Poisson happily paid it.",
+        "sceneDescription": "Poisson hands over cash.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Medium shot",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          0.86,
+          3.92
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.86,
+          3.92
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 48,
+        "fovEnd": 48,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "poisson",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "point",
+            "expression": "grin",
+            "armL": "hang",
+            "armR": "point"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 10,
+          "narration": "and Poisson happily paid it.",
+          "subjects": [],
+          "charactersNeeded": [
+            "poisson"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "clink",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "medium",
+        "transition": "glide",
+        "followActorId": "poisson"
+      },
+      {
+        "id": "shot_12",
+        "index": 11,
+        "title": "Buying the Tower",
+        "startFrame": 948,
+        "endFrame": 1079,
+        "narration": "Poisson then handed over the money for the tower itself.",
+        "sceneDescription": "Poisson hands over more money.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Close-up",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          1.27,
+          1.28,
+          2.83
+        ],
+        "camStartLook": [
+          0,
+          1.42,
+          0
+        ],
+        "camEndPos": [
+          1.15,
+          1.28,
+          2.54
+        ],
+        "camEndLook": [
+          0,
+          1.42,
+          0
+        ],
+        "camVia": [
+          -0.05,
+          0.82,
+          3.55
+        ],
+        "fovStart": 35,
+        "fovEnd": 33,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "poisson",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "react",
+            "expression": "grin",
+            "armL": "hip",
+            "armR": "up"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_11_0",
+            "kind": "eiffel_tower",
+            "x": 4.4,
+            "y": 0,
+            "z": -44,
+            "scale": 5
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 11,
+          "narration": "Poisson then handed over the money for the tower itself.",
+          "subjects": [],
+          "charactersNeeded": [
+            "poisson"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "cut",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_13",
+        "index": 12,
+        "title": "Vanishing",
+        "startFrame": 1079,
+        "endFrame": 1205,
+        "narration": "Lustig vanished by train to Vienna with a suitcase of cash.",
+        "sceneDescription": "Lustig leaves by train.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "track_side",
+        "camStartPos": [
+          0,
+          0.82,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          0.99,
+          0
+        ],
+        "camEndPos": [
+          7.9,
+          0.85,
+          6.65
+        ],
+        "camEndLook": [
+          7.8,
+          1.02,
+          0
+        ],
+        "camVia": [
+          2.23,
+          0.85,
+          4.15
+        ],
+        "fovStart": 50,
+        "fovEnd": 50,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "side",
+            "x": -0.9,
+            "z": -0.35,
+            "moveToX": 5.5,
+            "moveToZ": 0,
+            "mode": "walk",
+            "action": "react",
+            "expression": "grin",
+            "armL": "hip",
+            "armR": "up"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "train_12_0",
+            "kind": "train",
+            "x": -3.92,
+            "y": 0,
+            "z": -2.12
+          },
+          {
+            "id": "crate_qa_12_0",
+            "kind": "crate",
+            "x": 1.5,
+            "z": -2,
+            "scale": 0.95
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 12,
+          "narration": "Lustig vanished by train to Vienna with a suitcase of cash.",
+          "subjects": [],
+          "charactersNeeded": [
+            "lustig"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "train"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:train"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "wide",
+        "transition": "glide",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_14",
+        "index": 13,
+        "title": "Too Embarrassed",
+        "startFrame": 1205,
+        "endFrame": 1290,
+        "narration": "Poisson was too embarrassed to tell the police.",
+        "sceneDescription": "Poisson stands alone, looking worried.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "3/4 Medium Wide",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          2.07,
+          0.86,
+          4.48
+        ],
+        "camStartLook": [
+          0.9,
+          1,
+          -0.35
+        ],
+        "camEndPos": [
+          1.82,
+          0.86,
+          4.35
+        ],
+        "camEndLook": [
+          0.9,
+          1,
+          -0.35
+        ],
+        "fovStart": 48,
+        "fovEnd": 48,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "poisson",
+            "view": "front",
+            "x": 0.9,
+            "z": -0.35,
+            "mode": "stand",
+            "action": "point",
+            "expression": "worried",
+            "armL": "hang",
+            "armR": "point"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 13,
+          "narration": "Poisson was too embarrassed to tell the police.",
+          "subjects": [],
+          "charactersNeeded": [
+            "poisson"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide",
+        "followActorId": "poisson"
+      },
+      {
+        "id": "shot_15",
+        "index": 14,
+        "title": "Reading the Papers",
+        "startFrame": 1290,
+        "endFrame": 1343,
+        "narration": "Lustig read the papers,",
+        "sceneDescription": "Lustig reads news.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Close-up",
+        "cameraMovement": "track_side",
+        "camStartPos": [
+          0,
+          1.28,
+          3.1
+        ],
+        "camStartLook": [
+          0,
+          1.42,
+          0
+        ],
+        "camEndPos": [
+          0,
+          1.28,
+          2.79
+        ],
+        "camEndLook": [
+          0,
+          1.42,
+          0
+        ],
+        "camVia": [
+          0.16,
+          0.82,
+          3.55
+        ],
+        "fovStart": 35,
+        "fovEnd": 33,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "react",
+            "expression": "neutral",
+            "armL": "hip",
+            "armR": "up"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 14,
+          "narration": "Lustig read the papers,",
+          "subjects": [],
+          "charactersNeeded": [
+            "lustig"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "cut",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_16",
+        "index": 15,
+        "title": "Found Nothing",
+        "startFrame": 1343,
+        "endFrame": 1367,
+        "narration": "found nothing,",
+        "sceneDescription": "Lustig looks puzzled.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Medium shot",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          0.86,
+          3.92
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.86,
+          3.92
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 39,
+        "fovEnd": 37,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0.9,
+            "z": -0.35,
+            "mode": "stand",
+            "action": "react",
+            "expression": "dazed",
+            "armL": "hip",
+            "armR": "up"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 15,
+          "narration": "found nothing,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut",
+        "followActorId": "lustig",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_17",
+        "index": 16,
+        "title": "Came Back",
+        "startFrame": 1367,
+        "endFrame": 1428,
+        "narration": "and came back to try again.",
+        "sceneDescription": "Lustig returns.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Close-up",
+        "cameraMovement": "dolly_smooth",
+        "camStartPos": [
+          -5.26,
+          1.28,
+          3.09
+        ],
+        "camStartLook": [
+          -5,
+          1.42,
+          0
+        ],
+        "camEndPos": [
+          -0.23,
+          1.28,
+          2.78
+        ],
+        "camEndLook": [
+          0,
+          1.42,
+          0
+        ],
+        "camVia": [
+          -2.29,
+          0.85,
+          4.18
+        ],
+        "fovStart": 35,
+        "fovEnd": 33,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "side",
+            "x": -5,
+            "z": 0,
+            "moveToX": 0,
+            "moveToZ": 0,
+            "mode": "walk",
+            "action": "walk",
+            "expression": "grin"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 16,
+          "narration": "and came back to try again.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [
+          {
+            "kind": "step_soft",
+            "offsetSec": 0.5
+          }
+        ],
+        "shotType": "closeup",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_18",
+        "index": 17,
+        "title": "Second Group Suspects",
+        "startFrame": 1428,
+        "endFrame": 1527,
+        "narration": "The second group of dealers smelled a rat and called the police,",
+        "sceneDescription": "Dealers look suspicious, police nearby.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Medium shot",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          0,
+          0.85,
+          3.92
+        ],
+        "camStartLook": [
+          0,
+          0.99,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.85,
+          3.92
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "camVia": [
+          0.95,
+          0.84,
+          3.65
+        ],
+        "fovStart": 45,
+        "fovEnd": 43,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "look",
+            "expression": "nervous"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "police_car_qa_17_0",
+            "kind": "police_car",
+            "x": 2.2,
+            "z": -1.8,
+            "scale": 0.95
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 17,
+          "narration": "The second group of dealers smelled a rat and called the police,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut",
+        "followActorId": "lustig",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_19",
+        "index": 18,
+        "title": "He Fled",
+        "startFrame": 1527,
+        "endFrame": 1557,
+        "narration": "so he fled.",
+        "sceneDescription": "Lustig runs away.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "Wide shot",
+        "cameraMovement": "dolly_smooth",
+        "camStartPos": [
+          0,
+          1.18,
+          8.2
+        ],
+        "camStartLook": [
+          0,
+          1.32,
+          0
+        ],
+        "camEndPos": [
+          4.5,
+          1.18,
+          7.38
+        ],
+        "camEndLook": [
+          4.5,
+          1.32,
+          0
+        ],
+        "camVia": [
+          3.05,
+          0.85,
+          4.76
+        ],
+        "fovStart": 45,
+        "fovEnd": 43,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "moveToX": 4.5,
+            "moveToZ": 0,
+            "mode": "run",
+            "action": "run",
+            "expression": "shock"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 18,
+          "narration": "so he fled.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "lead",
+              "action": "run"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "action:run"
+          ]
+        },
+        "sfxCues": [
+          {
+            "kind": "whoosh",
+            "offsetSec": 0.2
+          }
+        ],
+        "shotType": "wide",
+        "transition": "cut",
+        "followActorId": "lustig",
+        "dofStrength": 0
+      },
+      {
+        "id": "shot_20",
+        "index": 19,
+        "title": "Famous Man",
+        "startFrame": 1557,
+        "endFrame": 1678,
+        "narration": "Today he's famous as the man who sold the Eiffel Tower,",
+        "sceneDescription": "Eiffel tower in the background.",
+        "environment": "town_square",
+        "lighting": "golden",
+        "cameraAngle": "Close-up",
+        "cameraMovement": "crane_up",
+        "camStartPos": [
+          1.27,
+          1.28,
+          2.83
+        ],
+        "camStartLook": [
+          0,
+          1.42,
+          0
+        ],
+        "camEndPos": [
+          1.15,
+          1.28,
+          2.54
+        ],
+        "camEndLook": [
+          0,
+          1.42,
+          0
+        ],
+        "fovStart": 35,
+        "fovEnd": 33,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile",
+            "action": "point",
+            "armL": "hang",
+            "armR": "point"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_19_0",
+            "kind": "eiffel_tower",
+            "x": -3.6,
+            "y": 0,
+            "z": -44,
+            "scale": 5
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 19,
+          "narration": "Today he's famous as the man who sold the Eiffel Tower,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "closeup",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_21",
+        "index": 20,
+        "title": "Twice",
+        "startFrame": 1678,
+        "endFrame": 1708,
+        "narration": "twice.",
+        "sceneDescription": "Lustig winks.",
+        "environment": "town_square",
+        "lighting": "golden",
+        "cameraAngle": "Wide shot",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          1.18,
+          8.2
+        ],
+        "camStartLook": [
+          0,
+          1.32,
+          0
+        ],
+        "camEndPos": [
+          0,
+          1.18,
+          7.38
+        ],
+        "camEndLook": [
+          0,
+          1.32,
+          0
+        ],
+        "fovStart": 45,
+        "fovEnd": 43,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "lustig",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "action": "point",
+            "expression": "grin",
+            "armL": "hip",
+            "armR": "point"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 20,
+          "narration": "twice.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "wide",
+        "transition": "glide",
+        "followActorId": "lustig",
+        "dofStrength": 0
+      }
+    ],
+    "characterRenderMode": "vector",
+    "usesMountainManDemo": false,
+    "visualAssets": [
+      {
+        "id": "genprop_eiffel_tower_2effbb7c",
+        "name": "Eiffel Tower",
+        "category": "building",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_eiffel_tower",
+        "name": "eiffel_tower",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_newspaper",
+        "name": "Reading the News",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_soldier_corps",
+        "name": "Soldier Formation / Army",
+        "category": "crowd",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_hotel_facade",
+        "name": "hotel_facade",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_emperor_doc",
+        "name": "Imperial Signature Document",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_train",
+        "name": "train",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_crate",
+        "name": "crate",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_police_car",
+        "name": "police_car",
+        "category": "prop",
+        "source": "procedural"
+      }
+    ],
+    "artDirection": {
+      "environment": {
+        "biome": "town_square",
+        "atmosphere": "golden_haze",
+        "fogDensity": 0.65,
+        "skySaturation": 0.85,
+        "cloudDensity": 0.45,
+        "propRichness": "dense",
+        "stagingNotes": "Town square utilizes period-accurate 1920s architecture with heavy Art Deco influence. Foreground assets include a wrought-iron café table and a newspaper stand. Background features a stylized matte painting of the Eiffel Tower silhouetted against a warm, hazy horizon to emphasize the scale and the 'con' atmosphere."
+      },
+      "texture": {
+        "surfaceStyle": "cinematic_film",
+        "microRelief": 1.2,
+        "materialContrast": 1.1,
+        "inkWeight": 1.05,
+        "fillLightBoost": 1.1,
+        "specularBoost": 1.3,
+        "warmthShift": 0.15,
+        "shadowSoftness": 2.2,
+        "qualityProfile": "cinematic",
+        "keyLightIntensity": 1.25,
+        "ambientIntensity": 0.85,
+        "rimLightIntensity": 1.1,
+        "aoIntensity": 0.75,
+        "bloomIntensity": 0.25,
+        "exposure": 1.15,
+        "envIntensity": 0.95,
+        "volumetricIntensity": 0.55,
+        "lightingDiagnosis": "The lighting pipeline prioritizes warm key lights for sunlight with cool, desaturated blue fill lights to create a high-contrast cinematic depth, essential for distinguishing the scammer from the victim.",
+        "paletteNotes": "Warm terracottas, cream whites, and charcoal grays for the 1920s aesthetic. Accent colors in deep burgundy for the scam transactions."
+      },
+      "cinematography": {
+        "pacingStyle": "steady_narrative",
+        "cameraEnergy": "balanced",
+        "framingBias": "Focus on medium shots during dialogue to capture facial expressions, switching to wide shots for establishing the Eiffel Tower landmarks.",
+        "transitionNotes": "Use smooth, motivated whip pans and slow dolly pushes to mimic the investigative rhythm of a classic noir film, contrasting with sudden, sharp movements during the scam revelation."
+      }
+    },
+    "artDirectionLock": {
+      "locked": true,
+      "artStyle": "toon_short",
+      "lineStyle": "Dark plum #241726 character ink contours and near-black #030303 world silhouette ink (3px at 1080w)",
+      "outlinePx": 3,
+      "shadingMode": "two_tone_painted",
+      "paletteHex": [
+        "#241726",
+        "#030303",
+        "#385f8c",
+        "#d97706",
+        "#e7d7b8"
+      ],
+      "lightingStyle": "Lit painted 3D sunlight key with cool fill, 0.93 face brightness, zero blush or eye highlights",
+      "proportionPreset": "storybook_3_5_head",
+      "stylePrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism."
+    },
+    "proceduralModels": [
+      {
+        "id": "genprop_eiffel_tower_5958ecc3",
+        "name": "Eiffel Tower",
+        "category": "structure",
+        "description": "1889 wrought-iron lattice Eiffel Tower landmark with four arched base piers, two viewing decks, tapered upper shaft, summit balcony, and radio spire.",
+        "eraNotes": "1889-1930s Paris wrought-iron landmark",
+        "boundsHalfW": 3.08,
+        "boundsHalfD": 2.92,
+        "boundsHeight": 21.76,
+        "interaction": "focal",
+        "inkOutline": true,
+        "parts": [
+          {
+            "id": "plinth_fl",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              -2.35,
+              0.28,
+              2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_fr",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              2.35,
+              0.28,
+              2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_bl",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              -2.35,
+              0.28,
+              -2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_br",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              2.35,
+              0.28,
+              -2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_fl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -1.9,
+              2.6,
+              1.9
+            ],
+            "rotation": [
+              -0.34,
+              0,
+              -0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_fr",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              1.9,
+              2.6,
+              1.9
+            ],
+            "rotation": [
+              -0.34,
+              0,
+              0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_bl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -1.9,
+              2.6,
+              -1.9
+            ],
+            "rotation": [
+              0.34,
+              0,
+              -0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_br",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              1.9,
+              2.6,
+              -1.9
+            ],
+            "rotation": [
+              0.34,
+              0,
+              0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "arch_front",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              0,
+              3.35,
+              1.68
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_back",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              0,
+              3.35,
+              -1.68
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_left",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              -1.68,
+              3.35,
+              0
+            ],
+            "rotation": [
+              0,
+              1.5707963267948966,
+              0
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_right",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              1.68,
+              3.35,
+              0
+            ],
+            "rotation": [
+              0,
+              1.5707963267948966,
+              0
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "deck_1",
+            "role": "primary",
+            "shape": "rounded_box",
+            "position": [
+              0,
+              4.95,
+              0
+            ],
+            "dims": [
+              3.35,
+              0.48,
+              3.35
+            ],
+            "colorHex": "#574338",
+            "materialClass": "iron",
+            "roughness": 0.44,
+            "bevel": 0.05,
+            "inkOutline": true
+          },
+          {
+            "id": "deck_1_railing",
+            "role": "accent",
+            "shape": "box",
+            "position": [
+              0,
+              5.32,
+              0
+            ],
+            "dims": [
+              3.48,
+              0.22,
+              3.48
+            ],
+            "colorHex": "#79716a",
+            "materialClass": "copper",
+            "roughness": 0.84,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_fl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -0.95,
+              7.25,
+              0.95
+            ],
+            "rotation": [
+              -0.22,
+              0,
+              -0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_fr",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              0.95,
+              7.25,
+              0.95
+            ],
+            "rotation": [
+              -0.22,
+              0,
+              0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_bl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -0.95,
+              7.25,
+              -0.95
+            ],
+            "rotation": [
+              0.22,
+              0,
+              -0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_br",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              0.95,
+              7.25,
+              -0.95
+            ],
+            "rotation": [
+              0.22,
+              0,
+              0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "deck_2",
+            "role": "primary",
+            "shape": "rounded_box",
+            "position": [
+              0,
+              9.45,
+              0
+            ],
+            "dims": [
+              2.05,
+              0.44,
+              2.05
+            ],
+            "colorHex": "#574338",
+            "materialClass": "iron",
+            "roughness": 0.44,
+            "bevel": 0.04,
+            "inkOutline": true
+          },
+          {
+            "id": "upper_spire_lathe",
+            "role": "primary",
+            "shape": "lathe",
+            "position": [
+              0,
+              9.65,
+              0
+            ],
+            "colorHex": "#695d54",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "latheProfile": [
+              [
+                0.72,
+                0
+              ],
+              [
+                0.52,
+                2.4
+              ],
+              [
+                0.36,
+                5.2
+              ],
+              [
+                0.24,
+                7.6
+              ],
+              [
+                0.2,
+                8.6
+              ]
+            ]
+          },
+          {
+            "id": "summit_deck",
+            "role": "secondary",
+            "shape": "cylinder",
+            "position": [
+              0,
+              18.25,
+              0
+            ],
+            "dims": [
+              0.48,
+              0.38,
+              0.48
+            ],
+            "colorHex": "#4e3c32",
+            "materialClass": "iron",
+            "roughness": 0.42,
+            "inkOutline": true
+          },
+          {
+            "id": "summit_cupola",
+            "role": "secondary",
+            "shape": "cone",
+            "position": [
+              0,
+              18.88,
+              0
+            ],
+            "dims": [
+              0.38,
+              0.9,
+              0.38
+            ],
+            "colorHex": "#75685e",
+            "materialClass": "iron",
+            "roughness": 0.4,
+            "inkOutline": true
+          },
+          {
+            "id": "antenna_needle",
+            "role": "accent",
+            "shape": "cylinder",
+            "position": [
+              0,
+              20.4,
+              0
+            ],
+            "dims": [
+              0.05,
+              2.35,
+              0.09
+            ],
+            "colorHex": "#d1a134",
+            "materialClass": "copper",
+            "roughness": 0.84,
+            "inkOutline": true
+          },
+          {
+            "id": "summit_beacon",
+            "role": "accent",
+            "shape": "sphere",
+            "position": [
+              0,
+              21.62,
+              0
+            ],
+            "dims": [
+              0.14,
+              0.14,
+              0.14
+            ],
+            "colorHex": "#fde047",
+            "materialClass": "copper",
+            "roughness": 0.2,
+            "emissiveHex": "#facc15",
+            "emissiveIntensity": 1.5,
+            "inkOutline": true
+          }
+        ],
+        "styleSignature": "toon_short|two_tone_painted|3|#241726,#030303,#385f8c,#d97706,#e7d7b8",
+        "promptHash": "5958ecc34be697b9",
+        "sourceModel": "procedural-fallback",
+        "fallbackUsed": true,
+        "generatedAt": "2026-12-06T10:21:48.863Z",
+        "accepted": true
+      },
+      {
+        "id": "genprop_eiffel_tower_2effbb7c",
+        "name": "Eiffel Tower",
+        "category": "structure",
+        "description": "1889 wrought-iron lattice Eiffel Tower landmark with four arched base piers, two viewing decks, tapered upper shaft, summit balcony, and radio spire.",
+        "eraNotes": "1889-1930s Paris wrought-iron landmark",
+        "boundsHalfW": 3.08,
+        "boundsHalfD": 2.92,
+        "boundsHeight": 21.76,
+        "interaction": "focal",
+        "inkOutline": true,
+        "parts": [
+          {
+            "id": "plinth_fl",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              -2.35,
+              0.28,
+              2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_fr",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              2.35,
+              0.28,
+              2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_bl",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              -2.35,
+              0.28,
+              -2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_br",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              2.35,
+              0.28,
+              -2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_fl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -1.9,
+              2.6,
+              1.9
+            ],
+            "rotation": [
+              -0.34,
+              0,
+              -0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_fr",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              1.9,
+              2.6,
+              1.9
+            ],
+            "rotation": [
+              -0.34,
+              0,
+              0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_bl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -1.9,
+              2.6,
+              -1.9
+            ],
+            "rotation": [
+              0.34,
+              0,
+              -0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_br",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              1.9,
+              2.6,
+              -1.9
+            ],
+            "rotation": [
+              0.34,
+              0,
+              0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "arch_front",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              0,
+              3.35,
+              1.68
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_back",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              0,
+              3.35,
+              -1.68
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_left",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              -1.68,
+              3.35,
+              0
+            ],
+            "rotation": [
+              0,
+              1.5707963267948966,
+              0
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_right",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              1.68,
+              3.35,
+              0
+            ],
+            "rotation": [
+              0,
+              1.5707963267948966,
+              0
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "deck_1",
+            "role": "primary",
+            "shape": "rounded_box",
+            "position": [
+              0,
+              4.95,
+              0
+            ],
+            "dims": [
+              3.35,
+              0.48,
+              3.35
+            ],
+            "colorHex": "#574338",
+            "materialClass": "iron",
+            "roughness": 0.44,
+            "bevel": 0.05,
+            "inkOutline": true
+          },
+          {
+            "id": "deck_1_railing",
+            "role": "accent",
+            "shape": "box",
+            "position": [
+              0,
+              5.32,
+              0
+            ],
+            "dims": [
+              3.48,
+              0.22,
+              3.48
+            ],
+            "colorHex": "#79716a",
+            "materialClass": "copper",
+            "roughness": 0.84,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_fl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -0.95,
+              7.25,
+              0.95
+            ],
+            "rotation": [
+              -0.22,
+              0,
+              -0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_fr",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              0.95,
+              7.25,
+              0.95
+            ],
+            "rotation": [
+              -0.22,
+              0,
+              0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_bl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -0.95,
+              7.25,
+              -0.95
+            ],
+            "rotation": [
+              0.22,
+              0,
+              -0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_br",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              0.95,
+              7.25,
+              -0.95
+            ],
+            "rotation": [
+              0.22,
+              0,
+              0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "deck_2",
+            "role": "primary",
+            "shape": "rounded_box",
+            "position": [
+              0,
+              9.45,
+              0
+            ],
+            "dims": [
+              2.05,
+              0.44,
+              2.05
+            ],
+            "colorHex": "#574338",
+            "materialClass": "iron",
+            "roughness": 0.44,
+            "bevel": 0.04,
+            "inkOutline": true
+          },
+          {
+            "id": "upper_spire_lathe",
+            "role": "primary",
+            "shape": "lathe",
+            "position": [
+              0,
+              9.65,
+              0
+            ],
+            "colorHex": "#695d54",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "latheProfile": [
+              [
+                0.72,
+                0
+              ],
+              [
+                0.52,
+                2.4
+              ],
+              [
+                0.36,
+                5.2
+              ],
+              [
+                0.24,
+                7.6
+              ],
+              [
+                0.2,
+                8.6
+              ]
+            ]
+          },
+          {
+            "id": "summit_deck",
+            "role": "secondary",
+            "shape": "cylinder",
+            "position": [
+              0,
+              18.25,
+              0
+            ],
+            "dims": [
+              0.48,
+              0.38,
+              0.48
+            ],
+            "colorHex": "#4e3c32",
+            "materialClass": "iron",
+            "roughness": 0.42,
+            "inkOutline": true
+          },
+          {
+            "id": "summit_cupola",
+            "role": "secondary",
+            "shape": "cone",
+            "position": [
+              0,
+              18.88,
+              0
+            ],
+            "dims": [
+              0.38,
+              0.9,
+              0.38
+            ],
+            "colorHex": "#75685e",
+            "materialClass": "iron",
+            "roughness": 0.4,
+            "inkOutline": true
+          },
+          {
+            "id": "antenna_needle",
+            "role": "accent",
+            "shape": "cylinder",
+            "position": [
+              0,
+              20.4,
+              0
+            ],
+            "dims": [
+              0.05,
+              2.35,
+              0.09
+            ],
+            "colorHex": "#d1a134",
+            "materialClass": "copper",
+            "roughness": 0.84,
+            "inkOutline": true
+          },
+          {
+            "id": "summit_beacon",
+            "role": "accent",
+            "shape": "sphere",
+            "position": [
+              0,
+              21.62,
+              0
+            ],
+            "dims": [
+              0.14,
+              0.14,
+              0.14
+            ],
+            "colorHex": "#fde047",
+            "materialClass": "copper",
+            "roughness": 0.2,
+            "emissiveHex": "#facc15",
+            "emissiveIntensity": 1.5,
+            "inkOutline": true
+          }
+        ],
+        "styleSignature": "toon_short|two_tone_painted|3|#241726,#030303,#385f8c,#d97706,#e7d7b8",
+        "promptHash": "2effbb7cb41078b0",
+        "sourceModel": "procedural-fallback",
+        "fallbackUsed": true,
+        "generatedAt": "2026-12-06T10:22:52.362Z",
+        "variantSeed": 1796552550795
+      }
+    ],
+    "customEnvironment": null
+  },
+  "agents": {
+    "texture": {
+      "role": "texture",
+      "enabled": true,
+      "focusNote": "Crisp high-definition material grain, warm-cool key/rim separation, subtle contact AO, and balanced highlight roll-off.",
+      "status": "ready",
+      "lastSummary": "cinematic_film (cinematic) · key 1.25x · rim 1.1x · AO 0.75",
+      "updatedAt": "2026-12-06T09:50:51.665Z"
+    },
+    "environment": {
+      "role": "environment",
+      "enabled": true,
+      "focusNote": "Stage layered foreground/background landmarks and atmospheric depth tailored to the story world.",
+      "status": "ready",
+      "lastSummary": "Biome town_square · golden_haze atmosphere · fog 0.65x",
+      "updatedAt": "2026-12-06T09:50:51.665Z"
+    },
+    "character": {
+      "role": "character",
+      "enabled": true,
+      "focusNote": "Preserve distinct historical/species traits, readable silhouettes, and expressive facial designs.",
+      "status": "ready",
+      "lastSummary": "Gemini image model requires a paid-tier API key (free-tier quota limit: 0); retaining animated procedural characters.",
+      "updatedAt": "2026-12-06T09:50:51.665Z"
+    },
+    "cinematography": {
+      "role": "cinematography",
+      "enabled": true,
+      "focusNote": "Alternate wide/medium/close-up scales with smooth camera arcs and motivated character eye-lines.",
+      "status": "ready",
+      "lastSummary": "21 shots · steady_narrative (balanced)",
+      "updatedAt": "2026-12-06T09:50:51.665Z"
+    },
+    "script": {
+      "role": "script",
+      "enabled": true,
+      "focusNote": "Keep spoken sentences crisp, punchy for 9:16 retention, and rich in concrete physical actions.",
+      "status": "ready",
+      "lastSummary": "143 spoken words aligned across 21 shots",
+      "updatedAt": "2026-12-06T09:50:51.665Z"
+    },
+    "audio": {
+      "role": "audio",
+      "enabled": true,
+      "focusNote": "Match musical instrumentation to the setting and place crisp SFX cues on physical action beats.",
+      "status": "ready",
+      "lastSummary": "Mood folk_march · 4 timed SFX cues",
+      "updatedAt": "2026-12-06T09:50:51.665Z"
+    }
+  },
+  "render": {
+    "state": "cancelled",
+    "stageLabel": "Auto-production cancelled.",
+    "progress": 11,
+    "renderedFrames": 30,
+    "totalFrames": 1708,
+    "etaSeconds": null,
+    "resolution": "1080x1920",
+    "hasContactSheet": false,
+    "hasVideo": false,
+    "updatedAt": "2026-12-06T10:02:27.316Z",
+    "qaSummary": "Frame review passed: 21 shots (105 checkpoints), 0 issues.",
+    "renderEngineLabel": "Built-in WebGL Toon Engine (Three.js)"
+  },
+  "analysis": {
+    "analyzedAt": "2026-12-06T09:50:35.607Z",
+    "eraLabel": "Early-to-Mid 20th Century (1925)",
+    "periodYear": 1925,
+    "countryRegion": "Historic European City",
+    "setting": "Town plaza",
+    "recommendedBiome": "town_square",
+    "timeOfDay": "day",
+    "weather": "clear",
+    "mood": "Cinematic Storytelling",
+    "characters": [],
+    "crowdRequirements": [],
+    "keyProps": [],
+    "vehicles": [
+      "train"
+    ],
+    "buildings": [
+      "eiffel_tower",
+      "hotel_facade"
+    ],
+    "locationLabel": "Town plaza",
+    "importantObjects": [],
+    "structures": [],
+    "visualActionBeats": [
+      "In 1925, a con man named Victor Lustig read a newspaper in Paris.",
+      "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+      "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+      "He told them the tower would be sold for scrap, in total secret.",
+      "One dealer, Andre Poisson, badly wanted to impress the important people.",
+      "Lustig hinted he needed a bribe, and Poisson happily paid it.",
+      "Poisson then handed over the money for the tower itself.",
+      "Lustig vanished by train to Vienna with a suitcase of cash.",
+      "Poisson was too embarrassed to tell the police.",
+      "Lustig read the papers, found nothing, and came back to try again.",
+      "The second group of dealers smelled a rat and called the police, so he fled.",
+      "Today he's famous as the man who sold the Eiffel Tower, twice."
+    ]
+  },
+  "research": {
+    "researchedAt": "2026-12-06T09:50:35.611Z",
+    "isGrounded": false,
+    "eraSummary": "Early-to-Mid 20th Century (1925) — Town plaza",
+    "periodYear": 1925,
+    "countryRegion": "Historic European City",
+    "architectureNotes": "Period architecture suitable for Town plaza.",
+    "clothingNotes": "Period wardrobe matching Early-to-Mid 20th Century (1925).",
+    "vehicleNotes": "Period vehicles: train (Early-to-Mid 20th Century (1925)).",
+    "propNotes": "Supporting props derived from script beats.",
+    "lightingWeatherNotes": "day sky, clear atmosphere (In 1925, a con man named Victor Lustig read a newspaper in Paris. It said the Ei).",
+    "verifiedFacts": [
+      "Story set in Early-to-Mid 20th Century (1925) (Historic European City) within Town plaza.",
+      "Detected time of day: day, weather: clear."
+    ],
+    "artisticInterpretations": [
+      "Hybrid 2D cartoon characters composited with grounded contact shadows inside a stylized 3D world."
+    ],
+    "groundingSources": [],
+    "characterReferences": []
+  },
+  "blueprint": {
+    "generatedAt": "2026-12-06T09:50:51.635Z",
+    "sceneInfo": {
+      "title": "Auto-Produced Short",
+      "era": "Early-to-Mid 20th Century (1925)",
+      "location": "Historic European City",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "mood": "Cinematic Storytelling",
+      "recommendedBiome": "town_square"
+    },
+    "characterInfo": [],
+    "environmentInfo": {
+      "architectureStyle": "Period architecture suitable for Town plaza.",
+      "roadAndGroundType": "Period natural & cobblestone terrain",
+      "practicalLights": [
+        "Wrought-iron boulevard streetlamps"
+      ],
+      "vehicles": [
+        "train"
+      ],
+      "props": [],
+      "crowdPlan": []
+    }
+  },
+  "propSpecs": [
+    {
+      "id": "prop_train",
+      "name": "train",
+      "representation": "3d_object",
+      "objectKind": "train",
+      "eraNotes": "Period vehicles: train (Early-to-Mid 20th Century (1925)).",
+      "visualDescription": "Early-to-Mid 20th Century (1925) 3D vehicle asset (train) rendered with crisp toon shading"
+    },
+    {
+      "id": "prop_eiffel_tower",
+      "name": "eiffel_tower",
+      "representation": "3d_object",
+      "objectKind": "eiffel_tower",
+      "eraNotes": "Period architecture suitable for Town plaza.",
+      "visualDescription": "Early-to-Mid 20th Century (1925) 3D architectural centerpiece (eiffel_tower)"
+    },
+    {
+      "id": "prop_hotel_facade",
+      "name": "hotel_facade",
+      "representation": "3d_object",
+      "objectKind": "hotel_facade",
+      "eraNotes": "Period architecture suitable for Town plaza.",
+      "visualDescription": "Early-to-Mid 20th Century (1925) 3D architectural centerpiece (hotel_facade)"
+    },
+    {
+      "id": "genprop_eiffel_tower_5958ecc3",
+      "name": "Eiffel Tower",
+      "representation": "3d_object",
+      "objectKind": "generated_prop",
+      "eraNotes": "Early-to-Mid 20th Century (1925)",
+      "visualDescription": "1889 wrought-iron lattice Eiffel Tower landmark with four arched base piers, two viewing decks, tapered upper shaft, summit balcony, and radio spire.",
+      "assetId": "genprop_eiffel_tower_2effbb7c",
+      "modelSpec": {
+        "id": "genprop_eiffel_tower_2effbb7c",
+        "name": "Eiffel Tower",
+        "category": "structure",
+        "description": "1889 wrought-iron lattice Eiffel Tower landmark with four arched base piers, two viewing decks, tapered upper shaft, summit balcony, and radio spire.",
+        "eraNotes": "1889-1930s Paris wrought-iron landmark",
+        "boundsHalfW": 3.08,
+        "boundsHalfD": 2.92,
+        "boundsHeight": 21.76,
+        "interaction": "focal",
+        "inkOutline": true,
+        "parts": [
+          {
+            "id": "plinth_fl",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              -2.35,
+              0.28,
+              2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_fr",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              2.35,
+              0.28,
+              2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_bl",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              -2.35,
+              0.28,
+              -2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "plinth_br",
+            "role": "secondary",
+            "shape": "box",
+            "position": [
+              2.35,
+              0.28,
+              -2.35
+            ],
+            "dims": [
+              1.15,
+              0.56,
+              1.15
+            ],
+            "colorHex": "#908a81",
+            "materialClass": "stone",
+            "roughness": 0.88,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_fl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -1.9,
+              2.6,
+              1.9
+            ],
+            "rotation": [
+              -0.34,
+              0,
+              -0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_fr",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              1.9,
+              2.6,
+              1.9
+            ],
+            "rotation": [
+              -0.34,
+              0,
+              0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_bl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -1.9,
+              2.6,
+              -1.9
+            ],
+            "rotation": [
+              0.34,
+              0,
+              -0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "pier_br",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              1.9,
+              2.6,
+              -1.9
+            ],
+            "rotation": [
+              0.34,
+              0,
+              0.34
+            ],
+            "dims": [
+              0.68,
+              4.7,
+              0.68
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "arch_front",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              0,
+              3.35,
+              1.68
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_back",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              0,
+              3.35,
+              -1.68
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_left",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              -1.68,
+              3.35,
+              0
+            ],
+            "rotation": [
+              0,
+              1.5707963267948966,
+              0
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "arch_right",
+            "role": "secondary",
+            "shape": "extrude",
+            "position": [
+              1.68,
+              3.35,
+              0
+            ],
+            "rotation": [
+              0,
+              1.5707963267948966,
+              0
+            ],
+            "dims": [
+              0.2,
+              0.2,
+              0.14
+            ],
+            "colorHex": "#74685e",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "extrudeShape": [
+              [
+                -1.4,
+                0
+              ],
+              [
+                -1.4,
+                1.3
+              ],
+              [
+                1.4,
+                1.3
+              ],
+              [
+                1.4,
+                0
+              ],
+              [
+                1.05,
+                0
+              ],
+              [
+                0.85,
+                0.78
+              ],
+              [
+                0.45,
+                1.02
+              ],
+              [
+                -0.45,
+                1.02
+              ],
+              [
+                -0.85,
+                0.78
+              ],
+              [
+                -1.05,
+                0
+              ]
+            ]
+          },
+          {
+            "id": "deck_1",
+            "role": "primary",
+            "shape": "rounded_box",
+            "position": [
+              0,
+              4.95,
+              0
+            ],
+            "dims": [
+              3.35,
+              0.48,
+              3.35
+            ],
+            "colorHex": "#574338",
+            "materialClass": "iron",
+            "roughness": 0.44,
+            "bevel": 0.05,
+            "inkOutline": true
+          },
+          {
+            "id": "deck_1_railing",
+            "role": "accent",
+            "shape": "box",
+            "position": [
+              0,
+              5.32,
+              0
+            ],
+            "dims": [
+              3.48,
+              0.22,
+              3.48
+            ],
+            "colorHex": "#79716a",
+            "materialClass": "copper",
+            "roughness": 0.84,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_fl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -0.95,
+              7.25,
+              0.95
+            ],
+            "rotation": [
+              -0.22,
+              0,
+              -0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_fr",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              0.95,
+              7.25,
+              0.95
+            ],
+            "rotation": [
+              -0.22,
+              0,
+              0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_bl",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              -0.95,
+              7.25,
+              -0.95
+            ],
+            "rotation": [
+              0.22,
+              0,
+              -0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "mid_br",
+            "role": "primary",
+            "shape": "box",
+            "position": [
+              0.95,
+              7.25,
+              -0.95
+            ],
+            "rotation": [
+              0.22,
+              0,
+              0.22
+            ],
+            "dims": [
+              0.48,
+              4.4,
+              0.48
+            ],
+            "colorHex": "#675c53",
+            "materialClass": "iron",
+            "roughness": 0.48,
+            "inkOutline": true
+          },
+          {
+            "id": "deck_2",
+            "role": "primary",
+            "shape": "rounded_box",
+            "position": [
+              0,
+              9.45,
+              0
+            ],
+            "dims": [
+              2.05,
+              0.44,
+              2.05
+            ],
+            "colorHex": "#574338",
+            "materialClass": "iron",
+            "roughness": 0.44,
+            "bevel": 0.04,
+            "inkOutline": true
+          },
+          {
+            "id": "upper_spire_lathe",
+            "role": "primary",
+            "shape": "lathe",
+            "position": [
+              0,
+              9.65,
+              0
+            ],
+            "colorHex": "#695d54",
+            "materialClass": "iron",
+            "roughness": 0.46,
+            "inkOutline": true,
+            "latheProfile": [
+              [
+                0.72,
+                0
+              ],
+              [
+                0.52,
+                2.4
+              ],
+              [
+                0.36,
+                5.2
+              ],
+              [
+                0.24,
+                7.6
+              ],
+              [
+                0.2,
+                8.6
+              ]
+            ]
+          },
+          {
+            "id": "summit_deck",
+            "role": "secondary",
+            "shape": "cylinder",
+            "position": [
+              0,
+              18.25,
+              0
+            ],
+            "dims": [
+              0.48,
+              0.38,
+              0.48
+            ],
+            "colorHex": "#4e3c32",
+            "materialClass": "iron",
+            "roughness": 0.42,
+            "inkOutline": true
+          },
+          {
+            "id": "summit_cupola",
+            "role": "secondary",
+            "shape": "cone",
+            "position": [
+              0,
+              18.88,
+              0
+            ],
+            "dims": [
+              0.38,
+              0.9,
+              0.38
+            ],
+            "colorHex": "#75685e",
+            "materialClass": "iron",
+            "roughness": 0.4,
+            "inkOutline": true
+          },
+          {
+            "id": "antenna_needle",
+            "role": "accent",
+            "shape": "cylinder",
+            "position": [
+              0,
+              20.4,
+              0
+            ],
+            "dims": [
+              0.05,
+              2.35,
+              0.09
+            ],
+            "colorHex": "#d1a134",
+            "materialClass": "copper",
+            "roughness": 0.84,
+            "inkOutline": true
+          },
+          {
+            "id": "summit_beacon",
+            "role": "accent",
+            "shape": "sphere",
+            "position": [
+              0,
+              21.62,
+              0
+            ],
+            "dims": [
+              0.14,
+              0.14,
+              0.14
+            ],
+            "colorHex": "#fde047",
+            "materialClass": "copper",
+            "roughness": 0.2,
+            "emissiveHex": "#facc15",
+            "emissiveIntensity": 1.5,
+            "inkOutline": true
+          }
+        ],
+        "styleSignature": "toon_short|two_tone_painted|3|#241726,#030303,#385f8c,#d97706,#e7d7b8",
+        "promptHash": "2effbb7cb41078b0",
+        "sourceModel": "procedural-fallback",
+        "fallbackUsed": true,
+        "generatedAt": "2026-12-06T10:22:52.362Z",
+        "variantSeed": 1796552550795
+      },
+      "accepted": false,
+      "promptHash": "2effbb7cb41078b0",
+      "fallbackUsed": true,
+      "sourceModel": "procedural-fallback",
+      "generatedAt": "2026-12-06T10:22:52.362Z",
+      "locked": true
+    }
+  ],
+  "environmentBlueprints": [
+    {
+      "id": "env_primary_town_square",
+      "biome": "town_square",
+      "title": "Town plaza",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "streetLayout": "town_square open 3D staging layout",
+      "structures": [
+        "eiffel_tower",
+        "hotel_facade"
+      ],
+      "vehicles": [
+        "train"
+      ],
+      "crowdFormations": [],
+      "keyObjects": []
+    }
+  ],
+  "characterBible": [
+    {
+      "characterId": "lustig",
+      "name": "Victor Lustig",
+      "role": "Con Man",
+      "locked": false,
+      "canonicalPrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism. Character: Victor Lustig (Con Man). Tall, sophisticated, wearing a sharp 1920s charcoal trenchcoat and a matching fedora. Has clean-shaven sharp features and calculating eyes.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-12-06T09:51:11.275Z"
+    },
+    {
+      "characterId": "poisson",
+      "name": "Andre Poisson",
+      "role": "Scrap Dealer",
+      "locked": false,
+      "canonicalPrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism. Character: Andre Poisson (Scrap Dealer). Short, slightly stout, wearing a formal suit with a flat cap. Looks eager to please and easily manipulated.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-12-06T09:51:11.275Z"
+    }
+  ],
+  "previewQa": {
+    "runAt": "2026-12-06T10:08:51.832Z",
+    "finalScore": 48,
+    "errorCount": 3,
+    "warningCount": 4,
+    "passed": false,
+    "iterationsRun": 5,
+    "stoppedReason": "no_improvement",
+    "bestVersionId": "v-mxboeswi-3id",
+    "contactSheets": [
+      {
+        "sheetIndex": 0,
+        "shotRange": [
+          0,
+          5
+        ],
+        "width": 1422,
+        "height": 3380,
+        "url": "/api/projects/proj-mxbnusuc-vepb/preview-qa/sheets/0?t=1796551731832"
+      },
+      {
+        "sheetIndex": 1,
+        "shotRange": [
+          6,
+          11
+        ],
+        "width": 1422,
+        "height": 3380,
+        "url": "/api/projects/proj-mxbnusuc-vepb/preview-qa/sheets/1?t=1796551731832"
+      },
+      {
+        "sheetIndex": 2,
+        "shotRange": [
+          12,
+          17
+        ],
+        "width": 1422,
+        "height": 3380,
+        "url": "/api/projects/proj-mxbnusuc-vepb/preview-qa/sheets/2?t=1796551731832"
+      },
+      {
+        "sheetIndex": 3,
+        "shotRange": [
+          18,
+          20
+        ],
+        "width": 1422,
+        "height": 1718,
+        "url": "/api/projects/proj-mxbnusuc-vepb/preview-qa/sheets/3?t=1796551731832"
+      }
+    ],
+    "iterationTable": [
+      {
+        "iteration": 0,
+        "score": 12,
+        "errorCount": 6,
+        "warningCount": 4,
+        "issuesFound": 10,
+        "issuesFixed": 0,
+        "secondsSpent": 60.66,
+        "reverted": false,
+        "snapshotVersionId": "v-mxbobpqb-90h",
+        "summary": "score=12 (6 err, 4 warn)"
+      },
+      {
+        "iteration": 1,
+        "score": 0,
+        "errorCount": 7,
+        "warningCount": 4,
+        "issuesFound": 11,
+        "issuesFixed": 0,
+        "secondsSpent": 83.36,
+        "reverted": true,
+        "snapshotVersionId": "v-mxbod0k7-e8g",
+        "summary": "score=0 (7 err, 4 warn) [reverted to best]"
+      },
+      {
+        "iteration": 2,
+        "score": 48,
+        "errorCount": 3,
+        "warningCount": 4,
+        "issuesFound": 7,
+        "issuesFixed": 8,
+        "secondsSpent": 62.41,
+        "reverted": false,
+        "snapshotVersionId": "v-mxboeswi-3id",
+        "summary": "score=48 (3 err, 4 warn)"
+      },
+      {
+        "iteration": 3,
+        "score": 8,
+        "errorCount": 7,
+        "warningCount": 2,
+        "issuesFound": 9,
+        "issuesFixed": 0,
+        "secondsSpent": 60.85,
+        "reverted": true,
+        "snapshotVersionId": "v-mxbog531-oht",
+        "summary": "score=8 (7 err, 2 warn) [reverted to best]"
+      },
+      {
+        "iteration": 4,
+        "score": 20,
+        "errorCount": 6,
+        "warningCount": 2,
+        "issuesFound": 8,
+        "issuesFixed": 0,
+        "secondsSpent": 51.9,
+        "reverted": true,
+        "snapshotVersionId": "v-mxbohg34-723",
+        "summary": "score=20 (6 err, 2 warn) [reverted to best]"
+      }
+    ],
+    "fixedIssues": [
+      {
+        "shotIndex": 18,
+        "frame": 1527,
+        "severity": "warning",
+        "code": "CONSECUTIVE_IDENTICAL_SHOT_SIZE",
+        "evidence": "Shot 19 has the same shot size (\"medium\") as Shot 18.",
+        "category": "continuity",
+        "fixAction": {
+          "type": "camera.changeShotType",
+          "shotIndex": 18,
+          "params": {
+            "from": "medium",
+            "to": "closeup"
+          }
+        },
+        "source": "layer_a",
+        "shotId": "shot_19",
+        "fixedAtIteration": 2,
+        "appliedAction": {
+          "type": "camera.changeShotType",
+          "shotIndex": 18,
+          "params": {
+            "from": "medium",
+            "to": "closeup"
+          }
+        },
+        "description": "Changed shot 19 shot type from medium to wide"
+      },
+      {
+        "shotIndex": 20,
+        "frame": 1678,
+        "severity": "warning",
+        "code": "CONSECUTIVE_IDENTICAL_SHOT_SIZE",
+        "evidence": "Shot 21 has the same shot size (\"closeup\") as Shot 20.",
+        "category": "continuity",
+        "fixAction": {
+          "type": "camera.changeShotType",
+          "shotIndex": 20,
+          "params": {
+            "from": "closeup",
+            "to": "medium"
+          }
+        },
+        "source": "layer_a",
+        "shotId": "shot_21",
+        "fixedAtIteration": 2,
+        "appliedAction": {
+          "type": "camera.changeShotType",
+          "shotIndex": 20,
+          "params": {
+            "from": "closeup",
+            "to": "medium"
+          }
+        },
+        "description": "Changed shot 21 shot type from closeup to wide"
+      },
+      {
+        "shotIndex": 0,
+        "frame": 0,
+        "severity": "warning",
+        "code": "BLUR_COVERAGE_OUT_OF_RANGE",
+        "evidence": "DOF blur is active on 12/21 shots (57%, target ~33%).",
+        "category": "blur",
+        "fixAction": {
+          "type": "camera.changeShotType",
+          "shotIndex": 0,
+          "params": {
+            "targetBlurCoverage": 0.33,
+            "direction": "decrease"
+          }
+        },
+        "source": "layer_a",
+        "shotId": "shot_1",
+        "fixedAtIteration": 2,
+        "appliedAction": {
+          "type": "camera.changeShotType",
+          "shotIndex": 0,
+          "params": {
+            "targetBlurCoverage": 0.33,
+            "direction": "decrease"
+          }
+        },
+        "description": "Balanced DOF blur coverage toward ~33%"
+      },
+      {
+        "shotIndex": 10,
+        "frame": 886,
+        "severity": "error",
+        "code": "VISION_CONTINUITY",
+        "evidence": "A ghosting effect/double image of the character is visible in the final frame of shot 10.",
+        "category": "continuity",
+        "source": "layer_b",
+        "shotId": "shot_11",
+        "fixAction": {
+          "type": "actor.changePose",
+          "shotIndex": 10
+        },
+        "fixedAtIteration": 2,
+        "appliedAction": {
+          "type": "actor.changePose",
+          "shotIndex": 10
+        },
+        "description": "Changed \"poisson\" pose to point in shot 11"
+      },
+      {
+        "shotIndex": 11,
+        "frame": 948,
+        "severity": "error",
+        "code": "VISION_CONTINUITY",
+        "evidence": "A ghosting effect/double image of the character is visible in the start frame of shot 11.",
+        "category": "continuity",
+        "source": "layer_b",
+        "shotId": "shot_12",
+        "fixAction": {
+          "type": "actor.changePose",
+          "shotIndex": 11
+        },
+        "fixedAtIteration": 2,
+        "appliedAction": {
+          "type": "actor.changePose",
+          "shotIndex": 11
+        },
+        "description": "Changed \"poisson\" pose to react in shot 12"
+      },
+      {
+        "shotIndex": 12,
+        "frame": 1079,
+        "severity": "error",
+        "code": "VISION_CONTINUITY",
+        "evidence": "A ghosting effect/double image of the character is visible in the end frame of shot 12.",
+        "category": "continuity",
+        "source": "layer_b",
+        "shotId": "shot_13",
+        "fixAction": {
+          "type": "actor.changePose",
+          "shotIndex": 12
+        },
+        "fixedAtIteration": 2,
+        "appliedAction": {
+          "type": "actor.changePose",
+          "shotIndex": 12
+        },
+        "description": "Changed \"lustig\" pose to react in shot 13"
+      },
+      {
+        "shotIndex": 13,
+        "frame": 1205,
+        "severity": "error",
+        "code": "VISION_CONTINUITY",
+        "evidence": "A ghosting effect/double image of the character is visible in the start frame of shot 13.",
+        "category": "continuity",
+        "source": "layer_b",
+        "shotId": "shot_14",
+        "fixAction": {
+          "type": "actor.changePose",
+          "shotIndex": 13
+        },
+        "fixedAtIteration": 2,
+        "appliedAction": {
+          "type": "actor.changePose",
+          "shotIndex": 13
+        },
+        "description": "Changed \"poisson\" pose to point in shot 14"
+      },
+      {
+        "shotIndex": 14,
+        "frame": 1290,
+        "severity": "error",
+        "code": "VISION_CONTINUITY",
+        "evidence": "A ghosting effect/double image of the character is visible in the start frame of shot 14.",
+        "category": "continuity",
+        "source": "layer_b",
+        "shotId": "shot_15",
+        "fixAction": {
+          "type": "actor.changePose",
+          "shotIndex": 14
+        },
+        "fixedAtIteration": 2,
+        "appliedAction": {
+          "type": "actor.changePose",
+          "shotIndex": 14
+        },
+        "description": "Changed \"lustig\" pose to react in shot 15"
+      }
+    ],
+    "openIssues": [
+      {
+        "shotIndex": 3,
+        "frame": 332,
+        "severity": "warning",
+        "code": "STORY_OBJECT_OUT_OF_FRAME",
+        "evidence": "Narration object \"hotel_facade\" exists in sceneObjects but is outside camera view in all 5 sampled frames.",
+        "category": "story",
+        "fixAction": {
+          "type": "landmark.offset",
+          "shotIndex": 3,
+          "params": {
+            "kind": "hotel_facade"
+          }
+        },
+        "source": "layer_a",
+        "shotId": "shot_4"
+      },
+      {
+        "shotIndex": 11,
+        "frame": 948,
+        "severity": "warning",
+        "code": "CONSECUTIVE_IDENTICAL_POSE",
+        "evidence": "Shot 12 repeats the identical actor pose (poisson|front|stand|react|hip|up) from Shot 11.",
+        "category": "continuity",
+        "fixAction": {
+          "type": "actor.changePose",
+          "shotIndex": 11,
+          "params": {
+            "characterId": "poisson",
+            "action": "wave",
+            "armL": "hang",
+            "armR": "up"
+          }
+        },
+        "source": "layer_a",
+        "shotId": "shot_12"
+      },
+      {
+        "shotIndex": 15,
+        "frame": 1343,
+        "severity": "warning",
+        "code": "CONSECUTIVE_IDENTICAL_POSE",
+        "evidence": "Shot 16 repeats the identical actor pose (lustig|front|stand|react|hip|up) from Shot 15.",
+        "category": "continuity",
+        "fixAction": {
+          "type": "actor.changePose",
+          "shotIndex": 15,
+          "params": {
+            "characterId": "lustig",
+            "action": "wave",
+            "armL": "hang",
+            "armR": "up"
+          }
+        },
+        "source": "layer_a",
+        "shotId": "shot_16"
+      },
+      {
+        "shotIndex": 18,
+        "frame": 1527,
+        "severity": "error",
+        "code": "CAMERA_WALL_INTERSECTION",
+        "evidence": "Shot \"He Fled\" camera intersects \"fountain_center\" at frame 1527.",
+        "category": "geometry",
+        "fixAction": {
+          "type": "camera.pullBack",
+          "shotIndex": 18,
+          "params": {
+            "reason": "CAMERA_WALL_INTERSECTION"
+          }
+        },
+        "shotId": "shot_19",
+        "source": "layer_a"
+      },
+      {
+        "shotIndex": 20,
+        "frame": 1678,
+        "severity": "error",
+        "code": "CAMERA_WALL_INTERSECTION",
+        "evidence": "Shot \"Twice\" camera intersects \"fountain_center\" at frame 1678.",
+        "category": "geometry",
+        "fixAction": {
+          "type": "camera.pullBack",
+          "shotIndex": 20,
+          "params": {
+            "reason": "CAMERA_WALL_INTERSECTION"
+          }
+        },
+        "shotId": "shot_21",
+        "source": "layer_a"
+      },
+      {
+        "shotIndex": 18,
+        "frame": 1527,
+        "severity": "warning",
+        "code": "VISION_STORY",
+        "evidence": "Lustig is shown alone in the scene, which does not illustrate 'the second group of dealers' smelling a rat.",
+        "category": "story",
+        "source": "layer_b",
+        "shotId": "shot_19",
+        "fixAction": {
+          "type": "crowd.changeRole",
+          "shotIndex": 18,
+          "params": {
+            "role": "dealers"
+          }
+        }
+      },
+      {
+        "shotIndex": 19,
+        "frame": 1557,
+        "severity": "error",
+        "code": "VISION_CONTINUITY",
+        "evidence": "Lustig is shown fleeing in a weirdly small, disconnected animation; the shot lacks the urgency described in the narration.",
+        "category": "continuity",
+        "source": "layer_b",
+        "shotId": "shot_20",
+        "fixAction": {
+          "type": "actor.changePose",
+          "shotIndex": 19,
+          "params": {
+            "action": "running away"
+          }
+        }
+      }
+    ],
+    "openIssuesSummary": [
+      "Shot #4 (\"Inviting the Dealers\") [WARNING · STORY_OBJECT_OUT_OF_FRAME]: Narration object \"hotel_facade\" exists in sceneObjects but is outside camera view in all 5 sampled frames.",
+      "Shot #12 (\"Buying the Tower\") [WARNING · CONSECUTIVE_IDENTICAL_POSE]: Shot 12 repeats the identical actor pose (poisson|front|stand|react|hip|up) from Shot 11.",
+      "Shot #16 (\"Found Nothing\") [WARNING · CONSECUTIVE_IDENTICAL_POSE]: Shot 16 repeats the identical actor pose (lustig|front|stand|react|hip|up) from Shot 15.",
+      "Shot #19 (\"He Fled\") [ERROR · CAMERA_WALL_INTERSECTION]: Shot \"He Fled\" camera intersects \"fountain_center\" at frame 1527.",
+      "Shot #21 (\"Twice\") [ERROR · CAMERA_WALL_INTERSECTION]: Shot \"Twice\" camera intersects \"fountain_center\" at frame 1678.",
+      "Shot #19 (\"He Fled\") [WARNING · VISION_STORY]: Lustig is shown alone in the scene, which does not illustrate 'the second group of dealers' smelling a rat.",
+      "Shot #20 (\"Famous Man\") [ERROR · VISION_CONTINUITY]: Lustig is shown fleeing in a weirdly small, disconnected animation; the shot lacks the urgency described in the narration."
+    ],
+    "nextStepPrompt": "Tell me what is wrong — 3 error(s) remain on Shot(s) #19, #20, #21. Use \"Tell me what is wrong\" or flag a shot to guide fixes.",
+    "humanNotes": [
+      {
+        "id": "note_mxbobpp1_6be",
+        "text": "shot 11 paying the bribe there is no money add money in suitcase given to lustig",
+        "createdAt": "2026-12-06T10:03:32.437Z",
+        "actions": [
+          {
+            "type": "actor.changePose",
+            "shotIndex": 10,
+            "params": {
+              "targetId": "poisson",
+              "to": "medium shot"
+            }
+          }
+        ],
+        "lessonRule": "Include visible cash or a money-filled suitcase whenever a scene depicts paying a bribe.",
+        "lessonId": "lesson_mxbobpox_221k"
+      }
+    ],
+    "disagreements": [
+      "Shot 14 (composition): Gemini claimed \"Lustig is walking off-screen into an empty, static background instead of showing a train or travel transition.\" — Layer A deterministic composition check passed cleanly on Shot 14; kept deterministic result.",
+      "Shot 21 (composition): Gemini claimed \"The final overlay of the Eiffel Tower is very faint and makes the frame look messy with a floating double exposure.\" — Layer A deterministic composition check passed cleanly on Shot 21; kept deterministic result."
+    ],
+    "elapsedMs": 319385
+  },
+  "geminiBudgets": {
+    "propGenCalls": 2,
+    "propGenLimit": 20
+  }
+}

@@ -641,6 +641,7 @@ export default function App() {
                 onRegenerateShot={handleRegenerateShot}
                 onSaveAgent={handleSaveAgent}
                 onRunAgent={handleRunAgent}
+                onProjectUpdate={syncUpdated}
                 onAdvanceToPreview={() => handleSelectStage(5)}
               />
             ) : activeStage === 5 ? (

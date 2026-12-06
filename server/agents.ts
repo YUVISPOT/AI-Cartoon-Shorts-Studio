@@ -585,7 +585,7 @@ export async function orchestrateShotPlanAgents(params: {
   const harmonizedShots = shotPlan.shots.map((sh) => ({
     ...sh,
     sceneObjects: (sh.sceneObjects || []).map((so) => {
-      if (so.kind === 'custom_3d' && so.modelSpec) {
+      if ((so.kind === 'custom_3d' || so.kind === 'generated_prop') && so.modelSpec) {
         const hm = harmonizeProceduralModel(so.modelSpec, artLock);
         modelMap.set(hm.id, hm);
         return { ...so, modelSpec: hm };

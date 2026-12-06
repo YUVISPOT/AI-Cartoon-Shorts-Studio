@@ -1,0 +1,726 @@
+{
+  "version": 1,
+  "promptHash": "5958ecc34be697b9",
+  "assetId": "genprop_eiffel_tower_5958ecc3",
+  "name": "Eiffel Tower",
+  "prompt": "Design a declarative 3D prop/landmark model in JSON for: \"Eiffel Tower\".\nEra & setting notes: Early-to-Mid 20th Century (1925).\nPalette colors to harmonize with: #241726, #030303, #385f8c, #d97706, #e7d7b8.\nRules: Return ONLY valid JSON matching the schema. Use 4 to 60 primitives using shapes: box, rounded_box, cylinder, cone, sphere, lathe (with latheProfile [radius, y] pairs), extrude (with extrudeShape [x, y] pairs), tube (with tubePoints [x, y, z] points), or torus.\nDo not emit any code, JavaScript, formulas, or executable strings. Ground the prop cleanly near y >= 0 centered near X=0, Z=0 with bounds within [-20, 20]. Include inkOutline: true for stylized cartoon silhouette readability.",
+  "modelUsed": "procedural-fallback",
+  "fallbackUsed": true,
+  "createdAt": "2026-12-06T10:21:48.863Z",
+  "modelSpec": {
+    "id": "genprop_eiffel_tower_5958ecc3",
+    "name": "Eiffel Tower",
+    "category": "structure",
+    "description": "1889 wrought-iron lattice Eiffel Tower landmark with four arched base piers, two viewing decks, tapered upper shaft, summit balcony, and radio spire.",
+    "eraNotes": "1889-1930s Paris wrought-iron landmark",
+    "boundsHalfW": 3.08,
+    "boundsHalfD": 2.92,
+    "boundsHeight": 21.76,
+    "interaction": "focal",
+    "inkOutline": true,
+    "parts": [
+      {
+        "id": "plinth_fl",
+        "role": "secondary",
+        "shape": "box",
+        "position": [
+          -2.35,
+          0.28,
+          2.35
+        ],
+        "dims": [
+          1.15,
+          0.56,
+          1.15
+        ],
+        "colorHex": "#908a81",
+        "materialClass": "stone",
+        "roughness": 0.88,
+        "inkOutline": true
+      },
+      {
+        "id": "plinth_fr",
+        "role": "secondary",
+        "shape": "box",
+        "position": [
+          2.35,
+          0.28,
+          2.35
+        ],
+        "dims": [
+          1.15,
+          0.56,
+          1.15
+        ],
+        "colorHex": "#908a81",
+        "materialClass": "stone",
+        "roughness": 0.88,
+        "inkOutline": true
+      },
+      {
+        "id": "plinth_bl",
+        "role": "secondary",
+        "shape": "box",
+        "position": [
+          -2.35,
+          0.28,
+          -2.35
+        ],
+        "dims": [
+          1.15,
+          0.56,
+          1.15
+        ],
+        "colorHex": "#908a81",
+        "materialClass": "stone",
+        "roughness": 0.88,
+        "inkOutline": true
+      },
+      {
+        "id": "plinth_br",
+        "role": "secondary",
+        "shape": "box",
+        "position": [
+          2.35,
+          0.28,
+          -2.35
+        ],
+        "dims": [
+          1.15,
+          0.56,
+          1.15
+        ],
+        "colorHex": "#908a81",
+        "materialClass": "stone",
+        "roughness": 0.88,
+        "inkOutline": true
+      },
+      {
+        "id": "pier_fl",
+        "role": "primary",
+        "shape": "box",
+        "position": [
+          -1.9,
+          2.6,
+          1.9
+        ],
+        "rotation": [
+          -0.34,
+          0,
+          -0.34
+        ],
+        "dims": [
+          0.68,
+          4.7,
+          0.68
+        ],
+        "colorHex": "#675c53",
+        "materialClass": "iron",
+        "roughness": 0.48,
+        "inkOutline": true
+      },
+      {
+        "id": "pier_fr",
+        "role": "primary",
+        "shape": "box",
+        "position": [
+          1.9,
+          2.6,
+          1.9
+        ],
+        "rotation": [
+          -0.34,
+          0,
+          0.34
+        ],
+        "dims": [
+          0.68,
+          4.7,
+          0.68
+        ],
+        "colorHex": "#675c53",
+        "materialClass": "iron",
+        "roughness": 0.48,
+        "inkOutline": true
+      },
+      {
+        "id": "pier_bl",
+        "role": "primary",
+        "shape": "box",
+        "position": [
+          -1.9,
+          2.6,
+          -1.9
+        ],
+        "rotation": [
+          0.34,
+          0,
+          -0.34
+        ],
+        "dims": [
+          0.68,
+          4.7,
+          0.68
+        ],
+        "colorHex": "#675c53",
+        "materialClass": "iron",
+        "roughness": 0.48,
+        "inkOutline": true
+      },
+      {
+        "id": "pier_br",
+        "role": "primary",
+        "shape": "box",
+        "position": [
+          1.9,
+          2.6,
+          -1.9
+        ],
+        "rotation": [
+          0.34,
+          0,
+          0.34
+        ],
+        "dims": [
+          0.68,
+          4.7,
+          0.68
+        ],
+        "colorHex": "#675c53",
+        "materialClass": "iron",
+        "roughness": 0.48,
+        "inkOutline": true
+      },
+      {
+        "id": "arch_front",
+        "role": "secondary",
+        "shape": "extrude",
+        "position": [
+          0,
+          3.35,
+          1.68
+        ],
+        "dims": [
+          0.2,
+          0.2,
+          0.14
+        ],
+        "colorHex": "#74685e",
+        "materialClass": "iron",
+        "roughness": 0.46,
+        "inkOutline": true,
+        "extrudeShape": [
+          [
+            -1.4,
+            0
+          ],
+          [
+            -1.4,
+            1.3
+          ],
+          [
+            1.4,
+            1.3
+          ],
+          [
+            1.4,
+            0
+          ],
+          [
+            1.05,
+            0
+          ],
+          [
+            0.85,
+            0.78
+          ],
+          [
+            0.45,
+            1.02
+          ],
+          [
+            -0.45,
+            1.02
+          ],
+          [
+            -0.85,
+            0.78
+          ],
+          [
+            -1.05,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "arch_back",
+        "role": "secondary",
+        "shape": "extrude",
+        "position": [
+          0,
+          3.35,
+          -1.68
+        ],
+        "dims": [
+          0.2,
+          0.2,
+          0.14
+        ],
+        "colorHex": "#74685e",
+        "materialClass": "iron",
+        "roughness": 0.46,
+        "inkOutline": true,
+        "extrudeShape": [
+          [
+            -1.4,
+            0
+          ],
+          [
+            -1.4,
+            1.3
+          ],
+          [
+            1.4,
+            1.3
+          ],
+          [
+            1.4,
+            0
+          ],
+          [
+            1.05,
+            0
+          ],
+          [
+            0.85,
+            0.78
+          ],
+          [
+            0.45,
+            1.02
+          ],
+          [
+            -0.45,
+            1.02
+          ],
+          [
+            -0.85,
+            0.78
+          ],
+          [
+            -1.05,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "arch_left",
+        "role": "secondary",
+        "shape": "extrude",
+        "position": [
+          -1.68,
+          3.35,
+          0
+        ],
+        "rotation": [
+          0,
+          1.5707963267948966,
+          0
+        ],
+        "dims": [
+          0.2,
+          0.2,
+          0.14
+        ],
+        "colorHex": "#74685e",
+        "materialClass": "iron",
+        "roughness": 0.46,
+        "inkOutline": true,
+        "extrudeShape": [
+          [
+            -1.4,
+            0
+          ],
+          [
+            -1.4,
+            1.3
+          ],
+          [
+            1.4,
+            1.3
+          ],
+          [
+            1.4,
+            0
+          ],
+          [
+            1.05,
+            0
+          ],
+          [
+            0.85,
+            0.78
+          ],
+          [
+            0.45,
+            1.02
+          ],
+          [
+            -0.45,
+            1.02
+          ],
+          [
+            -0.85,
+            0.78
+          ],
+          [
+            -1.05,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "arch_right",
+        "role": "secondary",
+        "shape": "extrude",
+        "position": [
+          1.68,
+          3.35,
+          0
+        ],
+        "rotation": [
+          0,
+          1.5707963267948966,
+          0
+        ],
+        "dims": [
+          0.2,
+          0.2,
+          0.14
+        ],
+        "colorHex": "#74685e",
+        "materialClass": "iron",
+        "roughness": 0.46,
+        "inkOutline": true,
+        "extrudeShape": [
+          [
+            -1.4,
+            0
+          ],
+          [
+            -1.4,
+            1.3
+          ],
+          [
+            1.4,
+            1.3
+          ],
+          [
+            1.4,
+            0
+          ],
+          [
+            1.05,
+            0
+          ],
+          [
+            0.85,
+            0.78
+          ],
+          [
+            0.45,
+            1.02
+          ],
+          [
+            -0.45,
+            1.02
+          ],
+          [
+            -0.85,
+            0.78
+          ],
+          [
+            -1.05,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "deck_1",
+        "role": "primary",
+        "shape": "rounded_box",
+        "position": [
+          0,
+          4.95,
+          0
+        ],
+        "dims": [
+          3.35,
+          0.48,
+          3.35
+        ],
+        "colorHex": "#574338",
+        "materialClass": "iron",
+        "roughness": 0.44,
+        "bevel": 0.05,
+        "inkOutline": true
+      },
+      {
+        "id": "deck_1_railing",
+        "role": "accent",
+        "shape": "box",
+        "position": [
+          0,
+          5.32,
+          0
+        ],
+        "dims": [
+          3.48,
+          0.22,
+          3.48
+        ],
+        "colorHex": "#79716a",
+        "materialClass": "copper",
+        "roughness": 0.84,
+        "inkOutline": true
+      },
+      {
+        "id": "mid_fl",
+        "role": "primary",
+        "shape": "box",
+        "position": [
+          -0.95,
+          7.25,
+          0.95
+        ],
+        "rotation": [
+          -0.22,
+          0,
+          -0.22
+        ],
+        "dims": [
+          0.48,
+          4.4,
+          0.48
+        ],
+        "colorHex": "#675c53",
+        "materialClass": "iron",
+        "roughness": 0.48,
+        "inkOutline": true
+      },
+      {
+        "id": "mid_fr",
+        "role": "primary",
+        "shape": "box",
+        "position": [
+          0.95,
+          7.25,
+          0.95
+        ],
+        "rotation": [
+          -0.22,
+          0,
+          0.22
+        ],
+        "dims": [
+          0.48,
+          4.4,
+          0.48
+        ],
+        "colorHex": "#675c53",
+        "materialClass": "iron",
+        "roughness": 0.48,
+        "inkOutline": true
+      },
+      {
+        "id": "mid_bl",
+        "role": "primary",
+        "shape": "box",
+        "position": [
+          -0.95,
+          7.25,
+          -0.95
+        ],
+        "rotation": [
+          0.22,
+          0,
+          -0.22
+        ],
+        "dims": [
+          0.48,
+          4.4,
+          0.48
+        ],
+        "colorHex": "#675c53",
+        "materialClass": "iron",
+        "roughness": 0.48,
+        "inkOutline": true
+      },
+      {
+        "id": "mid_br",
+        "role": "primary",
+        "shape": "box",
+        "position": [
+          0.95,
+          7.25,
+          -0.95
+        ],
+        "rotation": [
+          0.22,
+          0,
+          0.22
+        ],
+        "dims": [
+          0.48,
+          4.4,
+          0.48
+        ],
+        "colorHex": "#675c53",
+        "materialClass": "iron",
+        "roughness": 0.48,
+        "inkOutline": true
+      },
+      {
+        "id": "deck_2",
+        "role": "primary",
+        "shape": "rounded_box",
+        "position": [
+          0,
+          9.45,
+          0
+        ],
+        "dims": [
+          2.05,
+          0.44,
+          2.05
+        ],
+        "colorHex": "#574338",
+        "materialClass": "iron",
+        "roughness": 0.44,
+        "bevel": 0.04,
+        "inkOutline": true
+      },
+      {
+        "id": "upper_spire_lathe",
+        "role": "primary",
+        "shape": "lathe",
+        "position": [
+          0,
+          9.65,
+          0
+        ],
+        "colorHex": "#695d54",
+        "materialClass": "iron",
+        "roughness": 0.46,
+        "inkOutline": true,
+        "latheProfile": [
+          [
+            0.72,
+            0
+          ],
+          [
+            0.52,
+            2.4
+          ],
+          [
+            0.36,
+            5.2
+          ],
+          [
+            0.24,
+            7.6
+          ],
+          [
+            0.2,
+            8.6
+          ]
+        ]
+      },
+      {
+        "id": "summit_deck",
+        "role": "secondary",
+        "shape": "cylinder",
+        "position": [
+          0,
+          18.25,
+          0
+        ],
+        "dims": [
+          0.48,
+          0.38,
+          0.48
+        ],
+        "colorHex": "#4e3c32",
+        "materialClass": "iron",
+        "roughness": 0.42,
+        "inkOutline": true
+      },
+      {
+        "id": "summit_cupola",
+        "role": "secondary",
+        "shape": "cone",
+        "position": [
+          0,
+          18.88,
+          0
+        ],
+        "dims": [
+          0.38,
+          0.9,
+          0.38
+        ],
+        "colorHex": "#75685e",
+        "materialClass": "iron",
+        "roughness": 0.4,
+        "inkOutline": true
+      },
+      {
+        "id": "antenna_needle",
+        "role": "accent",
+        "shape": "cylinder",
+        "position": [
+          0,
+          20.4,
+          0
+        ],
+        "dims": [
+          0.05,
+          2.35,
+          0.09
+        ],
+        "colorHex": "#d1a134",
+        "materialClass": "copper",
+        "roughness": 0.84,
+        "inkOutline": true
+      },
+      {
+        "id": "summit_beacon",
+        "role": "accent",
+        "shape": "sphere",
+        "position": [
+          0,
+          21.62,
+          0
+        ],
+        "dims": [
+          0.14,
+          0.14,
+          0.14
+        ],
+        "colorHex": "#fde047",
+        "materialClass": "copper",
+        "roughness": 0.2,
+        "emissiveHex": "#facc15",
+        "emissiveIntensity": 1.5,
+        "inkOutline": true
+      }
+    ],
+    "styleSignature": "toon_short|two_tone_painted|3|#241726,#030303,#385f8c,#d97706,#e7d7b8",
+    "promptHash": "5958ecc34be697b9",
+    "sourceModel": "procedural-fallback",
+    "fallbackUsed": true,
+    "generatedAt": "2026-12-06T10:21:48.863Z",
+    "accepted": true
+  },
+  "accepted": true
+}

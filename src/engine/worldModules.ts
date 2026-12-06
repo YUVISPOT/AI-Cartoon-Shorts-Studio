@@ -233,6 +233,7 @@ export function extractSceneObjectObstacles(
         height = 3.8 * s;
         break;
       case 'custom_3d':
+      case 'generated_prop':
         if (o.modelSpec) {
           halfW = Math.max(0.28, o.modelSpec.boundsHalfW || 0.7) * s;
           halfD = Math.max(0.28, o.modelSpec.boundsHalfD || 0.7) * s;

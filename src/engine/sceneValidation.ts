@@ -664,10 +664,32 @@ export function validateShotVisualCompleteness(
     }
   }
 
+  const matchesGeneratedObjectKey = (o: SceneObjectPlacement, rawKey: string): boolean => {
+    if (o.kind !== 'custom_3d' && o.kind !== 'generated_prop') return false;
+    const stripped = rawKey.startsWith('custom_3d:')
+      ? rawKey.slice(10)
+      : rawKey.startsWith('generated_prop:')
+        ? rawKey.slice(15)
+        : rawKey;
+    const normKey = stripped.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!normKey) return false;
+    const candidates = [o.label, o.modelSpec?.name, o.modelId, o.assetId].filter(Boolean) as string[];
+    return candidates.some((c) => {
+      const normCand = c.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      return normCand === normKey || normCand.includes(normKey) || normKey.includes(normCand);
+    });
+  };
+
   // 6. Vehicles (warships / boats only — land cars handled per-biome)
   const wantsMarineShips = analysis.vehicles.includes('warship') || analysis.vehicles.includes('boat');
   if (wantsMarineShips && analysis.minVehicleCount > 0) {
-    const vehicleObjs = (shot.sceneObjects || []).filter((o) => o.kind === 'warship' || o.kind === 'boat');
+    const vehicleObjs = (shot.sceneObjects || []).filter(
+      (o) =>
+        o.kind === 'warship' ||
+        o.kind === 'boat' ||
+        matchesGeneratedObjectKey(o, 'warship') ||
+        matchesGeneratedObjectKey(o, 'boat')
+    );
     if (vehicleObjs.length < analysis.minVehicleCount) {
       missing.push(`Expected >= ${analysis.minVehicleCount} ship/boat objects, found ${vehicleObjs.length}`);
       fixesNeeded.push(`Add ${analysis.minVehicleCount} warship/boat entries in shot.sceneObjects positioned in open water.`);
@@ -689,16 +711,15 @@ export function validateShotVisualCompleteness(
     }
   }
 
-  // 8. Structures (potato_patch, crops, tent, camp, custom_3d)
+  // 8. Structures (potato_patch, crops, tent, camp, custom_3d, generated_prop)
   for (const st of analysis.structures) {
     const stStr = String(st ?? '');
-    const customLabel = stStr.startsWith('custom_3d:') ? stStr.slice(10) : null;
     const matches = (shot.sceneObjects || []).filter(
       (o) =>
         o.kind === st ||
         (st === 'tent' && o.kind === 'camp') ||
         (st === 'potato_patch' && o.kind === 'crops') ||
-        (customLabel !== null && o.kind === 'custom_3d' && (o.label === customLabel || o.modelSpec?.name === customLabel))
+        matchesGeneratedObjectKey(o, stStr)
     );
     if (matches.length === 0) {
       missing.push(`Missing structure "${st}" in sceneObjects`);
@@ -1497,12 +1518,22 @@ export function repairShotWithVisualAnalysis(
   let customIdx = 0;
   for (const st of analysis.structures) {
     const stStr = String(st ?? '');
-    const customLabel = stStr.startsWith('custom_3d:') ? stStr.slice(10) : null;
+    const customLabel = stStr.startsWith('custom_3d:')
+      ? stStr.slice(10)
+      : stStr.startsWith('generated_prop:')
+        ? stStr.slice(15)
+        : null;
+    const customLower = customLabel?.toLowerCase() ?? null;
     const has = sceneObjects.some(
       (o) =>
         o.kind === st ||
         (st === 'tent' && o.kind === 'camp') ||
-        (customLabel !== null && o.kind === 'custom_3d' && (o.label === customLabel || o.modelSpec?.name === customLabel))
+        (customLower !== null &&
+          (o.kind === 'custom_3d' || o.kind === 'generated_prop') &&
+          (o.label?.toLowerCase() === customLower ||
+            o.modelSpec?.name?.toLowerCase() === customLower ||
+            o.modelId?.toLowerCase() === customLower ||
+            o.assetId?.toLowerCase() === customLower))
     );
     if (!has) {
       if (customLabel) {

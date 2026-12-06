@@ -698,7 +698,7 @@ export function buildDeterministicShotPlan(params: {
   const harmonizedShots = completed.shots.map((sh) => ({
     ...sh,
     sceneObjects: (sh.sceneObjects || []).map((so) =>
-      so.kind === 'custom_3d' && so.modelSpec
+      (so.kind === 'custom_3d' || so.kind === 'generated_prop') && so.modelSpec
         ? { ...so, modelSpec: harmonizeProceduralModel(so.modelSpec, artLock) }
         : so
     ),
@@ -710,7 +710,9 @@ export function buildDeterministicShotPlan(params: {
   }
   for (const sh of harmonizedShots) {
     for (const so of sh.sceneObjects || []) {
-      if (so.kind === 'custom_3d' && so.modelSpec) modelMap.set(so.modelSpec.id, so.modelSpec);
+      if ((so.kind === 'custom_3d' || so.kind === 'generated_prop') && so.modelSpec) {
+        modelMap.set(so.modelSpec.id, so.modelSpec);
+      }
     }
   }
   if (customEnv) {

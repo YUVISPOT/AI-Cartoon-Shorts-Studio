@@ -277,15 +277,20 @@ function partLocalHalfExtents(p: ProceduralPartSpec): { hx: number; hy: number; 
  * Ensures 3–12 parts across primary/secondary/accent roles, enforces material roughness contrast
  * between adjacent parts, centers X/Z at [0,0], and seats the lowest geometry flush at y = 0.
  */
-export function normalizeModelBottomCenter(spec: ProceduralModelSpec): ProceduralModelSpec {
-  let parts = (spec.parts || []).slice(0, 12).map((p, idx) => ({
+export function normalizeModelBottomCenter(
+  spec: ProceduralModelSpec,
+  opts?: { maxParts?: number; minParts?: number }
+): ProceduralModelSpec {
+  const maxParts = Math.max(1, Math.min(60, opts?.maxParts ?? 12));
+  const minParts = Math.max(1, Math.min(maxParts, opts?.minParts ?? 3));
+  let parts = (spec.parts || []).slice(0, maxParts).map((p, idx) => ({
     ...p,
     id: p.id || `part_${idx + 1}`,
     roughness: p.roughness ?? DEFAULT_CLASS_ROUGHNESS[p.materialClass || 'wood'],
   }));
 
-  // Guarantee at least 3 parts for composite craftsmanship
-  while (parts.length < 3) {
+  // Guarantee at least minParts for composite craftsmanship
+  while (parts.length < minParts) {
     const base = parts[0] || {
       id: 'base',
       role: 'primary' as const,
@@ -407,11 +412,17 @@ export function harmonizeProceduralModel(
       colorHex: nextColor,
     };
   });
-  return normalizeModelBottomCenter({
-    ...spec,
-    styleSignature: sig,
-    parts: nextParts,
-  });
+  return normalizeModelBottomCenter(
+    {
+      ...spec,
+      styleSignature: sig,
+      parts: nextParts,
+    },
+    {
+      maxParts: nextParts.length > 12 ? 60 : 12,
+      minParts: spec?.promptHash || spec?.id?.startsWith('genprop_') ? 1 : 3,
+    }
+  );
 }
 
 function slugify(s: string): string {

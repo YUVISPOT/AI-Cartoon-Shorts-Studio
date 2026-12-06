@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Eye, Loader2, Plus, RefreshCw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
+import { ArrowRight, Box, Check, Eye, Loader2, Plus, RefreshCw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
 import { CHARACTER_CATALOG } from '../engine/cast';
 import { resolveConsistentCharacterOutfit } from '../engine/characterAppearance';
 import { placeObjectCollisionFree } from '../engine/worldModules';
+import { api } from '../lib/api';
 import type {
   AgentAssignment,
   AgentRoleId,
@@ -15,8 +16,10 @@ import type {
   ExpressionId,
   LightingEmotion,
   LightPresetId,
+  ProceduralModelSpec,
   ProductionArtDirection,
   Project,
+  PropSpec,
   SceneObjectKind,
   SfxCueKind,
   ShotActorPlacement,
@@ -25,6 +28,7 @@ import type {
 } from '../shared/types';
 import { AgentStudioPanel } from './AgentStudioPanel';
 import { CharacterPortrait } from './CharacterPortrait';
+import { PropOrbitPreview } from './PropOrbitPreview';
 
 interface StageCastShotsProps {
   project: Project;
@@ -33,6 +37,7 @@ interface StageCastShotsProps {
   onRegenerateShot: (shotIndex: number, instruction?: string) => Promise<boolean | void>;
   onSaveAgent: (role: AgentRoleId, patch: Partial<AgentAssignment>) => Promise<boolean | void>;
   onRunAgent: (role: AgentRoleId, focusNote?: string) => Promise<boolean | void>;
+  onProjectUpdate?: (project: Project) => void;
   onAdvanceToPreview: () => void;
 }
 
@@ -178,6 +183,7 @@ export function StageCastShots({
   onRegenerateShot,
   onSaveAgent,
   onRunAgent,
+  onProjectUpdate,
   onAdvanceToPreview,
 }: StageCastShotsProps) {
   const plan = project.shotPlan;
@@ -193,6 +199,10 @@ export function StageCastShots({
   const [sceneInstruction, setSceneInstruction] = useState('');
   const [referenceChar, setReferenceChar] = useState<CharacterDef | null>(null);
   const [draftArt, setDraftArt] = useState<ProductionArtDirection | undefined>(plan?.artDirection);
+  const [newPropName, setNewPropName] = useState('');
+  const [newPropNotes, setNewPropNotes] = useState('');
+  const [propBusyId, setPropBusyId] = useState<string | null>(null);
+  const [propError, setPropError] = useState<string | null>(null);
   const artSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestPlanRef = useRef(plan);
   latestPlanRef.current = plan;
@@ -200,6 +210,107 @@ export function StageCastShots({
   const characters = plan?.characters || [];
   const shots = plan?.shots || [];
   const activeShot: ShotSpec | undefined = shots[selectedShotIdx] || shots[0];
+
+  const propAssets = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        propId: string;
+        spec: ProceduralModelSpec;
+        accepted: boolean;
+        fallbackUsed: boolean;
+        sourceModel?: string;
+        eraNotes?: string;
+      }
+    >();
+    const addEntry = (propId: string, spec?: ProceduralModelSpec, meta?: Partial<PropSpec>) => {
+      if (!spec || !Array.isArray(spec.parts) || spec.parts.length === 0) return;
+      const key = spec.id || propId;
+      map.set(key, {
+        propId: propId || spec.id,
+        spec,
+        accepted: Boolean(meta?.accepted ?? spec.accepted),
+        fallbackUsed: Boolean(meta?.fallbackUsed ?? spec.fallbackUsed),
+        sourceModel: meta?.sourceModel || spec.sourceModel,
+        eraNotes: meta?.eraNotes || spec.eraNotes,
+      });
+    };
+    for (const p of project.propSpecs || []) {
+      if (p.modelSpec) addEntry(p.id, p.modelSpec, p);
+    }
+    for (const m of plan?.proceduralModels || []) {
+      if (!map.has(m.id)) addEntry(m.id, m);
+    }
+    for (const s of shots) {
+      for (const o of s.sceneObjects || []) {
+        if ((o.kind === 'generated_prop' || o.kind === 'custom_3d') && o.modelSpec) {
+          addEntry(o.assetId || o.modelId || o.modelSpec.id, o.modelSpec);
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [project.propSpecs, plan?.proceduralModels, shots]);
+
+  const handleGeneratePropAsset = async (nameOverride?: string) => {
+    const targetName = (nameOverride ?? newPropName).trim();
+    if (!targetName) return;
+    setPropBusyId('__generate__');
+    setPropError(null);
+    try {
+      const res = await api.generatePropModel(project.id, {
+        name: targetName,
+        description: newPropNotes.trim() || undefined,
+        attachToShotIndex: shots.length > 0 ? selectedShotIdx : undefined,
+      });
+      onProjectUpdate?.(res.project);
+      if (!nameOverride) {
+        setNewPropName('');
+        setNewPropNotes('');
+      }
+    } catch (err) {
+      setPropError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPropBusyId(null);
+    }
+  };
+
+  const handleAcceptPropAsset = async (propId: string) => {
+    setPropBusyId(propId);
+    setPropError(null);
+    try {
+      const updated = await api.acceptPropModel(project.id, propId);
+      onProjectUpdate?.(updated);
+    } catch (err) {
+      setPropError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPropBusyId(null);
+    }
+  };
+
+  const handleRegeneratePropAsset = async (propId: string, name: string, description?: string) => {
+    setPropBusyId(propId);
+    setPropError(null);
+    try {
+      const hasPropSpec = (project.propSpecs || []).some(
+        (p) => p.id === propId || p.assetId === propId || p.modelSpec?.id === propId
+      );
+      if (hasPropSpec) {
+        const updated = await api.regeneratePropModel(project.id, propId);
+        onProjectUpdate?.(updated);
+      } else {
+        const res = await api.generatePropModel(project.id, {
+          name,
+          description,
+          forceRegenerate: true,
+        });
+        onProjectUpdate?.(res.project);
+      }
+    } catch (err) {
+      setPropError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPropBusyId(null);
+    }
+  };
 
   useEffect(() => {
     setBiome(
@@ -572,6 +683,207 @@ export function StageCastShots({
                 </button>
               </div>
             </div>
+          </div>
+        )}
+      </section>
+
+      {/* Declarative 3D Props & Landmarks with Interactive Orbit Preview */}
+      <section className="space-y-3" aria-label="Generated 3D Props and Landmarks">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-slate-400">
+              3D Prop &amp; Landmark Assets ({propAssets.length})
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Declarative Three.js primitives (up to 60 parts) cached by prompt hash. Drag any preview to orbit, accept, or regenerate.
+            </p>
+          </div>
+          <div className="text-[11px] font-mono text-slate-400">
+            AI Call Budget: {project.geminiBudgets?.propGenCalls ?? 0}/{project.geminiBudgets?.propGenLimit ?? 20}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-3.5 space-y-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+            <div className="sm:col-span-4 space-y-1">
+              <label htmlFor="prop-gen-name" className="block text-[11px] text-slate-400">
+                Prop or Landmark Name
+              </label>
+              <input
+                id="prop-gen-name"
+                type="text"
+                value={newPropName}
+                onChange={(e) => setNewPropName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newPropName.trim()) {
+                    e.preventDefault();
+                    void handleGeneratePropAsset();
+                  }
+                }}
+                placeholder="e.g. Eiffel Tower, Guillotine, Printing Press..."
+                className="w-full rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+            <div className="sm:col-span-5 space-y-1">
+              <label htmlFor="prop-gen-notes" className="block text-[11px] text-slate-400">
+                Era / Visual Details (Optional)
+              </label>
+              <input
+                id="prop-gen-notes"
+                type="text"
+                value={newPropNotes}
+                onChange={(e) => setNewPropNotes(e.target.value)}
+                placeholder="e.g. 1925 wrought iron, brass gears, ink outline..."
+                className="w-full rounded bg-[#0B0D12] border border-white/[0.12] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+            <div className="sm:col-span-3 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!newPropName.trim() || propBusyId === '__generate__'}
+                onClick={() => void handleGeneratePropAsset()}
+                className="w-full px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5"
+              >
+                {propBusyId === '__generate__' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Box className="w-3.5 h-3.5" />
+                )}
+                {propBusyId === '__generate__' ? 'Generating...' : 'Generate 3D Prop'}
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-slate-500">Quick try:</span>
+            {['Eiffel Tower', 'Victorian Printing Press', '18th-Century Guillotine'].map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                disabled={propBusyId !== null}
+                onClick={() => void handleGeneratePropAsset(sample)}
+                className="px-2 py-0.5 rounded border border-white/[0.1] bg-[#0B0D12] hover:border-amber-400/50 text-slate-300"
+              >
+                + {sample}
+              </button>
+            ))}
+          </div>
+          {propError ? (
+            <div className="text-xs text-rose-400">{propError}</div>
+          ) : null}
+        </div>
+
+        {propAssets.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {propAssets.map((item) => {
+              const isBusy = propBusyId === item.propId;
+              return (
+                <div
+                  key={item.spec.id}
+                  data-testid="generated-prop-card"
+                  className="rounded-lg border border-white/[0.08] bg-[#13161E] p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-semibold text-white truncate">{item.spec.name}</h4>
+                      <div className="text-[10px] font-mono text-slate-400 truncate">
+                        {item.spec.parts.length} primitives · {item.spec.boundsHeight.toFixed(1)}m tall ·{' '}
+                        {item.fallbackUsed ? 'procedural fallback' : item.sourceModel || 'declarative 3D'}
+                      </div>
+                    </div>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold shrink-0 border ${
+                        item.accepted
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                          : 'bg-white/[0.05] text-slate-300 border-white/[0.1]'
+                      }`}
+                    >
+                      {item.accepted ? 'Accepted' : 'Draft'}
+                    </span>
+                  </div>
+
+                  <PropOrbitPreview spec={item.spec} height={200} />
+
+                  <p className="text-[11px] text-slate-400 line-clamp-2">{item.spec.description}</p>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      aria-label={`Accept ${item.spec.name}`}
+                      disabled={isBusy || item.accepted}
+                      onClick={() => void handleAcceptPropAsset(item.propId)}
+                      className={`px-2.5 py-1.5 rounded text-[11px] font-semibold flex items-center gap-1 border transition-colors ${
+                        item.accepted
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 cursor-default'
+                          : 'border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200'
+                      }`}
+                    >
+                      <Check className="w-3 h-3" />
+                      {item.accepted ? 'Accepted' : 'Accept'}
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label={`Regenerate ${item.spec.name}`}
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handleRegeneratePropAsset(item.propId, item.spec.name, item.spec.description)
+                      }
+                      className="px-2.5 py-1.5 rounded border border-white/[0.12] bg-[#0B0D12] hover:border-amber-400/50 text-[11px] font-medium text-slate-200 flex items-center gap-1"
+                    >
+                      {isBusy ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-amber-400" />
+                      ) : (
+                        <RefreshCw className="w-3 h-3 text-amber-400" />
+                      )}
+                      Regenerate
+                    </button>
+
+                    {activeShot ? (
+                      <button
+                        type="button"
+                        aria-label={`Add ${item.spec.name} to shot ${activeShot.index + 1}`}
+                        onClick={() => {
+                          const existing = activeShot.sceneObjects || [];
+                          const anchor = activeShot.actors[0];
+                          const candidate = {
+                            id: `${item.spec.id}_s${activeShot.index}_${existing.length}`,
+                            kind: 'generated_prop' as SceneObjectKind,
+                            label: item.spec.name,
+                            assetId: item.spec.id,
+                            modelId: item.spec.id,
+                            modelSpec: item.spec,
+                            x: (anchor?.x ?? activeShot.camStartLook[0]) + 1.8,
+                            z: (anchor?.z ?? activeShot.camStartLook[2]) - 1.2,
+                            scale: 1,
+                          };
+                          const actorBlockers = activeShot.actors.map((a, aIdx) => ({
+                            id: `__actor_blocker_${aIdx}`,
+                            kind: 'crate' as SceneObjectKind,
+                            x: a.x,
+                            z: a.z,
+                          }));
+                          const placed = placeObjectCollisionFree(
+                            candidate,
+                            [...existing, ...actorBlockers],
+                            activeShot.environment,
+                            activeShot.terrainProgress ?? 0
+                          );
+                          patchShot(selectedShotIdx, { sceneObjects: [...existing, placed] });
+                        }}
+                        className="px-2.5 py-1.5 rounded border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-medium text-amber-200 flex items-center gap-1 ml-auto"
+                      >
+                        <Plus className="w-3 h-3" />
+                        Add to Shot
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed border-white/[0.1] p-5 text-center text-xs text-slate-500">
+            No custom 3D props generated for this project yet. Enter a prop or landmark above to build and orbit-preview it in Three.js.
           </div>
         )}
       </section>

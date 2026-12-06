@@ -508,8 +508,27 @@ export function runLayerADeterministicChecks(
               }
             : undefined,
         });
-        if (objBox.inFrame && objBox.minDepth > 0.2) {
+        const markStoryObjectVisible = () => {
           visibleKindsInAnySample.add(obj.kind);
+          if (obj.kind === 'generated_prop' || obj.kind === 'custom_3d') {
+            const descText = [obj.label, obj.modelSpec?.name, obj.modelId, obj.assetId]
+              .filter(Boolean)
+              .join(' ');
+            for (const rule of EXTRA_STORY_OBJECTS) {
+              if (rule.re.test(descText)) {
+                for (const rk of rule.kinds) {
+                  visibleKindsInAnySample.add(rk);
+                  sampleKindCounts.set(rk, (sampleKindCounts.get(rk) ?? 0) + 1);
+                }
+              }
+            }
+          }
+        };
+        const isTallGeneratedLandmark =
+          (obj.kind === 'generated_prop' || obj.kind === 'custom_3d') &&
+          (obj.modelSpec?.boundsHeight ?? 0) >= 6;
+        if (objBox.inFrame && objBox.minDepth > 0.2) {
+          markStoryObjectVisible();
           const ox0 = Math.max(0, objBox.x0);
           const ox1 = Math.min(1, objBox.x1);
           const oy0 = Math.max(0, objBox.y0);
@@ -517,10 +536,16 @@ export function runLayerADeterministicChecks(
           if (ox1 - ox0 >= 0.025 && oy1 - oy0 >= 0.025 && objBox.x1 > 0.02 && objBox.x0 < 0.98) {
             sampleKindCounts.set(obj.kind, (sampleKindCounts.get(obj.kind) ?? 0) + 1);
           }
-        } else if (LANDMARK_KIND_SET.has(obj.kind)) {
-          // Landmark top point check (tall landmarks like eiffel_tower)
+        } else if (LANDMARK_KIND_SET.has(obj.kind) || isTallGeneratedLandmark) {
+          // Landmark top point check (tall landmarks like eiffel_tower or tall generated_prop)
+          const topH =
+            obj.kind === 'eiffel_tower'
+              ? 14
+              : isTallGeneratedLandmark
+                ? Math.min(16, Math.max(4, (obj.modelSpec?.boundsHeight ?? 8) * 0.7))
+                : 4;
           const topProj = projectPointToNdc(
-            [obj.x, ogy + (obj.kind === 'eiffel_tower' ? 14 : 4), obj.z],
+            [obj.x, ogy + topH, obj.z],
             state.cam.pos as Vec3,
             state.cam.look as Vec3,
             state.cam.fov,
@@ -528,7 +553,7 @@ export function runLayerADeterministicChecks(
             state.cam.roll || 0
           );
           if (topProj.depth > 0.25 && Math.abs(topProj.x) <= 1.0 && Math.abs(topProj.y) <= 1.0) {
-            visibleKindsInAnySample.add(obj.kind);
+            markStoryObjectVisible();
             sampleKindCounts.set(obj.kind, (sampleKindCounts.get(obj.kind) ?? 0) + 1);
           }
         }
@@ -1240,11 +1265,14 @@ export function runLayerADeterministicChecks(
 
       const narrationOnly = shot.narration || '';
       const presentKinds = new Set((shot.sceneObjects || []).map((o) => o.kind));
+      const presentGeneratedLabels = (shot.sceneObjects || [])
+        .filter((o) => o.kind === 'generated_prop' || o.kind === 'custom_3d')
+        .map((o) => [o.label, o.modelSpec?.name, o.modelId, o.assetId].filter(Boolean).join(' '));
       for (const rule of EXTRA_STORY_OBJECTS) {
         if (!rule.re.test(narrationOnly)) continue;
-        const hasKind = rule.kinds.some(
-          (k) => presentKinds.has(k) || visibleActorProps.has(k)
-        );
+        const hasKind =
+          rule.kinds.some((k) => presentKinds.has(k) || visibleActorProps.has(k)) ||
+          presentGeneratedLabels.some((lbl) => rule.re.test(lbl));
         if (!hasKind) {
           pushIssue({
             shotIndex: i,

@@ -275,6 +275,37 @@ export const api = {
       body: JSON.stringify(instruction ? { instruction } : {}),
     }),
 
+  generatePropModel: (
+    id: string,
+    body: {
+      name: string;
+      description?: string;
+      eraNotes?: string;
+      category?: 'prop' | 'furniture' | 'vehicle' | 'structure' | 'foliage';
+      instruction?: string;
+      attachToShotIndex?: number;
+      forceRegenerate?: boolean;
+    }
+  ) =>
+    reqJson<{
+      project: Project;
+      assetId: string;
+      cached: boolean;
+      fallbackUsed: boolean;
+      budgetUsed: number;
+      budgetLimit: number;
+      modelUsed: string;
+    }>(`/api/projects/${encodeURIComponent(id)}/props/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  acceptPropModel: (id: string, propId: string) =>
+    reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/props/${encodeURIComponent(propId)}/accept`, {
+      method: 'POST',
+    }),
+
   regeneratePropModel: (id: string, propId: string, instruction?: string) =>
     reqJson<Project>(`/api/projects/${encodeURIComponent(id)}/props/${encodeURIComponent(propId)}/regenerate`, {
       method: 'POST',

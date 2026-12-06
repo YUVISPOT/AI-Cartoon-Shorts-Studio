@@ -373,7 +373,8 @@ export type SceneObjectKind =
   | 'barricade'
   | 'banner'
   | 'custom_sprite'
-  | 'custom_3d';
+  | 'custom_3d'
+  | 'generated_prop';
 
 export type ProceduralMaterialClass =
   | 'wood'
@@ -414,6 +415,8 @@ export interface ProceduralPartSpec {
   emissiveHex?: string;
   emissiveIntensity?: number;
   bevel?: number;
+  /** Optional comic ink outline toggle for declarative 3D props */
+  inkOutline?: boolean;
   /** Lathe profile points [radius, y] */
   latheProfile?: [number, number][];
   /** 2D polygon vertices [x, y] for extruded silhouettes */
@@ -436,6 +439,13 @@ export interface ProceduralModelSpec {
   boundsHeight: number;
   interaction?: 'none' | 'seat' | 'cart' | 'door' | 'pickup' | 'focal';
   seatY?: number;
+  inkOutline?: boolean;
+  promptHash?: string;
+  sourceModel?: string;
+  accepted?: boolean;
+  fallbackUsed?: boolean;
+  generatedAt?: string;
+  variantSeed?: number;
   parts: ProceduralPartSpec[];
 }
 
@@ -969,6 +979,11 @@ export interface PropSpec {
   imageUrl?: string;
   modelSpec?: ProceduralModelSpec;
   locked?: boolean;
+  accepted?: boolean;
+  promptHash?: string;
+  fallbackUsed?: boolean;
+  sourceModel?: string;
+  generatedAt?: string;
 }
 
 export interface EnvironmentBlueprint {
@@ -1242,6 +1257,10 @@ export interface Project {
   previewQa?: PreviewQaState | null;
   sceneLocks?: SceneLockRecord[];
   renderHistory?: RenderHistoryEntry[];
+  geminiBudgets?: {
+    propGenCalls?: number;
+    propGenLimit?: number;
+  };
   isDemo?: boolean;
 }
 

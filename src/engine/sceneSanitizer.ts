@@ -644,7 +644,7 @@ export function sanitizeShotSpec(
       extraPts.push([obj.x - 1.4 * s, obj.z], [obj.x + 1.4 * s, obj.z]);
     } else if (obj.kind === 'fuel_pump' || obj.kind === 'streetlight') {
       extraPts.push([obj.x - 0.6 * s, obj.z], [obj.x + 0.6 * s, obj.z]);
-    } else if (obj.kind === 'custom_3d' && obj.modelSpec) {
+    } else if ((obj.kind === 'custom_3d' || obj.kind === 'generated_prop') && obj.modelSpec) {
       const hw = Math.max(0.45, obj.modelSpec.boundsHalfW || 0.8) * s;
       extraPts.push([obj.x - hw, obj.z], [obj.x + hw, obj.z]);
     }

@@ -242,6 +242,42 @@ export class AssetLibraryStore {
     return Array.from(this.assets.values());
   }
 
+  registerGeneratedPropAsset(params: {
+    id: string;
+    name: string;
+    category?: 'prop' | 'furniture' | 'vehicle' | 'structure' | 'foliage';
+    description: string;
+    promptHash?: string;
+    localPath?: string;
+    tags?: string[];
+  }): VisualAssetDef {
+    const assetCat: VisualAssetDef['category'] =
+      params.category === 'vehicle'
+        ? 'vehicle'
+        : params.category === 'structure'
+          ? 'building'
+          : params.category === 'foliage'
+            ? 'environment'
+            : 'prop';
+    return this.registerAsset({
+      id: params.id,
+      name: params.name,
+      category: assetCat,
+      description: params.description,
+      source: 'procedural',
+      localPath: params.localPath,
+      tags: Array.from(
+        new Set([
+          'generated_prop',
+          params.name.toLowerCase(),
+          ...(params.promptHash ? [params.promptHash] : []),
+          ...(params.tags || []),
+        ])
+      ),
+      status: 'ready',
+    });
+  }
+
   collectAssetsForPlan(plan: ShotPlan): VisualAssetRef[] {
     const refs = new Map<string, VisualAssetRef>();
     const addKey = (key: string, fallbackName: string, category: VisualAssetDef['category']) => {
@@ -267,6 +303,17 @@ export class AssetLibraryStore {
         addKey(sp, ch.name, 'animal');
       }
     }
+    for (const m of plan.proceduralModels || []) {
+      if (m.id?.startsWith('genprop_') || m.promptHash) {
+        this.registerGeneratedPropAsset({
+          id: m.id,
+          name: m.name,
+          category: m.category,
+          description: m.description,
+          promptHash: m.promptHash,
+        });
+      }
+    }
     for (const shot of plan.shots || []) {
       for (const act of shot.actors || []) {
         if (act.prop) addKey(act.prop, act.prop, 'prop');
@@ -276,14 +323,14 @@ export class AssetLibraryStore {
       }
       for (const obj of shot.sceneObjects || []) {
         const cat: VisualAssetDef['category'] =
-          obj.kind === 'warship' || obj.kind === 'boat'
+          obj.kind === 'warship' || obj.kind === 'boat' || obj.modelSpec?.category === 'vehicle'
             ? 'vehicle'
-            : obj.kind === 'tent' || obj.kind === 'camp' || obj.kind === 'desk'
+            : obj.kind === 'tent' || obj.kind === 'camp' || obj.kind === 'desk' || obj.modelSpec?.category === 'structure'
             ? 'building'
-            : obj.kind === 'potato_patch' || obj.kind === 'crops'
+            : obj.kind === 'potato_patch' || obj.kind === 'crops' || obj.modelSpec?.category === 'foliage'
             ? 'environment'
             : 'prop';
-        addKey(obj.assetId || obj.kind, obj.label || obj.kind, cat);
+        addKey(obj.assetId || obj.modelId || obj.kind, obj.label || obj.modelSpec?.name || obj.kind, cat);
       }
     }
     return Array.from(refs.values());

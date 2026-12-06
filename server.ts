@@ -63,6 +63,11 @@ import { runProductionPipeline } from './server/pipelineOrchestrator';
 import { runExtendedVisualQa } from './server/qaAgent';
 import { runPreviewQaLoop, submitHumanQaFeedbackAndContinue } from './server/previewQaLoop';
 import { loadQaLessons } from './server/qaLessons';
+import {
+  acceptGeneratedPropInProject,
+  applyGeneratedPropToProject,
+  generateDeclarativeProp,
+} from './server/propGenerator';
 import { analyzeAndPlanProject, buildDeterministicShotPlan, runScriptResearch } from './server/research';
 import { analyzeStyleBibleFromUpload, createDefaultStyleBible } from './server/styleBible';
 import { createDefaultArtDirectionLock, deriveEnvironmentBlueprints } from './src/engine/scriptAnalysis';
@@ -992,6 +997,78 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
     }
   });
 
+  app.post('/api/projects/:id/props/generate', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const {
+        name,
+        description,
+        eraNotes,
+        category,
+        instruction,
+        attachToShotIndex,
+        forceRegenerate,
+      } = (req.body || {}) as {
+        name?: string;
+        description?: string;
+        eraNotes?: string;
+        category?: 'prop' | 'furniture' | 'vehicle' | 'structure' | 'foliage';
+        instruction?: string;
+        attachToShotIndex?: number;
+        forceRegenerate?: boolean;
+      };
+      if (!name || !String(name).trim()) {
+        return res.status(400).json({ error: 'Prop name is required.' });
+      }
+      const result = await generateDeclarativeProp({
+        name: String(name).trim(),
+        description: description?.trim(),
+        eraNotes: eraNotes?.trim() || proj.analysis?.eraLabel,
+        category,
+        instruction: instruction?.trim(),
+        artLock: proj.artDirectionLock || proj.shotPlan?.artDirectionLock,
+        forceRegenerate: Boolean(forceRegenerate),
+        variantSeed: forceRegenerate ? Date.now() : undefined,
+        project: proj,
+      });
+      const updated = applyGeneratedPropToProject(proj, result, {
+        attachToShotIndex:
+          typeof attachToShotIndex === 'number' && Number.isFinite(attachToShotIndex)
+            ? attachToShotIndex
+            : undefined,
+        instruction,
+      });
+      if (updated.render) updated.render.hasContactSheet = false;
+      await saveProject(updated);
+      res.json({
+        project: updated,
+        assetId: result.assetId,
+        cached: result.cached,
+        fallbackUsed: result.fallbackUsed,
+        budgetUsed: result.budgetUsed,
+        budgetLimit: result.budgetLimit,
+        modelUsed: result.modelUsed,
+        reason: result.reason,
+      });
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/props/:propId/accept', async (req, res) => {
+    try {
+      const proj = await getProject(paramId(req));
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const propId = String(req.params.propId);
+      const updated = await acceptGeneratedPropInProject(proj, propId);
+      await saveProject(updated);
+      res.json(updated);
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   app.post('/api/projects/:id/props/:propId/regenerate', async (req, res) => {
     try {
       const proj = await getProject(paramId(req));
@@ -1001,62 +1078,35 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       const baseProj = proj.propSpecs?.length
         ? proj
         : await analyzeAndPlanProject(proj, { skipRemoteResearch: true });
-      const idx = (baseProj.propSpecs || []).findIndex((p) => p.id === propId);
-      if (idx < 0 || !baseProj.propSpecs) {
+      const existing = (baseProj.propSpecs || []).find(
+        (p) => p.id === propId || p.assetId === propId || p.modelSpec?.id === propId
+      );
+      const modelMatch = !existing
+        ? (baseProj.shotPlan?.proceduralModels || []).find((m) => m.id === propId)
+        : undefined;
+      if (!existing && !modelMatch) {
         return res.status(404).json({ error: `Prop specification '${propId}' not found.` });
       }
-      const existing = baseProj.propSpecs[idx];
-      const nextDesc = instruction?.trim()
-        ? `${existing.visualDescription}. ${instruction.trim()}`
-        : existing.visualDescription;
-      const newModelSpec = synthesizeProceduralModel({
-        id: existing.modelSpec?.id || `model_${existing.id}`,
-        name: existing.name,
-        description: nextDesc,
-        eraNotes: existing.eraNotes,
-        artLock: baseProj.artDirectionLock,
+      const targetName = existing?.name || modelMatch!.name;
+      const targetDesc = existing?.visualDescription || modelMatch!.description;
+      const result = await generateDeclarativeProp({
+        name: targetName,
+        description: targetDesc,
+        eraNotes: existing?.eraNotes || modelMatch?.eraNotes || baseProj.analysis?.eraLabel,
+        category: modelMatch?.category,
+        instruction: instruction?.trim(),
+        artLock: baseProj.artDirectionLock || baseProj.shotPlan?.artDirectionLock,
+        forceRegenerate: true,
+        variantSeed: Date.now(),
+        project: baseProj,
       });
-      const updatedProp = {
-        ...existing,
-        representation: '3d_object' as const,
-        objectKind: 'custom_3d' as const,
-        visualDescription: nextDesc,
-        modelSpec: newModelSpec,
-      };
-      baseProj.propSpecs = baseProj.propSpecs.map((p, i) => (i === idx ? updatedProp : p));
-
-      if (baseProj.shotPlan) {
-        const modelMap = new Map<string, ReturnType<typeof harmonizeProceduralModel>>(
-          (baseProj.shotPlan.proceduralModels || []).map((m) => [m.id, m])
-        );
-        modelMap.set(newModelSpec.id, newModelSpec);
-        const propNameLower = existing.name.toLowerCase();
-        const nextShots = baseProj.shotPlan.shots.map((s) => ({
-          ...s,
-          sceneObjects: (s.sceneObjects || []).map((o) => {
-            const matches =
-              o.modelId === newModelSpec.id ||
-              o.modelSpec?.id === newModelSpec.id ||
-              (o.label && o.label.toLowerCase() === propNameLower);
-            if (!matches) return o;
-            return {
-              ...o,
-              kind: 'custom_3d' as const,
-              modelId: newModelSpec.id,
-              modelSpec: newModelSpec,
-            };
-          }),
-        }));
-        baseProj.shotPlan = {
-          ...baseProj.shotPlan,
-          proceduralModels: Array.from(modelMap.values()),
-          shots: nextShots,
-        };
-        baseProj.render.hasContactSheet = false;
-      }
-
-      await saveProject(baseProj);
-      res.json(baseProj);
+      const updated = applyGeneratedPropToProject(baseProj, result, {
+        existingPropId: existing?.id || modelMatch?.id,
+        instruction,
+      });
+      if (updated.render) updated.render.hasContactSheet = false;
+      await saveProject(updated);
+      res.json(updated);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     }
