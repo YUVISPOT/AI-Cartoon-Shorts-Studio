@@ -1450,20 +1450,40 @@ export function compileShotPlanFrameForShotIndex(
 
   // Pass current tracked actor target position & displacement so camera tracking honors followActorId without hijacking multi-actor authored shots
   const isTrackingMove = shot.cameraMovement === 'tracking' || shot.cameraMovement === 'track_side';
-  const followTarget = shot.followActorId
+  const isAerialShot =
+    shot.cameraMovement === 'aerial_reveal' ||
+    shot.shotType === 'high_angle';
+  const explicitFollowTarget = shot.followActorId
     ? resolvedPlacements.find((p) => p.resolvedId === shot.followActorId || p.act.characterId === shot.followActorId)
     : isTrackingMove && resolvedPlacements.length === 1
     ? resolvedPlacements.find((p) => p.travel.isMoving && p.travel.totalDist >= 0.4)
     : undefined;
-  const followTargetXZ: [number, number] | undefined = followTarget ? [followTarget.x, followTarget.z] : undefined;
-  const followDeltaXZ: [number, number] | undefined =
-    followTarget && followTarget.travel.totalDist >= 0.4
-      ? [followTarget.x - followTarget.travel.startX, followTarget.z - followTarget.travel.startZ]
-      : undefined;
   const authoredLookSpan = Math.hypot(
     shot.camEndLook[0] - shot.camStartLook[0],
     shot.camEndLook[2] - shot.camStartLook[2]
   );
+  const movingPrimaryTarget =
+    !explicitFollowTarget &&
+    !isAerialShot &&
+    shot.cameraMovement !== 'static' &&
+    authoredLookSpan >= 0.35
+      ? (() => {
+          const focal =
+            (shot.speakerId
+              ? resolvedPlacements.find((p) => p.resolvedId === shot.speakerId || p.act.characterId === shot.speakerId)
+              : undefined) || resolvedPlacements[0];
+          return focal && focal.travel.isMoving && focal.travel.totalDist >= 0.4 ? focal : undefined;
+        })()
+      : undefined;
+  const followTarget = explicitFollowTarget || movingPrimaryTarget;
+  const followTargetXZ: [number, number] | undefined = followTarget ? [followTarget.x, followTarget.z] : undefined;
+  const followDeltaXZ: [number, number] | undefined =
+    explicitFollowTarget && explicitFollowTarget.travel.totalDist >= 0.4
+      ? [
+          explicitFollowTarget.x - explicitFollowTarget.travel.startX,
+          explicitFollowTarget.z - explicitFollowTarget.travel.startZ,
+        ]
+      : undefined;
   const singleWalker =
     !followTarget &&
     shot.cameraMovement !== 'static' &&

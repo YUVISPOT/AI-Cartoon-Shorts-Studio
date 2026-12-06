@@ -693,11 +693,20 @@ export function computeShotCameraPose(params: {
 
   const cam = camKeys(keys, frame);
 
-  // Track followActorId / active tracking subject without double-counting authored look travel
+  // Track followActorId / active tracking subject without cancelling authored multi-point camera sweeps
   if (mv !== 'static' && (followTargetXZ || followOffset)) {
     const hasExplicitFollow = Boolean(shot.followActorId) || mv === 'tracking' || mv === 'track_side';
+    const authoredLookSpan = Math.hypot(
+      shot.camEndLook[0] - shot.camStartLook[0],
+      shot.camEndLook[2] - shot.camStartLook[2]
+    );
+    const authoredPosSpan = Math.hypot(
+      shot.camEndPos[0] - shot.camStartPos[0],
+      shot.camEndPos[2] - shot.camStartPos[2]
+    );
+    const hasSynchronizedAuthoredSweep = authoredLookSpan >= 0.5 && authoredPosSpan >= 0.5;
     if (followTargetXZ && hasExplicitFollow) {
-      const targetGain = shot.followActorId ? 0.92 : 0.72;
+      const targetGain = shot.followActorId ? 0.92 : 0.78;
       const errX = followTargetXZ[0] - cam.look[0];
       const errZ = followTargetXZ[1] - cam.look[2];
       cam.look = [
@@ -705,7 +714,7 @@ export function computeShotCameraPose(params: {
         cam.look[1],
         cam.look[2] + errZ * targetGain,
       ];
-      if (followDeltaXZ) {
+      if (followDeltaXZ && !hasSynchronizedAuthoredSweep) {
         const keyPosDeltaX = cam.pos[0] - shot.camStartPos[0];
         const keyPosDeltaZ = cam.pos[2] - shot.camStartPos[2];
         const desiredPosDeltaX = followDeltaXZ[0] * (shot.followActorId ? 0.92 : 0.75);
@@ -718,19 +727,21 @@ export function computeShotCameraPose(params: {
             : cam.pos[0] + resPosX;
         cam.pos = [clampedX, cam.pos[1], cam.pos[2] + resPosZ];
       }
+    } else if (followTargetXZ) {
+      // Keep non-static moving-actor shots aimed at the actor so ease-in curves don't lag behind walkers
+      const errX = followTargetXZ[0] - cam.look[0];
+      const errZ = followTargetXZ[1] - cam.look[2];
+      cam.look = [
+        cam.look[0] + errX * 0.82,
+        cam.look[1],
+        cam.look[2] + errZ * 0.82,
+      ];
     } else if (followOffset) {
       cam.look = [
         cam.look[0] + followOffset[0],
         cam.look[1] + followOffset[1],
         cam.look[2] + followOffset[2],
       ];
-      if (hasExplicitFollow) {
-        cam.pos = [
-          cam.pos[0] + followOffset[0] * 0.85,
-          cam.pos[1] + followOffset[1] * 0.4,
-          cam.pos[2] + followOffset[2] * 0.85,
-        ];
-      }
     }
   }
 
@@ -804,14 +815,14 @@ export function computeShotCameraPose(params: {
         (shot.actors || []).some((act) => act.action === 'shock' || act.action === 'celebrate'));
 
     // When framing constraints limit inward push-in, add a bounded orbital parallax float
-    // (starts at exact 0 offset on frame a, max deviation ~1.3% of baseDist) so framing/horizon stay faithful
+    // (starts at exact 0 offset on frame a; applies equal Y lift to cam.look so horizon pitch never dips)
     if (authoredPerFrame < 0.0040 && residualPushPerFrame < targetPosPerFrame * 0.7) {
       const neededSpeed = Math.max(0.0015, targetPosPerFrame - residualPushPerFrame);
       const omega = 0.14;
       const radius = (neededSpeed / omega) * baseDist;
       const theta = (frame - a) * omega;
       const offX = radius * Math.sin(theta);
-      const offY = radius * (1 - Math.cos(theta));
+      const offY = radius * (1 - Math.cos(theta)) * 0.65;
       cam.pos = [cam.pos[0] + offX, cam.pos[1] + offY, cam.pos[2]];
       cam.look = [cam.look[0] + offX * 0.55, cam.look[1] + offY * 0.55, cam.look[2]];
     }
@@ -837,6 +848,22 @@ export function computeShotCameraPose(params: {
     const h = groundAt(cam.pos[0] + dx, cam.pos[2] + dz, terrP, biome);
     if (h > camGround) camGround = h;
   }
-  cam.pos = [cam.pos[0], Math.max(cam.pos[1] + breathY, camGround + 0.72), cam.pos[2]];
+  const isCloseupShot = shot.shotType === 'closeup' || shot.shotType === 'extreme_closeup';
+  const startAuthoredClear = shot.camStartPos[1] - groundAt(shot.camStartPos[0], shot.camStartPos[2], terrP, biome);
+  const endAuthoredClear = shot.camEndPos[1] - groundAt(shot.camEndPos[0], shot.camEndPos[2], terrP, biome);
+  const minGroundClear = isCloseupShot && startAuthoredClear >= 0.38 && endAuthoredClear >= 0.38 ? 0.42 : 0.72;
+  const isIntentionalHighAngle =
+    shot.shotType === 'high_angle' ||
+    mv === 'aerial_reveal' ||
+    shot.camStartPos[1] > shot.camStartLook[1] + 0.15;
+  const pitchMarginBefore = cam.look[1] - cam.pos[1];
+  const terrainLift = Math.max(0, camGround + minGroundClear - (cam.pos[1] + breathY));
+  const nextCamY = cam.pos[1] + breathY + terrainLift;
+  const nextLookY =
+    !isIntentionalHighAngle && mv !== 'static' && terrainLift > 0 && pitchMarginBefore > 0
+      ? Math.max(cam.look[1], nextCamY + Math.min(0.14, Math.max(0.035, pitchMarginBefore * 0.72)))
+      : cam.look[1];
+  cam.pos = [cam.pos[0], nextCamY, cam.pos[2]];
+  cam.look = [cam.look[0], nextLookY, cam.look[2]];
   return cam;
 }

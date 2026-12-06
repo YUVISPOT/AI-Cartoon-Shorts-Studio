@@ -715,7 +715,7 @@ export async function runProjectFrameReview(projectId: string): Promise<{
         i.code === 'CAMERA_STATIC_HOLD'
     )
   ) {
-    project.shotPlan = autoRepairPlanIssues(project.shotPlan, report);
+    project.shotPlan = autoRepairPlanIssues(project.shotPlan, report, project.timing);
     report = reviewShotPlanFrames(project.shotPlan, project.timing);
   }
   const remainingErrors = report.issues.filter((i) => i.severity === 'error');

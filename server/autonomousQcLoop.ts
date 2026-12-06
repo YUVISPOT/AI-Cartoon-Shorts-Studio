@@ -317,7 +317,7 @@ async function applySubsystemRepairsForScenes(params: {
       issues: review.issues.filter((ri) => affectedIndices.has(ri.shotIndex)),
     };
     if (filteredReview.issues.length > 0) {
-      project.shotPlan = autoRepairPlanIssues(project.shotPlan, filteredReview);
+      project.shotPlan = autoRepairPlanIssues(project.shotPlan, filteredReview, project.timing);
     }
     // Also fix frozen static scenes or head cutoffs if flagged by Gemini
     for (const task of animOrCamTasks) {

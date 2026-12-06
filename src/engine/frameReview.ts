@@ -8,7 +8,7 @@ import {
 } from './sceneValidation';
 import { compileShotPlanFrameForShotIndex } from './storyCompiler';
 import { groundAt } from './terrain';
-import { enforceShotCameraFraming } from './cameraDirector';
+import { enforceShotCameraFraming, measureShotHorizonAndWall } from './cameraDirector';
 import { validateCameraFraming, validateCameraMotion } from './qcValidators';
 
 export interface FrameReviewIssue {
@@ -412,10 +412,14 @@ export function reviewShotPlanFrames(
 }
 
 /**
- * Safely repairs fixable camera clipping / frozen camera issues returned by reviewShotPlanFrames
- * without mutating MountainManDemo or breaking pinned action framing.
+ * Safely repairs fixable camera clipping / framing / frozen camera issues returned by reviewShotPlanFrames
+ * without mutating MountainManDemo, narration text, or shot timing.
  */
-export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport): ShotPlan {
+export function autoRepairPlanIssues(
+  plan: ShotPlan,
+  report: FrameReviewReport,
+  timing?: TimingSummary | null
+): ShotPlan {
   if (!report.issues.length) return plan;
 
   const isFramingIssueCode = (code: FrameReviewIssue['code']) =>
@@ -432,31 +436,65 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
   const applySingleRepairPass = (
     currentPlan: ShotPlan,
     currentReport: FrameReviewReport,
-    allowDiversify: boolean
+    allowDiversify: boolean,
+    forceReframe: boolean
   ): { nextPlan: ShotPlan; passChanged: boolean } => {
     const shots = currentPlan.shots.map((s) => ({ ...s }));
     const enforcedThisPass = new Set<number>();
     let passChanged = false;
+
+    const codesByShot = new Map<number, Set<FrameReviewIssue['code']>>();
+    for (const iss of currentReport.issues) {
+      let set = codesByShot.get(iss.shotIndex);
+      if (!set) {
+        set = new Set();
+        codesByShot.set(iss.shotIndex, set);
+      }
+      set.add(iss.code);
+    }
 
     for (const issue of currentReport.issues) {
       const shot = shots[issue.shotIndex];
       if (!shot) continue;
       const biome = shot.environment || currentPlan.biome || 'town_square';
       const terrP = shot.terrainProgress ?? 0;
+      const isAerialOrHigh =
+        shot.cameraMovement === 'aerial_reveal' ||
+        shot.shotType === 'high_angle' ||
+        (shot.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
 
       if (!currentPlan.usesMountainManDemo && issue.code === 'TERRAIN_CLIPPING') {
         const g0 = groundAt(shot.camStartPos[0], shot.camStartPos[2], terrP, biome);
         const g1 = groundAt(shot.camEndPos[0], shot.camEndPos[2], terrP, biome);
-        shot.camStartPos = [
-          shot.camStartPos[0],
-          Math.max(shot.camStartPos[1], g0 + 1.05),
-          shot.camStartPos[2],
-        ];
-        shot.camEndPos = [
-          shot.camEndPos[0],
-          Math.max(shot.camEndPos[1], g1 + 1.05),
-          shot.camEndPos[2],
-        ];
+        const nextStartY = Math.max(shot.camStartPos[1], g0 + 1.05);
+        const nextEndY = Math.max(shot.camEndPos[1], g1 + 1.05);
+        shot.camStartPos = [shot.camStartPos[0], nextStartY, shot.camStartPos[2]];
+        shot.camEndPos = [shot.camEndPos[0], nextEndY, shot.camEndPos[2]];
+        if (!isAerialOrHigh) {
+          shot.camStartLook = [
+            shot.camStartLook[0],
+            Math.max(shot.camStartLook[1], nextStartY + 0.16),
+            shot.camStartLook[2],
+          ];
+          shot.camEndLook = [
+            shot.camEndLook[0],
+            Math.max(shot.camEndLook[1], nextEndY + 0.16),
+            shot.camEndLook[2],
+          ];
+        }
+        if (shot.camVia) {
+          const gVia = groundAt(shot.camVia[0], shot.camVia[2], terrP, biome);
+          const nextViaY = Math.max(shot.camVia[1], gVia + 0.75);
+          shot.camVia = [shot.camVia[0], nextViaY, shot.camVia[2]];
+          if (!isAerialOrHigh) {
+            const midLookY = (shot.camStartLook[1] + shot.camEndLook[1]) * 0.5;
+            if (midLookY < nextViaY + 0.16) {
+              const lift = nextViaY + 0.16 - midLookY;
+              shot.camStartLook = [shot.camStartLook[0], shot.camStartLook[1] + lift, shot.camStartLook[2]];
+              shot.camEndLook = [shot.camEndLook[0], shot.camEndLook[1] + lift, shot.camEndLook[2]];
+            }
+          }
+        }
         passChanged = true;
       } else if (
         !currentPlan.usesMountainManDemo &&
@@ -471,14 +509,14 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
         if (shot.cameraMovement === 'static' || issue.code === 'FROZEN_SHOT') {
           shot.cameraMovement = 'push_in';
         }
-        shot.camEndPos = [
-          shot.camStartLook[0] + dx * pushFactor,
-          Math.max(
-            groundAt(shot.camStartLook[0] + dx * pushFactor, shot.camStartLook[2] + dz * pushFactor, terrP, biome) + 0.65,
-            shot.camStartLook[1] + dy * 0.9
-          ),
-          shot.camStartLook[2] + dz * pushFactor,
-        ];
+        const nextEndX = shot.camStartLook[0] + dx * pushFactor;
+        const nextEndZ = shot.camStartLook[2] + dz * pushFactor;
+        const gEnd = groundAt(nextEndX, nextEndZ, terrP, biome);
+        const nextEndY = Math.max(gEnd + 0.65, shot.camStartLook[1] + dy * 0.9);
+        shot.camEndPos = [nextEndX, nextEndY, nextEndZ];
+        if (!isAerialOrHigh && shot.camEndLook[1] < nextEndY + 0.16) {
+          shot.camEndLook = [shot.camEndLook[0], nextEndY + 0.16, shot.camEndLook[2]];
+        }
         shot.fovEnd = Math.min(shot.fovEnd || shot.fovStart || 40, (shot.fovStart || 40) - 3);
         passChanged = true;
       } else if (
@@ -492,6 +530,7 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
         passChanged = true;
       } else if (isFramingIssueCode(issue.code) && !enforcedThisPass.has(issue.shotIndex)) {
         enforcedThisPass.add(issue.shotIndex);
+        const shotCodes = codesByShot.get(issue.shotIndex) || new Set();
         const directed = enforceShotCameraFraming({
           shot,
           characters: currentPlan.characters || [],
@@ -499,6 +538,7 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
           terrP,
           dialogue: currentPlan.dialogue,
           fps: currentPlan.fps || 30,
+          forceReframe,
         });
         if (directed.shotType !== shot.shotType) {
           shot.shotType = directed.shotType;
@@ -512,7 +552,9 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
         shot.camEndLook = directed.camEndLook;
         shot.fovStart = directed.fovStart;
         shot.fovEnd = directed.fovEnd;
-        if (shot.camVia) {
+        if (directed.camVia) {
+          shot.camVia = directed.camVia;
+        } else if (shot.camVia) {
           const midX = (directed.camStartPos[0] + directed.camEndPos[0]) * 0.5;
           const midY = (directed.camStartPos[1] + directed.camEndPos[1]) * 0.5;
           const midZ = (directed.camStartPos[2] + directed.camEndPos[2]) * 0.5;
@@ -520,14 +562,107 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
           const lateral = Math.max(-0.55, Math.min(0.55, shot.camVia[0] - midX));
           const safeX = biome === 'historic_street' ? Math.max(-5.5, Math.min(5.5, midX + lateral)) : midX + lateral;
           const gVia = groundAt(safeX, midZ, terrP, biome);
-          const safeY = Math.max(gVia + 0.45, Math.min(midY, midLookY - 0.05));
-          shot.camVia = [
-            Number(safeX.toFixed(2)),
-            Number(safeY.toFixed(2)),
-            Number(midZ.toFixed(2)),
-          ];
+          const safeY = Math.max(gVia + 0.55, Math.min(midY, midLookY - 0.14));
+          if (!isAerialOrHigh && safeY > midLookY - 0.14) {
+            delete shot.camVia;
+          } else {
+            shot.camVia = [
+              Number(safeX.toFixed(2)),
+              Number(safeY.toFixed(2)),
+              Number(midZ.toFixed(2)),
+            ];
+          }
         }
         if (directed.actors) shot.actors = directed.actors;
+
+        // Targeted fallbacks when a shot still fails framing/horizon/OOF/caption on retry passes
+        if (forceReframe && !currentPlan.usesMountainManDemo) {
+          if (shotCodes.has('SUBJECT_OUT_OF_FRAME') || shotCodes.has('SUBJECT_NOT_IN_MIDDLE_THIRD')) {
+            if (!shot.followActorId && (directed.focusSubjectId || shot.actors[0]?.characterId)) {
+              shot.followActorId = directed.focusSubjectId || shot.actors[0].characterId;
+            }
+            if (shot.cameraMovement === 'dolly_smooth' || shot.cameraMovement === 'pan_orbit') {
+              shot.cameraMovement = 'tracking';
+            }
+            if (shotCodes.has('SUBJECT_OUT_OF_FRAME')) {
+              delete shot.camVia;
+              shot.fovStart = Math.min(54, (shot.fovStart || 40) + 4);
+              shot.fovEnd = Math.min(54, (shot.fovEnd || 40) + 4);
+            }
+          }
+
+          if (shotCodes.has('CAPTION_OVERLAPS_CHARACTER')) {
+            const scaleDist = (pos: [number, number, number], look: [number, number, number], mult: number): [number, number, number] => {
+              const nx = look[0] + (pos[0] - look[0]) * mult;
+              const nz = look[2] + (pos[2] - look[2]) * mult;
+              const g = groundAt(nx, nz, terrP, biome);
+              return [
+                Number(nx.toFixed(2)),
+                Number(Math.max(pos[1], g + 0.72).toFixed(2)),
+                Number(nz.toFixed(2)),
+              ];
+            };
+            shot.camStartPos = scaleDist(shot.camStartPos, shot.camStartLook, 1.24);
+            shot.camEndPos = scaleDist(shot.camEndPos, shot.camEndLook, 1.24);
+            shot.fovStart = Math.min(54, Math.max(shot.fovStart || 42, 48));
+            shot.fovEnd = Math.min(54, Math.max(shot.fovEnd || 42, 48));
+            if (!isAerialOrHigh) {
+              shot.camStartLook = [
+                shot.camStartLook[0],
+                Math.max(shot.camStartLook[1], shot.camStartPos[1] + 0.16),
+                shot.camStartLook[2],
+              ];
+              shot.camEndLook = [
+                shot.camEndLook[0],
+                Math.max(shot.camEndLook[1], shot.camEndPos[1] + 0.16),
+                shot.camEndLook[2],
+              ];
+            }
+          }
+
+          if (shotCodes.has('HORIZON_OUT_OF_LOWER_HALF') && !isAerialOrHigh) {
+            const tempPlan: ShotPlan = { ...currentPlan, shots };
+            const sF = Math.max(0, shot.startFrame);
+            const eF = Math.max(sF + 1, shot.endFrame - 1);
+            const sampleFs = [sF, Math.round(sF + (eF - sF) * 0.25), Math.round(sF + (eF - sF) * 0.5), Math.round(sF + (eF - sF) * 0.75), eF];
+            let maxDeficit = 0;
+            for (const f of sampleFs) {
+              const st = compileShotPlanFrameForShotIndex(tempPlan, issue.shotIndex, f, timing);
+              const focusAct = st.actors.find((a) => a.visible !== false);
+              const fGy = focusAct
+                ? groundAt(focusAct.pos[0], focusAct.pos[1], terrP, biome)
+                : groundAt(st.cam.look[0], st.cam.look[2], terrP, biome);
+              const hm = measureShotHorizonAndWall({
+                camPos: st.cam.pos,
+                camLook: st.cam.look,
+                fovDeg: st.cam.fov,
+                aspect: 9 / 16,
+                biome,
+                terrP,
+                focusGroundY: fGy,
+                sceneObjects: st.sceneObjects || shot.sceneObjects,
+              });
+              if (hm.horizonScreenY < 0.51) {
+                const neededPitch = Math.max(0.22, st.cam.pos[1] - st.cam.look[1] + 0.22);
+                maxDeficit = Math.max(maxDeficit, neededPitch);
+              }
+            }
+            if (maxDeficit > 0) {
+              delete shot.camVia;
+              shot.camStartLook = [
+                shot.camStartLook[0],
+                Number((shot.camStartLook[1] + maxDeficit).toFixed(2)),
+                shot.camStartLook[2],
+              ];
+              shot.camEndLook = [
+                shot.camEndLook[0],
+                Number((shot.camEndLook[1] + maxDeficit).toFixed(2)),
+                shot.camEndLook[2],
+              ];
+            }
+          }
+        }
+
         shots[issue.shotIndex] = resolveSceneObjectsForShotFraming(shot, currentPlan.characters || [], biome);
         passChanged = true;
       }
@@ -545,29 +680,32 @@ export function autoRepairPlanIssues(plan: ShotPlan, report: FrameReviewReport):
     };
   };
 
-  const first = applySingleRepairPass(plan, report, true);
-  if (!first.passChanged || plan.usesMountainManDemo) {
-    return first.nextPlan;
+  let workingPlan = plan;
+  let workingReport = report;
+  for (let pass = 0; pass < 3; pass++) {
+    const res = applySingleRepairPass(workingPlan, workingReport, pass === 0, pass > 0);
+    if (!res.passChanged || workingPlan.usesMountainManDemo) {
+      return res.nextPlan;
+    }
+    workingPlan = res.nextPlan;
+    workingReport = reviewShotPlanFrames(workingPlan, timing ?? null);
+    const remainingFixable = workingReport.issues.some(
+      (i) =>
+        isFramingIssueCode(i.code) ||
+        i.code === 'TERRAIN_CLIPPING' ||
+        i.code === 'FROZEN_SHOT' ||
+        i.code === 'INSUFFICIENT_CAMERA_MOTION' ||
+        i.code === 'CAMERA_STATIC_HOLD' ||
+        i.code === 'OBJECT_OCCLUDES_ACTOR' ||
+        i.code === 'GENERIC_NEWSPAPER_HEADLINE' ||
+        i.code === 'LANDMARK_BEHIND_HEAD'
+    );
+    if (!remainingFixable) {
+      return workingPlan;
+    }
   }
 
-  // Convergence pass: if diversification or compound errors leave any framing/motion errors, re-review and refine once
-  const verifyReport = reviewShotPlanFrames(first.nextPlan, null);
-  const remainingFixable = verifyReport.issues.some(
-    (i) =>
-      isFramingIssueCode(i.code) ||
-      i.code === 'TERRAIN_CLIPPING' ||
-      i.code === 'FROZEN_SHOT' ||
-      i.code === 'INSUFFICIENT_CAMERA_MOTION' ||
-      i.code === 'CAMERA_STATIC_HOLD' ||
-      i.code === 'OBJECT_OCCLUDES_ACTOR' ||
-      i.code === 'GENERIC_NEWSPAPER_HEADLINE' ||
-      i.code === 'LANDMARK_BEHIND_HEAD'
-  );
-  if (!remainingFixable) {
-    return first.nextPlan;
-  }
-
-  return applySingleRepairPass(first.nextPlan, verifyReport, false).nextPlan;
+  return workingPlan;
 }
 
 export function formatRenderedPixelQaSummary(

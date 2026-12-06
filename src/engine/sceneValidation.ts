@@ -2142,6 +2142,7 @@ export function diversifyPlanCameras(
             : cur.cameraAngle,
         camStartPos: nextStartPos,
         camStartLook: enforced.camStartLook,
+        ...(enforced.camVia ? { camVia: enforced.camVia } : {}),
         camEndPos: nextEndPos,
         camEndLook: enforced.camEndLook,
         fovStart: enforced.fovStart,
@@ -2161,16 +2162,42 @@ export function diversifyPlanCameras(
       const midLookZ = (cur.camStartLook[2] + cur.camEndLook[2]) * 0.5;
       const baseD = Math.hypot(midX - midLookX, midZ - midLookZ) || 1;
       const lateralOffset = arcSign * Math.min(0.65, baseD * 0.14);
-      const safeViaX =
+      const candX =
         biome === 'historic_street'
           ? Math.max(-5.5, Math.min(5.5, midX + lateralOffset))
           : midX + lateralOffset;
-      const gVia = groundAt(safeViaX, midZ, cur.terrainProgress ?? 0, biome);
-      const rawViaY =
-        cur.cameraMovement === 'aerial_reveal'
-          ? midY + 1.0
-          : Math.min(midY, midLookY - 0.05);
-      const safeViaY = Math.max(gVia + 0.45, rawViaY);
+      const altX =
+        biome === 'historic_street'
+          ? Math.max(-5.5, Math.min(5.5, midX - lateralOffset))
+          : midX - lateralOffset;
+      const gCand = groundAt(candX, midZ, cur.terrainProgress ?? 0, biome);
+      const gAlt = groundAt(altX, midZ, cur.terrainProgress ?? 0, biome);
+      const safeViaX = gAlt + 0.15 < gCand ? altX : candX;
+      const gVia = Math.min(gCand, gAlt + 0.15 < gCand ? gAlt : gCand);
+      const isAerialOrHigh =
+        cur.cameraMovement === 'aerial_reveal' ||
+        cur.shotType === 'high_angle' ||
+        (cur.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
+      const rawViaY = isAerialOrHigh
+        ? midY + 1.0
+        : Math.min(midY, midLookY - 0.14);
+      const safeViaY = Math.max(gVia + 0.55, rawViaY);
+      if (!isAerialOrHigh && safeViaY > midLookY - 0.14) {
+        const lift = safeViaY + 0.14 - midLookY;
+        cur = {
+          ...cur,
+          camStartLook: [
+            cur.camStartLook[0],
+            Number((cur.camStartLook[1] + lift).toFixed(2)),
+            cur.camStartLook[2],
+          ],
+          camEndLook: [
+            cur.camEndLook[0],
+            Number((cur.camEndLook[1] + lift).toFixed(2)),
+            cur.camEndLook[2],
+          ],
+        };
+      }
       cur = {
         ...cur,
         camVia: [

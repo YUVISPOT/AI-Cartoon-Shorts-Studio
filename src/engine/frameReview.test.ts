@@ -138,3 +138,161 @@ test('frameReview flags near-identical consecutive camera scales as REPETITIVE_F
   const report2 = reviewShotPlanFrames(repaired, null);
   assert.equal(report2.issues.some((i) => i.code === 'REPETITIVE_FRAMING'), false);
 });
+
+test('autoRepairPlanIssues resolves HORIZON_OUT_OF_LOWER_HALF across hilly mountain terrain, TERRAIN_CLIPPING, and actorless shots', () => {
+  const mm = createMountainManDemoProject();
+  const baseChar = mm.shotPlan!.characters[0];
+  const plan = {
+    ...structuredClone(mm.shotPlan!),
+    usesMountainManDemo: false,
+    biome: 'mountain_village' as const,
+    shots: [
+      {
+        ...structuredClone(mm.shotPlan!.shots[0]),
+        id: 'hill_horizon_actor',
+        index: 0,
+        startFrame: 0,
+        endFrame: 90,
+        narration: 'Across the steep mountain pass the lone traveler presses on.',
+        environment: 'mountain_village' as const,
+        shotType: 'medium' as const,
+        cameraMovement: 'push_in' as const,
+        camStartPos: [0, 3.2, 8.5] as [number, number, number],
+        camStartLook: [0, 0.8, 0] as [number, number, number],
+        camEndPos: [0, 3.0, 7.2] as [number, number, number],
+        camEndLook: [0, 0.7, 0] as [number, number, number],
+        crowds: undefined,
+        sceneObjects: undefined,
+        visualAnalysis: undefined,
+        actors: [{ characterId: baseChar.id, view: 'front' as const, x: 0, z: 0, mode: 'stand' as const, expression: 'calm' as const }],
+      },
+      {
+        ...structuredClone(mm.shotPlan!.shots[1]),
+        id: 'hill_horizon_actorless',
+        index: 1,
+        startFrame: 90,
+        endFrame: 180,
+        narration: 'Silence settles over the ridge.',
+        environment: 'mountain_village' as const,
+        shotType: 'wide' as const,
+        cameraMovement: 'pan' as const,
+        camStartPos: [-3, -2, 12] as [number, number, number],
+        camStartLook: [0, 1.0, 0] as [number, number, number],
+        camEndPos: [3, -2, 12] as [number, number, number],
+        camEndLook: [0, 1.0, 0] as [number, number, number],
+        crowds: undefined,
+        sceneObjects: undefined,
+        visualAnalysis: undefined,
+        actors: [],
+      },
+    ],
+  };
+
+  const before = reviewShotPlanFrames(plan, null);
+  assert.ok(before.issues.some((i) => i.code === 'HORIZON_OUT_OF_LOWER_HALF' || i.code === 'TERRAIN_CLIPPING'));
+
+  const repaired = autoRepairPlanIssues(plan, before, null);
+  const after = reviewShotPlanFrames(repaired, null);
+  const afterErrors = after.issues.filter((i) => i.severity === 'error');
+  assert.equal(afterErrors.length, 0, afterErrors.map((i) => `shot ${i.shotIndex}:${i.code}:${i.message}`).join(' | '));
+  // Narration and timing must never be modified
+  assert.equal(repaired.shots[0].narration, plan.shots[0].narration);
+  assert.equal(repaired.shots[0].startFrame, 0);
+  assert.equal(repaired.shots[0].endFrame, 90);
+});
+
+test('autoRepairPlanIssues resolves SUBJECT_OUT_OF_FRAME on wide chord-arc sweeps and dolly_smooth walkers', () => {
+  const mm = createMountainManDemoProject();
+  const baseChar = mm.shotPlan!.characters[0];
+  const plan = {
+    ...structuredClone(mm.shotPlan!),
+    usesMountainManDemo: false,
+    biome: 'town_square' as const,
+    shots: [
+      {
+        ...structuredClone(mm.shotPlan!.shots[0]),
+        id: 'chord_oof_walk',
+        index: 0,
+        startFrame: 0,
+        endFrame: 120,
+        narration: 'He crosses the cobblestone square without looking back.',
+        environment: 'town_square' as const,
+        shotType: 'medium' as const,
+        cameraMovement: 'dolly_smooth' as const,
+        camStartPos: [-5.5, 1.2, 5.5] as [number, number, number],
+        camStartLook: [-3.5, 1.4, 0] as [number, number, number],
+        camEndPos: [5.5, 1.2, 5.5] as [number, number, number],
+        camEndLook: [3.5, 1.4, 0] as [number, number, number],
+        fovStart: 38,
+        fovEnd: 38,
+        crowds: undefined,
+        sceneObjects: undefined,
+        visualAnalysis: undefined,
+        actors: [
+          {
+            characterId: baseChar.id,
+            view: 'side' as const,
+            x: -3.5,
+            z: 0,
+            moveToX: 3.5,
+            moveToZ: 0,
+            mode: 'walk' as const,
+            action: 'walk' as const,
+            expression: 'calm' as const,
+          },
+        ],
+      },
+    ],
+  };
+
+  const before = reviewShotPlanFrames(plan, null);
+  const repaired = autoRepairPlanIssues(plan, before, null);
+  const after = reviewShotPlanFrames(repaired, null);
+  const afterErrors = after.issues.filter((i) => i.severity === 'error');
+  assert.equal(afterErrors.length, 0, afterErrors.map((i) => `shot ${i.shotIndex}:${i.code}:${i.message}`).join(' | '));
+});
+
+test('autoRepairPlanIssues resolves CAPTION_OVERLAPS_CHARACTER on narrated tight framing without editing narration', () => {
+  const mm = createMountainManDemoProject();
+  const baseChar = mm.shotPlan!.characters[0];
+  const originalNarration = 'Every single line spoken over this scene must clear the subtitle safe zones cleanly.';
+  const plan = {
+    ...structuredClone(mm.shotPlan!),
+    usesMountainManDemo: false,
+    biome: 'town_square' as const,
+    shots: [
+      {
+        ...structuredClone(mm.shotPlan!.shots[0]),
+        id: 'caption_overlap_tight',
+        index: 0,
+        startFrame: 0,
+        endFrame: 90,
+        narration: originalNarration,
+        environment: 'town_square' as const,
+        shotType: 'closeup' as const,
+        cameraMovement: 'push_in' as const,
+        camStartPos: [0, 1.35, 1.45] as [number, number, number],
+        camStartLook: [0, 1.45, 0] as [number, number, number],
+        camEndPos: [0, 1.35, 1.38] as [number, number, number],
+        camEndLook: [0, 1.45, 0] as [number, number, number],
+        fovStart: 30,
+        fovEnd: 28,
+        crowds: undefined,
+        sceneObjects: undefined,
+        visualAnalysis: undefined,
+        actors: [{ characterId: baseChar.id, view: 'front' as const, x: 0, z: 0, mode: 'stand' as const, expression: 'calm' as const }],
+      },
+    ],
+  };
+
+  const before = reviewShotPlanFrames(plan, null);
+  assert.ok(before.issues.some((i) => i.code === 'CAPTION_OVERLAPS_CHARACTER'));
+
+  const repaired = autoRepairPlanIssues(plan, before, null);
+  const after = reviewShotPlanFrames(repaired, null);
+  const afterErrors = after.issues.filter((i) => i.severity === 'error');
+  assert.equal(afterErrors.length, 0, afterErrors.map((i) => `shot ${i.shotIndex}:${i.code}:${i.message}`).join(' | '));
+  assert.equal(repaired.shots[0].narration, originalNarration);
+  assert.equal(repaired.shots[0].startFrame, 0);
+  assert.equal(repaired.shots[0].endFrame, 90);
+});
