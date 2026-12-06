@@ -40,8 +40,15 @@ import {
 } from './storage';
 
 export interface PreviewQaVersionAdapter {
-  snapshot(label: string, note?: string): Promise<string>;
+  snapshot(label: string, note?: string, planSnapshot?: ShotPlan): Promise<string>;
   restore(versionId: string): Promise<ShotPlan>;
+  setCurrentPlan?(plan: ShotPlan): void;
+}
+
+export interface MemoryVersionAdapter extends PreviewQaVersionAdapter {
+  setCurrentPlan(plan: ShotPlan): void;
+  getStoredPlan(versionId: string): ShotPlan | undefined;
+  listVersionIds(): string[];
 }
 
 export type PreviewSampleFn = (
@@ -72,6 +79,8 @@ export interface PreviewQaLoopResult {
   layerA: LayerADeterministicReport;
   layerB: LayerBReviewResult;
   tableText: string;
+  openIssuesSummary: string[];
+  nextStepPrompt?: string;
 }
 
 function cloneJson<T>(v: T): T {
@@ -117,20 +126,63 @@ function createDiskVersionAdapter(projectId: string): PreviewQaVersionAdapter {
   };
 }
 
-function createMemoryVersionAdapter(initialPlan: ShotPlan): PreviewQaVersionAdapter {
+export function formatOpenIssuesSummary(
+  issues: ReadonlyArray<PreviewQaIssue>,
+  plan?: ShotPlan | null
+): string[] {
+  return issues.map((issue) => {
+    const shotTitle = plan?.shots?.[issue.shotIndex]?.title;
+    const shotLabel = shotTitle
+      ? `Shot #${issue.shotIndex + 1} ("${shotTitle}")`
+      : `Shot #${issue.shotIndex + 1}`;
+    return `${shotLabel} [${issue.severity.toUpperCase()} · ${issue.code}]: ${issue.evidence}`;
+  });
+}
+
+function createMemoryVersionAdapter(
+  initialPlanOrGetter: ShotPlan | (() => ShotPlan)
+): MemoryVersionAdapter {
   const store = new Map<string, ShotPlan>();
   let seq = 0;
-  store.set('mem-0', cloneJson(initialPlan));
+  const readInitial = () =>
+    typeof initialPlanOrGetter === 'function' ? initialPlanOrGetter() : initialPlanOrGetter;
+  let explicitPlan: ShotPlan | null = null;
+  let hasExplicitPlan = false;
+  store.set('mem-0', cloneJson(readInitial()));
+
   return {
-    async snapshot(_label: string): Promise<string> {
+    setCurrentPlan(plan: ShotPlan): void {
+      explicitPlan = cloneJson(plan);
+      hasExplicitPlan = true;
+    },
+    getStoredPlan(versionId: string): ShotPlan | undefined {
+      const found = store.get(versionId);
+      return found ? cloneJson(found) : undefined;
+    },
+    listVersionIds(): string[] {
+      return Array.from(store.keys());
+    },
+    async snapshot(_label: string, _note?: string, planSnapshot?: ShotPlan): Promise<string> {
       const id = `mem-${++seq}`;
-      // Note: caller writes currentPlan snapshot via update helper OR captures via closure if needed
+      const source = planSnapshot
+        ? planSnapshot
+        : typeof initialPlanOrGetter === 'function'
+        ? initialPlanOrGetter()
+        : hasExplicitPlan && explicitPlan
+        ? explicitPlan
+        : initialPlanOrGetter;
+      const cloned = cloneJson(source);
+      store.set(id, cloned);
       return id;
     },
     async restore(versionId: string): Promise<ShotPlan> {
       const found = store.get(versionId);
       if (!found) throw new Error(`Memory version '${versionId}' not found`);
-      return cloneJson(found);
+      const cloned = cloneJson(found);
+      if (hasExplicitPlan) {
+        explicitPlan = cloneJson(cloned);
+      }
+      return cloned;
     },
   };
 }
@@ -227,23 +279,11 @@ export async function runPreviewQaLoop(
 
   // Version store: use disk /versions API when project is persisted on disk, or clean in-memory snapshot map for isolated tests
   const memSnapshots = new Map<string, ShotPlan>();
-  let memCounter = 0;
   const versionAdapter: PreviewQaVersionAdapter = options.versionAdapter
     ? options.versionAdapter
     : persistToProject
     ? createDiskVersionAdapter(project.id)
-    : {
-        async snapshot() {
-          const id = `qa-mem-${++memCounter}`;
-          memSnapshots.set(id, cloneJson(workingPlan));
-          return id;
-        },
-        async restore(versionId: string) {
-          const snap = memSnapshots.get(versionId);
-          if (!snap) throw new Error(`Snapshot '${versionId}' not found`);
-          return cloneJson(snap);
-        },
-      };
+    : createMemoryVersionAdapter(() => workingPlan);
 
   const sampleFn: PreviewSampleFn =
     options.sampleFn ||
@@ -262,6 +302,7 @@ export async function runPreviewQaLoop(
 
   const persistCurrentPlan = async (plan: ShotPlan) => {
     project!.shotPlan = cloneJson(plan);
+    versionAdapter.setCurrentPlan?.(plan);
     if (persistToProject) {
       await saveProject(project!);
     }
@@ -272,7 +313,8 @@ export async function runPreviewQaLoop(
   // Iteration 0: snapshot the initial plan cleanly via versions API
   const iter0VersionId = await versionAdapter.snapshot(
     'Preview QA Iter 0 (Baseline)',
-    'Initial shotPlan before Preview QA repairs'
+    'Initial shotPlan before Preview QA repairs',
+    workingPlan
   );
   memSnapshots.set(iter0VersionId, cloneJson(workingPlan));
 
@@ -480,7 +522,8 @@ export async function runPreviewQaLoop(
     await persistCurrentPlan(workingPlan);
     currentVersionId = await versionAdapter.snapshot(
       `Preview QA Iter ${iteration + 1}`,
-      `Applied ${appliedBatch.length} fix action(s)`
+      `Applied ${appliedBatch.length} fix action(s)`,
+      workingPlan
     );
     memSnapshots.set(currentVersionId, cloneJson(workingPlan));
   }
@@ -518,10 +561,24 @@ export async function runPreviewQaLoop(
     url: `/api/projects/${encodeURIComponent(project!.id)}/preview-qa/sheets/${cs.sheetIndex}?t=${Date.now()}`,
   }));
 
+  const openErrors = bestIssues.filter((x) => x.severity === 'error');
+  const openIssuesSummary = formatOpenIssuesSummary(bestIssues, finalPlan);
+  const affectedShotNumbers = Array.from(new Set(openErrors.map((x) => x.shotIndex + 1))).sort((a, b) => a - b);
+  const nextStepPrompt =
+    openErrors.length > 0
+      ? `Tell me what is wrong — ${openErrors.length} error(s) remain on Shot(s) ${affectedShotNumbers.map((n) => `#${n}`).join(', ')}. Use "Tell me what is wrong" or flag a shot to guide fixes.`
+      : undefined;
+
+  if (openErrors.length > 0 && !options.quiet) {
+    console.warn(
+      `[preview-qa] ${openErrors.length} open error(s) remain after Preview QA loop (${affectedShotNumbers.map((n) => `Shot #${n}`).join(', ')}).\n${openIssuesSummary.map((line) => `  - ${line}`).join('\n')}\n  Next step: ${nextStepPrompt}`
+    );
+  }
+
   const previewQa: PreviewQaState = {
     runAt: new Date().toISOString(),
     finalScore: bestScore,
-    errorCount: bestIssues.filter((x) => x.severity === 'error').length,
+    errorCount: openErrors.length,
     warningCount: bestIssues.filter((x) => x.severity === 'warning').length,
     passed: bestScore >= scoreThreshold && bestErrorCount === 0,
     iterationsRun: iterationTable.length,
@@ -531,6 +588,8 @@ export async function runPreviewQaLoop(
     iterationTable,
     fixedIssues,
     openIssues: bestIssues,
+    ...(openIssuesSummary.length > 0 ? { openIssuesSummary } : {}),
+    ...(nextStepPrompt ? { nextStepPrompt } : {}),
     humanNotes: cloneJson(options.existingHumanNotes || project.previewQa?.humanNotes || []),
     disagreements: disagreementStrings,
     elapsedMs: Date.now() - loopStartMs,
@@ -552,6 +611,8 @@ export async function runPreviewQaLoop(
     layerA: finalLayerA,
     layerB: finalLayerB,
     tableText,
+    openIssuesSummary,
+    ...(nextStepPrompt ? { nextStepPrompt } : {}),
   };
 }
 

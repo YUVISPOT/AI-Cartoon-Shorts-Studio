@@ -3,9 +3,9 @@
   "title": "The Pig War of 1859",
   "genre": "Historical Disputed Conflict",
   "targetDurationSec": 42,
-  "createdAt": "2026-11-26T12:24:12.893Z",
-  "updatedAt": "2026-11-29T14:26:13.803Z",
-  "stage": 6,
+  "createdAt": "2026-12-06T09:39:44.711Z",
+  "updatedAt": "2026-12-06T09:45:20.018Z",
+  "stage": 5,
   "isDemo": true,
   "selectedIdea": {
     "id": "idea-pig-war",
@@ -247,23 +247,23 @@
         "cameraMovement": "push_in",
         "camStartPos": [
           -0.8,
-          4.4,
-          26.5
+          2.32,
+          18.8
         ],
         "camStartLook": [
           0,
-          1.25,
-          8
+          2.4,
+          8.4
         ],
         "camEndPos": [
           0.4,
-          3,
-          22.8
+          2.3,
+          17.3
         ],
         "camEndLook": [
           0,
-          1.25,
-          8
+          2.4,
+          8.4
         ],
         "fovStart": 42,
         "fovEnd": 40,
@@ -335,24 +335,24 @@
         "cameraAngle": "Medium action shot",
         "cameraMovement": "track_side",
         "camStartPos": [
-          -0.9,
-          3.1,
-          22
+          -3.2,
+          2.32,
+          13.4
         ],
         "camStartLook": [
-          -0.1,
-          1,
-          8
+          -0.65,
+          2.42,
+          8.4
         ],
         "camEndPos": [
-          -0.4,
-          2.55,
-          19.8
+          -2.8,
+          2.32,
+          13.2
         ],
         "camEndLook": [
-          -0.1,
-          1,
-          8
+          -0.85,
+          2.42,
+          8.4
         ],
         "fovStart": 42,
         "fovEnd": 40,
@@ -415,24 +415,24 @@
         "cameraAngle": "Two-shot confrontation",
         "cameraMovement": "pan_smooth",
         "camStartPos": [
-          -0.7,
-          2.4,
-          21.8
+          -1.8,
+          2.36,
+          13.5
         ],
         "camStartLook": [
-          0,
-          1.25,
-          7.8
+          0.2,
+          2.46,
+          8
         ],
         "camEndPos": [
-          0.7,
-          2.2,
-          20.5
+          -0.8,
+          2.36,
+          13
         ],
         "camEndLook": [
-          0,
-          1.25,
-          7.8
+          0.2,
+          2.46,
+          8
         ],
         "fovStart": 40,
         "fovEnd": 38,
@@ -651,24 +651,24 @@
         "cameraAngle": "Wide camps panorama",
         "cameraMovement": "pan_smooth",
         "camStartPos": [
-          -3.2,
-          8.8,
-          36.5
+          -1.4,
+          2.3,
+          19.6
         ],
         "camStartLook": [
           0,
-          1.4,
-          7.6
+          2.38,
+          9.2
         ],
         "camEndPos": [
-          3.2,
-          7.6,
-          34
+          1.4,
+          2.3,
+          18.4
         ],
         "camEndLook": [
           0,
-          1.4,
-          7.6
+          2.38,
+          9.2
         ],
         "fovStart": 46,
         "fovEnd": 44,
@@ -820,24 +820,24 @@
         "cameraAngle": "Medium close-up on emperor",
         "cameraMovement": "push_in",
         "camStartPos": [
-          0.5,
-          2.2,
-          7.2
+          0.45,
+          1.12,
+          5.7
         ],
         "camStartLook": [
           0,
-          1.28,
-          2.2
+          1.2,
+          2
         ],
         "camEndPos": [
-          0,
-          1.9,
-          5.6
+          0.15,
+          1.12,
+          5.5
         ],
         "camEndLook": [
           0,
-          1.25,
-          2.2
+          1.2,
+          2
         ],
         "fovStart": 38,
         "fovEnd": 36,
@@ -885,26 +885,26 @@
         "cameraMovement": "pull_back",
         "camStartPos": [
           0,
-          2.45,
-          9.8
+          2.22,
+          7.65
         ],
         "camStartLook": [
           0,
-          2.25,
+          2.27,
           6
         ],
         "camEndPos": [
           0,
-          3.8,
-          14.5
+          2.22,
+          7.8
         ],
         "camEndLook": [
           0,
-          2.25,
+          2.27,
           6
         ],
-        "fovStart": 38,
-        "fovEnd": 40,
+        "fovStart": 35,
+        "fovEnd": 36,
         "actors": [
           {
             "characterId": "pig_character",
@@ -927,8 +927,8 @@
     ]
   },
   "render": {
-    "state": "failed",
-    "stageLabel": "Render failed.",
+    "state": "idle",
+    "stageLabel": "Ready to synthesize audio & render Pig War short",
     "progress": 0,
     "renderedFrames": 0,
     "totalFrames": 1260,
@@ -936,11 +936,7 @@
     "resolution": "1080x1920",
     "hasContactSheet": false,
     "hasVideo": false,
-    "updatedAt": "2026-11-29T08:23:09.491Z",
-    "qaSummary": "QC Passed (1 warning). No rendered final.mp4 yet; plan & geometry validators ran directly on ShotPlan.",
-    "canResume": true,
-    "completedFramesCount": 44,
-    "error": "Blender Engine Required: Local Blender Bridge is not running or paired. Start local_blender_bridge.py and pair in Stage 6, or explicitly select Secondary WebGL Preview."
+    "updatedAt": "2026-12-06T09:39:44.711Z"
   },
   "agents": {
     "texture": {
@@ -1162,7 +1158,7 @@
           "expr": "strain"
         }
       },
-      "generatedAt": "2026-11-28T12:53:47.554Z"
+      "generatedAt": "2026-12-06T09:45:19.291Z"
     },
     "pig_character": {
       "characterId": "pig_character",
@@ -1345,7 +1341,7 @@
           "expr": "strain"
         }
       },
-      "generatedAt": "2026-11-28T12:53:47.554Z"
+      "generatedAt": "2026-12-06T09:45:19.291Z"
     },
     "british_officer": {
       "characterId": "british_officer",
@@ -1528,7 +1524,7 @@
           "expr": "strain"
         }
       },
-      "generatedAt": "2026-11-28T12:53:47.554Z"
+      "generatedAt": "2026-12-06T09:45:19.291Z"
     },
     "german_emperor": {
       "characterId": "german_emperor",
@@ -1711,287 +1707,7 @@
           "expr": "strain"
         }
       },
-      "generatedAt": "2026-11-28T12:53:47.554Z"
+      "generatedAt": "2026-12-06T09:45:19.291Z"
     }
-  },
-  "productionMode": "review",
-  "qcReport": {
-    "generatedAt": "2026-11-28T13:01:21.260Z",
-    "passed": true,
-    "blockingErrorCount": 0,
-    "warningCount": 1,
-    "infoCount": 0,
-    "categories": [
-      {
-        "category": "scene",
-        "passed": true,
-        "errorCount": 0,
-        "warningCount": 0,
-        "infoCount": 0
-      },
-      {
-        "category": "camera",
-        "passed": true,
-        "errorCount": 0,
-        "warningCount": 0,
-        "infoCount": 0
-      },
-      {
-        "category": "animation",
-        "passed": true,
-        "errorCount": 0,
-        "warningCount": 0,
-        "infoCount": 0
-      },
-      {
-        "category": "video",
-        "passed": true,
-        "errorCount": 0,
-        "warningCount": 1,
-        "infoCount": 0
-      }
-    ],
-    "issues": [
-      {
-        "id": "video-incomplete-frames-44",
-        "category": "video",
-        "severity": "warning",
-        "shotIndex": 0,
-        "shotId": "frames_dir",
-        "code": "INCOMPLETE_FRAME_SEQUENCE",
-        "message": "Found 44 rendered JPEG frames on disk out of 1260 expected frames.",
-        "frame": 0,
-        "timestampSec": 0,
-        "sceneIndex": 0,
-        "autoFixable": false
-      }
-    ],
-    "videoInspection": {
-      "checked": true,
-      "hasVideo": false,
-      "frameCountFound": 44,
-      "blackFrameSegments": 0,
-      "freezeSegments": 0,
-      "notes": [
-        "No rendered final.mp4 yet; plan & geometry validators ran directly on ShotPlan."
-      ]
-    }
-  },
-  "sceneLocks": [
-    {
-      "shotIndex": 0,
-      "shotId": "01",
-      "title": "San Juan Dispute",
-      "status": "PENDING INSPECTION",
-      "manuallyLocked": false,
-      "score": 100,
-      "issueCount": 0,
-      "criticalCount": 0,
-      "highCount": 0,
-      "fingerprint": {
-        "scriptHash": "55621dbc",
-        "characterRefsHash": "3e06ccae",
-        "environmentHash": "2f9788f8",
-        "propsHash": "6281f8a7",
-        "animationHash": "5389ff9d",
-        "cameraHash": "e1060fc4",
-        "audioSubtitleHash": "78eb72fd",
-        "compositeHash": "bf109060"
-      },
-      "renderedVersion": 1,
-      "preservedAssets": [
-        "frames:0..180",
-        "env:island_coast",
-        "camera:push_in",
-        "sprite:farmer_joe",
-        "sprite:pig_character",
-        "sprite:british_officer",
-        "props:2",
-        "audio_subtitle_timing"
-      ]
-    },
-    {
-      "shotIndex": 1,
-      "shotId": "02",
-      "title": "Potato Patch Incident",
-      "status": "PENDING INSPECTION",
-      "manuallyLocked": false,
-      "score": 100,
-      "issueCount": 0,
-      "criticalCount": 0,
-      "highCount": 0,
-      "fingerprint": {
-        "scriptHash": "219a86ca",
-        "characterRefsHash": "9ba5b88e",
-        "environmentHash": "0890c99a",
-        "propsHash": "795a6854",
-        "animationHash": "a35acd85",
-        "cameraHash": "c6e58152",
-        "audioSubtitleHash": "c18bb2b7",
-        "compositeHash": "fad6b30a"
-      },
-      "renderedVersion": 1,
-      "preservedAssets": [
-        "frames:180..390",
-        "env:island_coast",
-        "camera:track_side",
-        "sprite:farmer_joe",
-        "sprite:pig_character",
-        "props:1",
-        "audio_subtitle_timing"
-      ]
-    },
-    {
-      "shotIndex": 2,
-      "shotId": "03",
-      "title": "Company Claim",
-      "status": "PENDING INSPECTION",
-      "manuallyLocked": false,
-      "score": 100,
-      "issueCount": 0,
-      "criticalCount": 0,
-      "highCount": 0,
-      "fingerprint": {
-        "scriptHash": "8ad2c593",
-        "characterRefsHash": "72d683ce",
-        "environmentHash": "2f9788f8",
-        "propsHash": "f0365b44",
-        "animationHash": "42d517f8",
-        "cameraHash": "e465b970",
-        "audioSubtitleHash": "10f18bbc",
-        "compositeHash": "c3569770"
-      },
-      "renderedVersion": 1,
-      "preservedAssets": [
-        "frames:390..570",
-        "env:island_coast",
-        "camera:pan_smooth",
-        "sprite:british_officer",
-        "sprite:farmer_joe",
-        "props:2",
-        "audio_subtitle_timing"
-      ]
-    },
-    {
-      "shotIndex": 3,
-      "shotId": "04",
-      "title": "Warships and Troops Arrive",
-      "status": "PENDING INSPECTION",
-      "manuallyLocked": false,
-      "score": 100,
-      "issueCount": 0,
-      "criticalCount": 0,
-      "highCount": 0,
-      "fingerprint": {
-        "scriptHash": "6d84a132",
-        "characterRefsHash": "835fb93e",
-        "environmentHash": "2f9788f8",
-        "propsHash": "8d024d9c",
-        "animationHash": "dfe21d2e",
-        "cameraHash": "f6c3aaf2",
-        "audioSubtitleHash": "9951f04e",
-        "compositeHash": "5b56fe85"
-      },
-      "renderedVersion": 1,
-      "preservedAssets": [
-        "frames:570..810",
-        "env:island_coast",
-        "camera:aerial_reveal",
-        "sprite:british_officer",
-        "sprite:farmer_joe",
-        "props:3",
-        "audio_subtitle_timing"
-      ]
-    },
-    {
-      "shotIndex": 4,
-      "shotId": "05",
-      "title": "Twelve Years Standoff",
-      "status": "PENDING INSPECTION",
-      "manuallyLocked": false,
-      "score": 100,
-      "issueCount": 0,
-      "criticalCount": 0,
-      "highCount": 0,
-      "fingerprint": {
-        "scriptHash": "904f33af",
-        "characterRefsHash": "2184ed16",
-        "environmentHash": "9d625afb",
-        "propsHash": "15cda6fe",
-        "animationHash": "c80eb81b",
-        "cameraHash": "f7fdf6d8",
-        "audioSubtitleHash": "1c8899f5",
-        "compositeHash": "96db5f79"
-      },
-      "renderedVersion": 1,
-      "preservedAssets": [
-        "frames:810..1050",
-        "env:island_coast",
-        "camera:pan_smooth",
-        "sprite:farmer_joe",
-        "sprite:british_officer",
-        "props:6",
-        "audio_subtitle_timing"
-      ]
-    },
-    {
-      "shotIndex": 5,
-      "shotId": "06",
-      "title": "Arbitration Signature",
-      "status": "PENDING INSPECTION",
-      "manuallyLocked": false,
-      "score": 100,
-      "issueCount": 0,
-      "criticalCount": 0,
-      "highCount": 0,
-      "fingerprint": {
-        "scriptHash": "a91f4839",
-        "characterRefsHash": "1dc35081",
-        "environmentHash": "ecca60cb",
-        "propsHash": "0447cc0f",
-        "animationHash": "0e3fdd37",
-        "cameraHash": "f13afb4b",
-        "audioSubtitleHash": "99ca1219",
-        "compositeHash": "ced88911"
-      },
-      "renderedVersion": 1,
-      "preservedAssets": [
-        "frames:1050..1170",
-        "env:lab_workshop",
-        "camera:push_in",
-        "sprite:german_emperor",
-        "props:1",
-        "audio_subtitle_timing"
-      ]
-    },
-    {
-      "shotIndex": 6,
-      "shotId": "07",
-      "title": "The Only Casualty",
-      "status": "PENDING INSPECTION",
-      "manuallyLocked": false,
-      "score": 100,
-      "issueCount": 0,
-      "criticalCount": 0,
-      "highCount": 0,
-      "fingerprint": {
-        "scriptHash": "cdd20341",
-        "characterRefsHash": "305f76f4",
-        "environmentHash": "9d625afb",
-        "propsHash": "309b21bc",
-        "animationHash": "fc34e54d",
-        "cameraHash": "59cd3bb9",
-        "audioSubtitleHash": "162828ac",
-        "compositeHash": "2b34669c"
-      },
-      "renderedVersion": 1,
-      "preservedAssets": [
-        "frames:1170..1260",
-        "env:island_coast",
-        "camera:pull_back",
-        "sprite:pig_character",
-        "audio_subtitle_timing"
-      ]
-    }
-  ]
+  }
 }

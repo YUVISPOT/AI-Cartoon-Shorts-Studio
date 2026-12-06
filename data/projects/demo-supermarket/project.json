@@ -3,9 +3,9 @@
   "title": "Supermarket Hybrid Demo",
   "genre": "Slice of Life Comedy",
   "targetDurationSec": 16,
-  "createdAt": "2026-12-05T10:08:54.158Z",
-  "updatedAt": "2026-12-05T10:53:23.697Z",
-  "stage": 5,
+  "createdAt": "2026-12-06T09:39:44.934Z",
+  "updatedAt": "2026-12-06T09:44:42.734Z",
+  "stage": 6,
   "isDemo": true,
   "selectedIdea": {
     "id": "idea-supermarket",
@@ -257,27 +257,27 @@
         "speakerId": "maya",
         "dialogue": "Grab the cereal on aisle one, Alex!",
         "camStartPos": [
-          0.07499999999999996,
-          1.17,
-          12.65
+          0.35,
+          0.9,
+          11.4
         ],
         "camStartLook": [
-          1.45,
-          1.25,
+          0.95,
+          0.98,
           6.4
         ],
         "camEndPos": [
-          0.7,
-          1.17,
-          11.9
+          0.85,
+          0.9,
+          10.8
         ],
         "camEndLook": [
-          1.45,
-          1.25,
+          1.15,
+          0.98,
           6.4
         ],
-        "fovStart": 48,
-        "fovEnd": 46,
+        "fovStart": 44,
+        "fovEnd": 42,
         "actors": [
           {
             "characterId": "alex",
@@ -334,8 +334,7 @@
             "kind": "step_soft",
             "offsetSec": 0.3
           }
-        ],
-        "followActorId": "maya"
+        ]
       },
       {
         "id": "shot_3",
@@ -347,33 +346,33 @@
         "sceneDescription": "Maya walks up and picks up a 3D cereal carton beside the parked 3D shopping cart and 3D checkout counter.",
         "environment": "supermarket",
         "lighting": "day",
-        "shotType": "ots",
+        "shotType": "two_shot",
         "emotion": "warm_joy",
-        "cameraAngle": "Over-the-shoulder shot",
+        "cameraAngle": "Medium front 3/4",
         "cameraMovement": "push_in",
         "speakerId": "maya",
         "dialogue": "Found the crunchy oats! Ready to check out?",
         "camStartPos": [
-          -0.4125000000000001,
-          1.24,
-          10.3125
+          -0.05,
+          0.88,
+          10.6
         ],
         "camStartLook": [
-          -1.1,
-          1.32,
-          4.9
+          0,
+          0.96,
+          4.85
         ],
         "camEndPos": [
-          0.6125000000000002,
-          1.24,
+          0.05,
+          0.88,
           9.8
         ],
         "camEndLook": [
-          -0.6,
-          1.32,
-          4.9
+          0,
+          0.96,
+          4.85
         ],
-        "fovStart": 43,
+        "fovStart": 44,
         "fovEnd": 41,
         "actors": [
           {
@@ -410,8 +409,8 @@
           {
             "id": "side_shelf_3",
             "kind": "shelf",
-            "x": 0.7,
-            "z": 4.1,
+            "x": -2.35,
+            "z": 3.5,
             "scale": 0.82,
             "rotY": 1.5707963267948966,
             "label": "Breakfast Shelf"
@@ -438,13 +437,6 @@
             "x": -0.6,
             "z": 4.65,
             "label": "CRUNCHY OATS"
-          },
-          {
-            "id": "crate_qa_2",
-            "kind": "crate",
-            "x": 0.5,
-            "z": 3.7,
-            "scale": 0.95
           }
         ],
         "sfxCues": [
@@ -452,8 +444,7 @@
             "kind": "tap",
             "offsetSec": 0.9
           }
-        ],
-        "followActorId": "maya"
+        ]
       },
       {
         "id": "shot_4",
@@ -520,15 +511,13 @@
             "x": 1.15,
             "z": 5.23,
             "mode": "sit",
-            "action": "open door",
+            "action": "sit_on",
             "expression": "laugh",
             "rigMode": "2d",
             "interaction": {
               "kind": "sit_on",
               "objectId": "cafe_chair_1"
-            },
-            "armL": "hip",
-            "armR": "up"
+            }
           }
         ],
         "sceneObjects": [
@@ -551,8 +540,8 @@
           {
             "id": "cart_4",
             "kind": "shopping_cart",
-            "x": 2.95,
-            "z": 4.43,
+            "x": 0.25,
+            "z": 4.95,
             "rotY": -0.35,
             "label": "Parked Cart"
           }
@@ -576,7 +565,7 @@
     "resolution": "1080x1920",
     "hasContactSheet": false,
     "hasVideo": false,
-    "updatedAt": "2026-12-05T10:08:54.158Z"
+    "updatedAt": "2026-12-06T09:39:44.934Z"
   },
   "agents": {
     "texture": {

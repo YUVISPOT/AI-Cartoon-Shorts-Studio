@@ -496,13 +496,33 @@ export function deterministicFeedbackToActions(
       params: { role: 'civilian', faction: 'neutral', clearUniform: true, removeIfUnneeded: true },
       reason: note,
     });
-  } else if (/\b(newspaper|sign|crate|desk|object|prop|cover|block|overlap|in\s+front)\b/.test(lower)) {
+  } else if (/\b(crowd|civilians|dealers|onlookers)\b/.test(lower) && /\b(too\s+many|shrink|reduce|60|\d{2,}|smaller)\b/.test(lower)) {
+    actions.push({
+      type: 'crowd.reduceCount',
+      shotIndex: targetShotIndex,
+      params: { maxCount: 12, clearPrimary: true },
+      reason: note,
+    });
+  } else if (/\b(crowd|civilians|dealers|onlookers)\b/.test(lower) && /\b(block|cover|hide|in\s+front|move\s+away|clear)\b/.test(lower)) {
+    actions.push({
+      type: 'crowd.moveAway',
+      shotIndex: targetShotIndex,
+      params: { clearActorId: primaryCharId },
+      reason: note,
+    });
+  } else if (/\b(newspaper|sign|crate|desk|object|prop|cover|block|overlap|in\s+front|pole|lamp|streetlight|tree|bench)\b/.test(lower)) {
     const matchedKind = lower.includes('newspaper')
       ? 'newspaper'
       : lower.includes('desk')
       ? 'desk'
       : lower.includes('crate')
       ? 'crate'
+      : lower.includes('streetlight') || lower.includes('pole') || lower.includes('lamp')
+      ? 'streetlight'
+      : lower.includes('bench')
+      ? 'bench'
+      : lower.includes('tree')
+      ? 'tree'
       : lower.includes('sign')
       ? 'sign'
       : undefined;

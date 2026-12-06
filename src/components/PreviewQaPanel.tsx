@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   CheckCircle2,
   Flag,
   Loader2,
@@ -32,12 +33,16 @@ export function PreviewQaPanel({
   const [flaggedShotIndex, setFlaggedShotIndex] = useState<number | undefined>(undefined);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [statusIsWarning, setStatusIsWarning] = useState(false);
   const [zoomedSheet, setZoomedSheet] = useState<number | null>(null);
   const [lessons, setLessons] = useState<QaLesson[]>([]);
+  const feedbackInputRef = useRef<HTMLInputElement | null>(null);
 
   const qa = project.previewQa ?? null;
   const shots = project.shotPlan?.shots || [];
   const hasShots = shots.length > 0;
+  const openErrors = (qa?.openIssues || []).filter((x) => x.severity === 'error');
+  const hasOpenErrors = (qa?.errorCount ?? 0) > 0 || openErrors.length > 0;
 
   useEffect(() => {
     let active = true;
@@ -54,16 +59,33 @@ export function PreviewQaPanel({
     };
   }, [qa?.runAt]);
 
+  const focusFeedbackInput = () => {
+    feedbackInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    feedbackInputRef.current?.focus();
+  };
+
   const handleRunQa = async () => {
     setRunning(true);
     setErrorMsg(null);
     setStatusNote(null);
+    setStatusIsWarning(false);
     try {
       const res = await api.runPreviewQa(project.id);
       if (res.project) onProjectUpdate(res.project);
-      setStatusNote(
-        `Preview QA finished: ${res.previewQa.finalScore}/100 (${res.previewQa.fixedIssues.length} fixed, ${res.previewQa.openIssues.length} open)`
-      );
+      if (res.previewQa.errorCount > 0) {
+        const errs = res.previewQa.openIssues.filter((x) => x.severity === 'error');
+        const shotNums = Array.from(new Set(errs.map((x) => `Shot #${x.shotIndex + 1}`))).join(', ');
+        setStatusIsWarning(true);
+        setStatusNote(
+          res.previewQa.nextStepPrompt ||
+            `Preview QA finished at ${res.previewQa.finalScore}/100 with ${res.previewQa.errorCount} open error(s) in ${shotNums}. Next step: use "Tell me what is wrong" below.`
+        );
+      } else {
+        setStatusIsWarning(false);
+        setStatusNote(
+          `Preview QA finished: ${res.previewQa.finalScore}/100 (${res.previewQa.fixedIssues.length} fixed, ${res.previewQa.openIssues.length} open)`
+        );
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -77,6 +99,7 @@ export function PreviewQaPanel({
     setSubmitting(true);
     setErrorMsg(null);
     setStatusNote(null);
+    setStatusIsWarning(false);
     try {
       const res = await api.submitPreviewQaFeedback(project.id, {
         note: note.trim(),
@@ -85,8 +108,12 @@ export function PreviewQaPanel({
       if (res.project) onProjectUpdate(res.project);
       setNote('');
       setFlaggedShotIndex(undefined);
+      const remainErr = res.previewQa.errorCount;
+      setStatusIsWarning(remainErr > 0);
       setStatusNote(
-        `Applied your feedback (${res.noteRecord.actions.map((a) => a.type).join(', ')}) and saved lesson: "${res.noteRecord.lessonRule}"`
+        remainErr > 0
+          ? `Applied your feedback (${res.noteRecord.actions.map((a) => a.type).join(', ')}) and saved lesson: "${res.noteRecord.lessonRule}". ${remainErr} error(s) still open — refine via "Tell me what is wrong".`
+          : `Applied your feedback (${res.noteRecord.actions.map((a) => a.type).join(', ')}) and saved lesson: "${res.noteRecord.lessonRule}"`
       );
       const latestLessons = await api.listQaLessons().catch(() => ({ lessons: [] }));
       setLessons(latestLessons.lessons || []);
@@ -103,6 +130,7 @@ export function PreviewQaPanel({
     if (!note.trim()) {
       setNote(`Shot ${shotIndex + 1} (${title}): `);
     }
+    focusFeedbackInput();
   };
 
   return (
@@ -157,17 +185,75 @@ export function PreviewQaPanel({
       ) : null}
 
       {statusNote ? (
-        <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div
+          className={`rounded border px-3.5 py-2.5 text-xs flex items-center gap-2 ${
+            statusIsWarning
+              ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+          }`}
+        >
+          {statusIsWarning ? (
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
           <span>{statusNote}</span>
         </div>
       ) : null}
 
+      {qa && hasOpenErrors ? (
+        <div
+          data-testid="preview-qa-open-errors-banner"
+          className="rounded-md border border-rose-500/45 bg-rose-500/[0.08] p-4 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-rose-200">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>
+                {openErrors.length} error(s) remain — Next step: &ldquo;Tell me what is wrong&rdquo;
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={focusFeedbackInput}
+              className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-[11px] flex items-center gap-1"
+            >
+              Tell me what is wrong
+              <ArrowDown className="w-3 h-3" />
+            </button>
+          </div>
+          <ul className="space-y-1 text-xs text-rose-100/90">
+            {openErrors.map((errItem, idx) => (
+              <li key={`${errItem.shotIndex}-${errItem.code}-${idx}`} className="flex items-start gap-2">
+                <button
+                  type="button"
+                  onClick={() => triggerFlagShot(errItem.shotIndex)}
+                  className="font-mono text-[11px] font-semibold text-amber-300 hover:underline shrink-0"
+                >
+                  Shot #{errItem.shotIndex + 1}
+                </button>
+                <span>
+                  <span className="font-mono text-[11px] text-rose-300">{errItem.code}:</span> {errItem.evidence}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {/* Human Feedback Form ("Tell me what is wrong") */}
-      <form onSubmit={handleSubmitFeedback} className="rounded bg-[#0B0D12] border border-white/[0.08] p-4 space-y-3">
+      <form
+        onSubmit={handleSubmitFeedback}
+        className={`rounded bg-[#0B0D12] border p-4 space-y-3 ${
+          hasOpenErrors ? 'border-amber-400/60' : 'border-white/[0.08]'
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label htmlFor="preview-qa-feedback-input" className="text-xs font-semibold text-white">
-            Tell me what is wrong
+          <label htmlFor="preview-qa-feedback-input" className="text-xs font-semibold text-white flex items-center gap-2">
+            <span>Tell me what is wrong</span>
+            {hasOpenErrors ? (
+              <span className="text-[11px] font-mono text-amber-300">Next Step</span>
+            ) : null}
           </label>
           <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
             {typeof flaggedShotIndex === 'number' ? (
@@ -188,6 +274,7 @@ export function PreviewQaPanel({
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
+            ref={feedbackInputRef}
             id="preview-qa-feedback-input"
             type="text"
             value={note}
@@ -265,7 +352,7 @@ export function PreviewQaPanel({
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-white">Loop Result</span>
                 <span className="font-mono text-[11px] text-slate-400">
-                  stop: {qa.stoppedReason} · {(qa.elapsedMs / 1000).toFixed(1)}s
+                  stop: {qa.stoppedReason} · {((qa.elapsedMs ?? 0) / 1000).toFixed(1)}s
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 pt-1 text-center">
@@ -274,7 +361,7 @@ export function PreviewQaPanel({
                   <div className="text-[11px] text-slate-400">Score</div>
                 </div>
                 <div className="rounded bg-[#13161E] border border-white/[0.06] p-2">
-                  <div className="font-mono text-lg font-bold text-emerald-300 tabular-nums">{qa.fixedIssues.length}</div>
+                  <div className="font-mono text-lg font-bold text-emerald-300 tabular-nums">{(qa.fixedIssues || []).length}</div>
                   <div className="text-[11px] text-slate-400">Fixed</div>
                 </div>
                 <div className="rounded bg-[#13161E] border border-white/[0.06] p-2">
@@ -283,7 +370,7 @@ export function PreviewQaPanel({
                       qa.errorCount > 0 ? 'text-rose-300' : 'text-slate-200'
                     }`}
                   >
-                    {qa.openIssues.length}
+                    {(qa.openIssues || []).length}
                   </div>
                   <div className="text-[11px] text-slate-400">Open</div>
                 </div>
@@ -304,7 +391,7 @@ export function PreviewQaPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {qa.iterationTable.map((row) => (
+                  {(qa.iterationTable || []).map((row) => (
                     <tr key={row.iteration} className="border-b border-white/[0.04] text-slate-200">
                       <td className="py-1.5 pr-3">{row.iteration}</td>
                       <td className="py-1.5 pr-3 font-semibold text-amber-300">{row.score}</td>
@@ -325,14 +412,14 @@ export function PreviewQaPanel({
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-emerald-300 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" />
-                  Issues Fixed Automatically ({qa.fixedIssues.length})
+                  Issues Fixed Automatically ({(qa.fixedIssues || []).length})
                 </span>
               </div>
-              {qa.fixedIssues.length === 0 ? (
+              {(qa.fixedIssues || []).length === 0 ? (
                 <p className="text-xs text-slate-500">No automatic fixes needed on this run.</p>
               ) : (
                 <ul className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                  {qa.fixedIssues.map((fix, i) => (
+                  {(qa.fixedIssues || []).map((fix, i) => (
                     <li
                       key={`${fix.shotIndex}-${fix.code}-${i}`}
                       className="rounded bg-[#13161E] border border-white/[0.06] p-2.5 text-xs space-y-1"
@@ -356,18 +443,18 @@ export function PreviewQaPanel({
               <div className="flex items-center justify-between text-xs">
                 <span
                   className={`font-semibold flex items-center gap-1.5 ${
-                    qa.openIssues.length > 0 ? 'text-amber-300' : 'text-slate-300'
+                    (qa.openIssues || []).length > 0 ? 'text-amber-300' : 'text-slate-300'
                   }`}
                 >
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  Issues Still Open ({qa.openIssues.length})
+                  Issues Still Open ({(qa.openIssues || []).length})
                 </span>
               </div>
-              {qa.openIssues.length === 0 ? (
+              {(qa.openIssues || []).length === 0 ? (
                 <p className="text-xs text-emerald-300/90">All checks clear — ready for full render.</p>
               ) : (
                 <ul className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                  {qa.openIssues.map((issue, i) => (
+                  {(qa.openIssues || []).map((issue, i) => (
                     <li
                       key={`${issue.shotIndex}-${issue.code}-${i}`}
                       className="rounded bg-[#13161E] border border-white/[0.06] p-2.5 text-xs space-y-1.5"
@@ -398,13 +485,13 @@ export function PreviewQaPanel({
           </div>
 
           {/* Final Preview Contact Sheets */}
-          {qa.contactSheets.length > 0 ? (
+          {(qa.contactSheets || []).length > 0 ? (
             <div className="space-y-3">
               <div className="text-xs font-semibold text-white">
-                Final Preview Contact Sheets ({qa.contactSheets.length})
+                Final Preview Contact Sheets ({(qa.contactSheets || []).length})
               </div>
               <div className="space-y-4">
-                {qa.contactSheets.map((cs) => {
+                {(qa.contactSheets || []).map((cs) => {
                   const isZoom = zoomedSheet === cs.sheetIndex;
                   return (
                     <div
@@ -439,11 +526,11 @@ export function PreviewQaPanel({
           ) : null}
 
           {/* Human Notes Applied */}
-          {qa.humanNotes.length > 0 ? (
+          {(qa.humanNotes || []).length > 0 ? (
             <div className="rounded bg-[#0B0D12] border border-white/[0.08] p-3.5 space-y-2">
-              <div className="text-xs font-semibold text-white">Protected Human Notes ({qa.humanNotes.length})</div>
+              <div className="text-xs font-semibold text-white">Protected Human Notes ({(qa.humanNotes || []).length})</div>
               <ul className="space-y-1.5 text-xs text-slate-300">
-                {qa.humanNotes.map((n) => (
+                {(qa.humanNotes || []).map((n) => (
                   <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.04] pb-1.5 last:border-b-0">
                     <span>
                       {typeof n.shotIndex === 'number' ? `Shot #${n.shotIndex + 1}: ` : ''}

@@ -1,0 +1,3396 @@
+{
+  "id": "proj-mxbnc935-479m",
+  "title": "Auto-Produced Short",
+  "genre": "Custom Script",
+  "targetDurationSec": 57.6,
+  "createdAt": "2026-12-06T09:35:57.953Z",
+  "updatedAt": "2026-12-06T09:37:26.164Z",
+  "stage": 5,
+  "selectedIdea": null,
+  "ideas": [],
+  "script": "In 1925, a con man named Victor Lustig read a newspaper in Paris. It said the Eiffel Tower was rusting and costing a fortune to maintain. So he forged government papers and invited six scrap dealers to a fancy hotel. He told them the tower would be sold for scrap, in total secret. One dealer, Andre Poisson, badly wanted to impress the important people. Lustig hinted he needed a bribe, and Poisson happily paid it. Poisson then handed over the money for the tower itself. Lustig vanished by train to Vienna with a suitcase of cash. Poisson was too embarrassed to tell the police. Lustig read the papers, found nothing, and came back to try again. The second group of dealers smelled a rat and called the police, so he fled. Today he's famous as the man who sold the Eiffel Tower, twice.",
+  "scriptApproved": true,
+  "visualPlanSummary": "",
+  "styleBible": {
+    "summary": "Locked vertical cartoon short look: 2D bean-head characters (~0.94 h/w, 3.5-head adults, 0.055 stick limbs, dot hands, dark plum #241726 ink, 0.93 face brightness, zero blush/eye highlights) in a lit painted 3D world with #030303 silhouette ink.",
+    "paletteHex": [
+      "#241726",
+      "#030303",
+      "#385F8C",
+      "#D97706",
+      "#E7D7B8"
+    ],
+    "outlineWeightPx": 3,
+    "contrastLevel": "balanced",
+    "shadowSoftness": 1.4,
+    "lightingMood": "Lit painted 3D key light with #030303 world silhouettes and 0.93 face brightness",
+    "proportionPreset": "storybook_3_5_head",
+    "surfaceStyle": "storybook_painted",
+    "captionPlacement": "lower_third",
+    "analyzedAt": "2026-12-06T09:35:57.953Z",
+    "source": "preset",
+    "referenceImages": []
+  },
+  "artDirectionLock": {
+    "locked": true,
+    "artStyle": "toon_short",
+    "lineStyle": "Dark plum #241726 character ink contours and near-black #030303 world silhouette ink (3px at 1080w)",
+    "outlinePx": 3,
+    "shadingMode": "two_tone_painted",
+    "paletteHex": [
+      "#241726",
+      "#030303",
+      "#385f8c",
+      "#d97706",
+      "#e7d7b8"
+    ],
+    "lightingStyle": "Lit painted 3D sunlight key with cool fill, 0.93 face brightness, zero blush or eye highlights",
+    "proportionPreset": "storybook_3_5_head",
+    "stylePrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism."
+  },
+  "audio": {
+    "mode": "tts",
+    "voiceName": "Charon",
+    "voiceStyle": "Warm, expressive cartoon storyteller",
+    "elevenlabsVoiceId": "JBFqnCBsd6RMkjVDRZzb",
+    "elevenlabsModelId": "eleven_multilingual_v2",
+    "musicEnabled": true,
+    "sfxEnabled": true,
+    "musicMood": "folk_march",
+    "hasVoiceAudio": true,
+    "hasMixedAudio": true,
+    "voiceFileName": "gemini-tts-narration.wav",
+    "voiceDurationSec": 57.62,
+    "mixReport": {
+      "voiceLufs": -18.51,
+      "voicePeakDbfs": -3.99,
+      "musicRelDb": -6,
+      "sfxRelDb": -6,
+      "sfxPeakRatio": 0.072,
+      "mixLufs": -17.81,
+      "masterLufs": -14.24,
+      "masterTruePeakDbtp": -1.3
+    }
+  },
+  "timing": {
+    "duration": 57.62,
+    "frames": 1729,
+    "segments": [
+      [
+        0,
+        1.62
+      ],
+      [
+        2,
+        6.140000000000001
+      ],
+      [
+        6.73,
+        9.21
+      ],
+      [
+        9.43,
+        11.4
+      ],
+      [
+        11.9,
+        17.18
+      ],
+      [
+        17.76,
+        20.32
+      ],
+      [
+        20.6,
+        21.59
+      ],
+      [
+        22.400000000000002,
+        23
+      ],
+      [
+        23.3,
+        24.35
+      ],
+      [
+        24.650000000000002,
+        27.05
+      ],
+      [
+        27.7,
+        29.580000000000002
+      ],
+      [
+        29.91,
+        31.580000000000002
+      ],
+      [
+        32.39,
+        35.480000000000004
+      ],
+      [
+        36.06,
+        40.14
+      ],
+      [
+        40.75,
+        42.92
+      ],
+      [
+        43.64,
+        44.95
+      ],
+      [
+        45.160000000000004,
+        45.77
+      ],
+      [
+        46.1,
+        47.56
+      ],
+      [
+        48.17,
+        51.300000000000004
+      ],
+      [
+        51.6,
+        52.27
+      ],
+      [
+        52.870000000000005,
+        56.47
+      ],
+      [
+        56.83,
+        57.300000000000004
+      ]
+    ],
+    "thresholdDb": -42.17,
+    "rateSylPerSec": 4.3,
+    "cost": 13.04,
+    "words": [
+      {
+        "word": "In",
+        "start": 0,
+        "end": 0.095,
+        "f": 0
+      },
+      {
+        "word": "1925,",
+        "start": 0.095,
+        "end": 0.095,
+        "f": 3
+      },
+      {
+        "word": "a",
+        "start": 0.095,
+        "end": 0.191,
+        "f": 3
+      },
+      {
+        "word": "con",
+        "start": 0.191,
+        "end": 0.286,
+        "f": 6
+      },
+      {
+        "word": "man",
+        "start": 0.286,
+        "end": 0.381,
+        "f": 9
+      },
+      {
+        "word": "named",
+        "start": 0.381,
+        "end": 0.476,
+        "f": 11
+      },
+      {
+        "word": "Victor",
+        "start": 0.476,
+        "end": 0.667,
+        "f": 14
+      },
+      {
+        "word": "Lustig",
+        "start": 0.667,
+        "end": 0.858,
+        "f": 20
+      },
+      {
+        "word": "read",
+        "start": 0.858,
+        "end": 0.953,
+        "f": 26
+      },
+      {
+        "word": "a",
+        "start": 0.953,
+        "end": 1.048,
+        "f": 29
+      },
+      {
+        "word": "newspaper",
+        "start": 1.048,
+        "end": 1.334,
+        "f": 31
+      },
+      {
+        "word": "in",
+        "start": 1.334,
+        "end": 1.429,
+        "f": 40
+      },
+      {
+        "word": "Paris.",
+        "start": 1.429,
+        "end": 1.62,
+        "f": 43
+      },
+      {
+        "word": "It",
+        "start": 2,
+        "end": 2.218,
+        "f": 60
+      },
+      {
+        "word": "said",
+        "start": 2.218,
+        "end": 2.436,
+        "f": 67
+      },
+      {
+        "word": "the",
+        "start": 2.436,
+        "end": 2.654,
+        "f": 73
+      },
+      {
+        "word": "Eiffel",
+        "start": 2.654,
+        "end": 3.089,
+        "f": 80
+      },
+      {
+        "word": "Tower",
+        "start": 3.089,
+        "end": 3.525,
+        "f": 93
+      },
+      {
+        "word": "was",
+        "start": 3.525,
+        "end": 3.743,
+        "f": 106
+      },
+      {
+        "word": "rusting",
+        "start": 3.743,
+        "end": 4.179,
+        "f": 112
+      },
+      {
+        "word": "and",
+        "start": 4.179,
+        "end": 4.397,
+        "f": 125
+      },
+      {
+        "word": "costing",
+        "start": 4.397,
+        "end": 4.833,
+        "f": 132
+      },
+      {
+        "word": "a",
+        "start": 4.833,
+        "end": 5.051,
+        "f": 145
+      },
+      {
+        "word": "fortune",
+        "start": 5.051,
+        "end": 5.486,
+        "f": 152
+      },
+      {
+        "word": "to",
+        "start": 5.486,
+        "end": 5.704,
+        "f": 165
+      },
+      {
+        "word": "maintain.",
+        "start": 5.704,
+        "end": 6.14,
+        "f": 171
+      },
+      {
+        "word": "So",
+        "start": 6.73,
+        "end": 7.172,
+        "f": 202
+      },
+      {
+        "word": "he",
+        "start": 7.172,
+        "end": 7.615,
+        "f": 215
+      },
+      {
+        "word": "forged",
+        "start": 7.615,
+        "end": 8.057,
+        "f": 228
+      },
+      {
+        "word": "government",
+        "start": 8.057,
+        "end": 9.604,
+        "f": 242
+      },
+      {
+        "word": "papers",
+        "start": 9.604,
+        "end": 10.488,
+        "f": 288
+      },
+      {
+        "word": "and",
+        "start": 10.488,
+        "end": 10.93,
+        "f": 315
+      },
+      {
+        "word": "invited",
+        "start": 10.93,
+        "end": 12.757,
+        "f": 328
+      },
+      {
+        "word": "six",
+        "start": 12.757,
+        "end": 13.2,
+        "f": 383
+      },
+      {
+        "word": "scrap",
+        "start": 13.2,
+        "end": 13.642,
+        "f": 396
+      },
+      {
+        "word": "dealers",
+        "start": 13.642,
+        "end": 14.526,
+        "f": 409
+      },
+      {
+        "word": "to",
+        "start": 14.526,
+        "end": 14.969,
+        "f": 436
+      },
+      {
+        "word": "a",
+        "start": 14.969,
+        "end": 15.411,
+        "f": 449
+      },
+      {
+        "word": "fancy",
+        "start": 15.411,
+        "end": 16.295,
+        "f": 462
+      },
+      {
+        "word": "hotel.",
+        "start": 16.295,
+        "end": 17.18,
+        "f": 489
+      },
+      {
+        "word": "He",
+        "start": 17.76,
+        "end": 17.993,
+        "f": 533
+      },
+      {
+        "word": "told",
+        "start": 17.993,
+        "end": 18.225,
+        "f": 540
+      },
+      {
+        "word": "them",
+        "start": 18.225,
+        "end": 18.458,
+        "f": 547
+      },
+      {
+        "word": "the",
+        "start": 18.458,
+        "end": 18.691,
+        "f": 554
+      },
+      {
+        "word": "tower",
+        "start": 18.691,
+        "end": 19.156,
+        "f": 561
+      },
+      {
+        "word": "would",
+        "start": 19.156,
+        "end": 19.389,
+        "f": 575
+      },
+      {
+        "word": "be",
+        "start": 19.389,
+        "end": 19.622,
+        "f": 582
+      },
+      {
+        "word": "sold",
+        "start": 19.622,
+        "end": 19.855,
+        "f": 589
+      },
+      {
+        "word": "for",
+        "start": 19.855,
+        "end": 20.087,
+        "f": 596
+      },
+      {
+        "word": "scrap,",
+        "start": 20.087,
+        "end": 20.32,
+        "f": 603
+      },
+      {
+        "word": "in",
+        "start": 20.6,
+        "end": 20.798,
+        "f": 618
+      },
+      {
+        "word": "total",
+        "start": 20.798,
+        "end": 21.194,
+        "f": 624
+      },
+      {
+        "word": "secret.",
+        "start": 21.194,
+        "end": 21.59,
+        "f": 636
+      },
+      {
+        "word": "One",
+        "start": 22.4,
+        "end": 22.6,
+        "f": 672
+      },
+      {
+        "word": "dealer,",
+        "start": 22.6,
+        "end": 23,
+        "f": 678
+      },
+      {
+        "word": "Andre",
+        "start": 23.3,
+        "end": 23.65,
+        "f": 699
+      },
+      {
+        "word": "Poisson,",
+        "start": 23.65,
+        "end": 24.35,
+        "f": 710
+      },
+      {
+        "word": "badly",
+        "start": 24.65,
+        "end": 25.019,
+        "f": 740
+      },
+      {
+        "word": "wanted",
+        "start": 25.019,
+        "end": 25.388,
+        "f": 751
+      },
+      {
+        "word": "to",
+        "start": 25.388,
+        "end": 25.573,
+        "f": 762
+      },
+      {
+        "word": "impress",
+        "start": 25.573,
+        "end": 25.942,
+        "f": 767
+      },
+      {
+        "word": "the",
+        "start": 25.942,
+        "end": 26.127,
+        "f": 778
+      },
+      {
+        "word": "important",
+        "start": 26.127,
+        "end": 26.681,
+        "f": 784
+      },
+      {
+        "word": "people.",
+        "start": 26.681,
+        "end": 27.05,
+        "f": 800
+      },
+      {
+        "word": "Lustig",
+        "start": 27.7,
+        "end": 28.118,
+        "f": 831
+      },
+      {
+        "word": "hinted",
+        "start": 28.118,
+        "end": 28.536,
+        "f": 844
+      },
+      {
+        "word": "he",
+        "start": 28.536,
+        "end": 28.744,
+        "f": 856
+      },
+      {
+        "word": "needed",
+        "start": 28.744,
+        "end": 29.162,
+        "f": 862
+      },
+      {
+        "word": "a",
+        "start": 29.162,
+        "end": 29.371,
+        "f": 875
+      },
+      {
+        "word": "bribe,",
+        "start": 29.371,
+        "end": 29.58,
+        "f": 881
+      },
+      {
+        "word": "and",
+        "start": 29.91,
+        "end": 30.119,
+        "f": 897
+      },
+      {
+        "word": "Poisson",
+        "start": 30.119,
+        "end": 30.536,
+        "f": 904
+      },
+      {
+        "word": "happily",
+        "start": 30.536,
+        "end": 31.163,
+        "f": 916
+      },
+      {
+        "word": "paid",
+        "start": 31.163,
+        "end": 31.371,
+        "f": 935
+      },
+      {
+        "word": "it.",
+        "start": 31.371,
+        "end": 31.58,
+        "f": 941
+      },
+      {
+        "word": "Poisson",
+        "start": 32.39,
+        "end": 32.776,
+        "f": 972
+      },
+      {
+        "word": "then",
+        "start": 32.776,
+        "end": 32.969,
+        "f": 983
+      },
+      {
+        "word": "handed",
+        "start": 32.969,
+        "end": 33.356,
+        "f": 989
+      },
+      {
+        "word": "over",
+        "start": 33.356,
+        "end": 33.742,
+        "f": 1001
+      },
+      {
+        "word": "the",
+        "start": 33.742,
+        "end": 33.935,
+        "f": 1012
+      },
+      {
+        "word": "money",
+        "start": 33.935,
+        "end": 34.321,
+        "f": 1018
+      },
+      {
+        "word": "for",
+        "start": 34.321,
+        "end": 34.514,
+        "f": 1030
+      },
+      {
+        "word": "the",
+        "start": 34.514,
+        "end": 34.708,
+        "f": 1035
+      },
+      {
+        "word": "tower",
+        "start": 34.708,
+        "end": 35.094,
+        "f": 1041
+      },
+      {
+        "word": "itself.",
+        "start": 35.094,
+        "end": 35.48,
+        "f": 1053
+      },
+      {
+        "word": "Lustig",
+        "start": 36.06,
+        "end": 36.604,
+        "f": 1082
+      },
+      {
+        "word": "vanished",
+        "start": 36.604,
+        "end": 37.148,
+        "f": 1098
+      },
+      {
+        "word": "by",
+        "start": 37.148,
+        "end": 37.42,
+        "f": 1114
+      },
+      {
+        "word": "train",
+        "start": 37.42,
+        "end": 37.692,
+        "f": 1123
+      },
+      {
+        "word": "to",
+        "start": 37.692,
+        "end": 37.964,
+        "f": 1131
+      },
+      {
+        "word": "Vienna",
+        "start": 37.964,
+        "end": 38.508,
+        "f": 1139
+      },
+      {
+        "word": "with",
+        "start": 38.508,
+        "end": 38.78,
+        "f": 1155
+      },
+      {
+        "word": "a",
+        "start": 38.78,
+        "end": 39.052,
+        "f": 1163
+      },
+      {
+        "word": "suitcase",
+        "start": 39.052,
+        "end": 39.596,
+        "f": 1172
+      },
+      {
+        "word": "of",
+        "start": 39.596,
+        "end": 39.868,
+        "f": 1188
+      },
+      {
+        "word": "cash.",
+        "start": 39.868,
+        "end": 40.14,
+        "f": 1196
+      },
+      {
+        "word": "Poisson",
+        "start": 40.75,
+        "end": 41.112,
+        "f": 1223
+      },
+      {
+        "word": "was",
+        "start": 41.112,
+        "end": 41.293,
+        "f": 1233
+      },
+      {
+        "word": "too",
+        "start": 41.293,
+        "end": 41.473,
+        "f": 1239
+      },
+      {
+        "word": "embarrassed",
+        "start": 41.473,
+        "end": 42.016,
+        "f": 1244
+      },
+      {
+        "word": "to",
+        "start": 42.016,
+        "end": 42.197,
+        "f": 1260
+      },
+      {
+        "word": "tell",
+        "start": 42.197,
+        "end": 42.377,
+        "f": 1266
+      },
+      {
+        "word": "the",
+        "start": 42.377,
+        "end": 42.558,
+        "f": 1271
+      },
+      {
+        "word": "police.",
+        "start": 42.558,
+        "end": 42.92,
+        "f": 1277
+      },
+      {
+        "word": "Lustig",
+        "start": 43.64,
+        "end": 44.077,
+        "f": 1309
+      },
+      {
+        "word": "read",
+        "start": 44.077,
+        "end": 44.295,
+        "f": 1322
+      },
+      {
+        "word": "the",
+        "start": 44.295,
+        "end": 44.513,
+        "f": 1329
+      },
+      {
+        "word": "papers,",
+        "start": 44.513,
+        "end": 44.95,
+        "f": 1335
+      },
+      {
+        "word": "found",
+        "start": 45.16,
+        "end": 45.363,
+        "f": 1355
+      },
+      {
+        "word": "nothing,",
+        "start": 45.363,
+        "end": 45.77,
+        "f": 1361
+      },
+      {
+        "word": "and",
+        "start": 46.1,
+        "end": 46.309,
+        "f": 1383
+      },
+      {
+        "word": "came",
+        "start": 46.309,
+        "end": 46.517,
+        "f": 1389
+      },
+      {
+        "word": "back",
+        "start": 46.517,
+        "end": 46.726,
+        "f": 1396
+      },
+      {
+        "word": "to",
+        "start": 46.726,
+        "end": 46.934,
+        "f": 1402
+      },
+      {
+        "word": "try",
+        "start": 46.934,
+        "end": 47.143,
+        "f": 1408
+      },
+      {
+        "word": "again.",
+        "start": 47.143,
+        "end": 47.56,
+        "f": 1414
+      },
+      {
+        "word": "The",
+        "start": 48.17,
+        "end": 48.379,
+        "f": 1445
+      },
+      {
+        "word": "second",
+        "start": 48.379,
+        "end": 48.796,
+        "f": 1451
+      },
+      {
+        "word": "group",
+        "start": 48.796,
+        "end": 49.005,
+        "f": 1464
+      },
+      {
+        "word": "of",
+        "start": 49.005,
+        "end": 49.213,
+        "f": 1470
+      },
+      {
+        "word": "dealers",
+        "start": 49.213,
+        "end": 49.631,
+        "f": 1476
+      },
+      {
+        "word": "smelled",
+        "start": 49.631,
+        "end": 49.839,
+        "f": 1489
+      },
+      {
+        "word": "a",
+        "start": 49.839,
+        "end": 50.048,
+        "f": 1495
+      },
+      {
+        "word": "rat",
+        "start": 50.048,
+        "end": 50.257,
+        "f": 1501
+      },
+      {
+        "word": "and",
+        "start": 50.257,
+        "end": 50.465,
+        "f": 1508
+      },
+      {
+        "word": "called",
+        "start": 50.465,
+        "end": 50.674,
+        "f": 1514
+      },
+      {
+        "word": "the",
+        "start": 50.674,
+        "end": 50.883,
+        "f": 1520
+      },
+      {
+        "word": "police,",
+        "start": 50.883,
+        "end": 51.3,
+        "f": 1526
+      },
+      {
+        "word": "so",
+        "start": 51.6,
+        "end": 51.823,
+        "f": 1548
+      },
+      {
+        "word": "he",
+        "start": 51.823,
+        "end": 52.047,
+        "f": 1555
+      },
+      {
+        "word": "fled.",
+        "start": 52.047,
+        "end": 52.27,
+        "f": 1561
+      },
+      {
+        "word": "Today",
+        "start": 52.87,
+        "end": 53.35,
+        "f": 1586
+      },
+      {
+        "word": "he's",
+        "start": 53.35,
+        "end": 53.59,
+        "f": 1601
+      },
+      {
+        "word": "famous",
+        "start": 53.59,
+        "end": 54.07,
+        "f": 1608
+      },
+      {
+        "word": "as",
+        "start": 54.07,
+        "end": 54.31,
+        "f": 1622
+      },
+      {
+        "word": "the",
+        "start": 54.31,
+        "end": 54.55,
+        "f": 1629
+      },
+      {
+        "word": "man",
+        "start": 54.55,
+        "end": 54.79,
+        "f": 1637
+      },
+      {
+        "word": "who",
+        "start": 54.79,
+        "end": 55.03,
+        "f": 1644
+      },
+      {
+        "word": "sold",
+        "start": 55.03,
+        "end": 55.27,
+        "f": 1651
+      },
+      {
+        "word": "the",
+        "start": 55.27,
+        "end": 55.51,
+        "f": 1658
+      },
+      {
+        "word": "Eiffel",
+        "start": 55.51,
+        "end": 55.99,
+        "f": 1665
+      },
+      {
+        "word": "Tower,",
+        "start": 55.99,
+        "end": 56.47,
+        "f": 1680
+      },
+      {
+        "word": "twice.",
+        "start": 56.83,
+        "end": 57.3,
+        "f": 1705
+      }
+    ],
+    "phrases": [
+      {
+        "text": "In 1925,",
+        "start": 0,
+        "end": 0.095,
+        "f0": 0,
+        "f1": 3,
+        "segments": [
+          0,
+          1
+        ]
+      },
+      {
+        "text": "a con man named Victor Lustig read a newspaper in Paris.",
+        "start": 0.095,
+        "end": 1.62,
+        "f0": 3,
+        "f1": 49,
+        "segments": [
+          0,
+          1
+        ]
+      },
+      {
+        "text": "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+        "start": 2,
+        "end": 6.14,
+        "f0": 60,
+        "f1": 184,
+        "segments": [
+          1,
+          2
+        ]
+      },
+      {
+        "text": "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+        "start": 6.73,
+        "end": 17.18,
+        "f0": 202,
+        "f1": 515,
+        "segments": [
+          2,
+          5
+        ]
+      },
+      {
+        "text": "He told them the tower would be sold for scrap,",
+        "start": 17.76,
+        "end": 20.32,
+        "f0": 533,
+        "f1": 610,
+        "segments": [
+          5,
+          6
+        ]
+      },
+      {
+        "text": "in total secret.",
+        "start": 20.6,
+        "end": 21.59,
+        "f0": 618,
+        "f1": 648,
+        "segments": [
+          6,
+          7
+        ]
+      },
+      {
+        "text": "One dealer,",
+        "start": 22.4,
+        "end": 23,
+        "f0": 672,
+        "f1": 690,
+        "segments": [
+          7,
+          8
+        ]
+      },
+      {
+        "text": "Andre Poisson,",
+        "start": 23.3,
+        "end": 24.35,
+        "f0": 699,
+        "f1": 731,
+        "segments": [
+          8,
+          9
+        ]
+      },
+      {
+        "text": "badly wanted to impress the important people.",
+        "start": 24.65,
+        "end": 27.05,
+        "f0": 740,
+        "f1": 812,
+        "segments": [
+          9,
+          10
+        ]
+      },
+      {
+        "text": "Lustig hinted he needed a bribe,",
+        "start": 27.7,
+        "end": 29.58,
+        "f0": 831,
+        "f1": 887,
+        "segments": [
+          10,
+          11
+        ]
+      },
+      {
+        "text": "and Poisson happily paid it.",
+        "start": 29.91,
+        "end": 31.58,
+        "f0": 897,
+        "f1": 947,
+        "segments": [
+          11,
+          12
+        ]
+      },
+      {
+        "text": "Poisson then handed over the money for the tower itself.",
+        "start": 32.39,
+        "end": 35.48,
+        "f0": 972,
+        "f1": 1064,
+        "segments": [
+          12,
+          13
+        ]
+      },
+      {
+        "text": "Lustig vanished by train to Vienna with a suitcase of cash.",
+        "start": 36.06,
+        "end": 40.14,
+        "f0": 1082,
+        "f1": 1204,
+        "segments": [
+          13,
+          14
+        ]
+      },
+      {
+        "text": "Poisson was too embarrassed to tell the police.",
+        "start": 40.75,
+        "end": 42.92,
+        "f0": 1223,
+        "f1": 1288,
+        "segments": [
+          14,
+          15
+        ]
+      },
+      {
+        "text": "Lustig read the papers,",
+        "start": 43.64,
+        "end": 44.95,
+        "f0": 1309,
+        "f1": 1349,
+        "segments": [
+          15,
+          16
+        ]
+      },
+      {
+        "text": "found nothing,",
+        "start": 45.16,
+        "end": 45.77,
+        "f0": 1355,
+        "f1": 1373,
+        "segments": [
+          16,
+          17
+        ]
+      },
+      {
+        "text": "and came back to try again.",
+        "start": 46.1,
+        "end": 47.56,
+        "f0": 1383,
+        "f1": 1427,
+        "segments": [
+          17,
+          18
+        ]
+      },
+      {
+        "text": "The second group of dealers smelled a rat and called the police,",
+        "start": 48.17,
+        "end": 51.3,
+        "f0": 1445,
+        "f1": 1539,
+        "segments": [
+          18,
+          19
+        ]
+      },
+      {
+        "text": "so he fled.",
+        "start": 51.6,
+        "end": 52.27,
+        "f0": 1548,
+        "f1": 1568,
+        "segments": [
+          19,
+          20
+        ]
+      },
+      {
+        "text": "Today he's famous as the man who sold the Eiffel Tower,",
+        "start": 52.87,
+        "end": 56.47,
+        "f0": 1586,
+        "f1": 1694,
+        "segments": [
+          20,
+          21
+        ]
+      },
+      {
+        "text": "twice.",
+        "start": 56.83,
+        "end": 57.3,
+        "f0": 1705,
+        "f1": 1719,
+        "segments": [
+          21,
+          22
+        ]
+      }
+    ],
+    "alignmentEngine": "rms_syllable_dp"
+  },
+  "shotPlan": {
+    "biome": "town_square",
+    "fps": 30,
+    "totalFrames": 1729,
+    "twistFrame": 1544,
+    "musicMood": "folk_march",
+    "characters": [
+      {
+        "id": "victor",
+        "name": "Victor Lustig",
+        "role": "Con Man",
+        "seed": 3,
+        "outfitKey": "mysterious_stranger",
+        "useExtendedBody": false,
+        "outfit": {
+          "jacket": "#7c6348",
+          "pants": "#171923",
+          "hat": "fedora",
+          "cap": "#1e212d",
+          "coat": true,
+          "collarUp": true,
+          "buttons": "#334155",
+          "presetId": "mysterious_stranger",
+          "species": "human",
+          "build": "adult"
+        },
+        "visualDescription": "A charming, sophisticated con man in a 1920s trenchcoat and fedora, clean-shaven with a sly grin.",
+        "identityType": "named"
+      },
+      {
+        "id": "andre",
+        "name": "Andre Poisson",
+        "role": "Scrap Dealer",
+        "seed": 10,
+        "outfitKey": "historic_civilian_m",
+        "useExtendedBody": false,
+        "outfit": {
+          "jacket": "#6b4f3a",
+          "pants": "#2f2b28",
+          "hat": "flat_cap",
+          "cap": "#4b382a",
+          "belt": "#2a221c",
+          "buttons": "#9c7c54",
+          "presetId": "historic_civilian_m",
+          "species": "human",
+          "moustache": "#2b201b",
+          "build": "adult"
+        },
+        "visualDescription": "A nervous but ambitious scrap dealer in a flat cap and simple worker's clothes, trying to look important.",
+        "identityType": "named"
+      },
+      {
+        "id": "police",
+        "name": "Police Officer",
+        "role": "Law Enforcement",
+        "seed": 17,
+        "outfitKey": "officer",
+        "useExtendedBody": false,
+        "outfit": {
+          "jacket": "#357650",
+          "pants": "#3d4440",
+          "boots": "#241726",
+          "hat": "cap",
+          "belt": null,
+          "buttons": "#e8c45a",
+          "rifle": false,
+          "sash": "#c0353a",
+          "sword": true,
+          "moustache": "#4a3020",
+          "build": "adult",
+          "presetId": "officer",
+          "species": "human"
+        },
+        "visualDescription": "A stern police officer in a classic uniform.",
+        "identityType": "unnamed"
+      }
+    ],
+    "shots": [
+      {
+        "id": "shot_1",
+        "index": 0,
+        "title": "Paris 1925",
+        "startFrame": 0,
+        "endFrame": 3,
+        "narration": "In 1925,",
+        "sceneDescription": "Establishing the era in a historic square.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          0.85,
+          20
+        ],
+        "camStartLook": [
+          0,
+          1.04,
+          12.35
+        ],
+        "camEndPos": [
+          0,
+          0.85,
+          20
+        ],
+        "camEndLook": [
+          0,
+          1.04,
+          12.35
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 12.35,
+            "mode": "stand",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 0,
+          "narration": "In 1925,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "wide"
+      },
+      {
+        "id": "shot_2",
+        "index": 1,
+        "title": "Lustig Reading",
+        "startFrame": 3,
+        "endFrame": 55,
+        "narration": "a con man named Victor Lustig read a newspaper in Paris.",
+        "sceneDescription": "Victor Lustig reads a newspaper.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          0.82,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          1.01,
+          0
+        ],
+        "camEndPos": [
+          0,
+          1.17,
+          3.55
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 38,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "grin",
+            "prop": "document"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_1_0",
+            "kind": "eiffel_tower",
+            "x": 3,
+            "y": 0,
+            "z": -44
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 1,
+          "narration": "a con man named Victor Lustig read a newspaper in Paris.",
+          "subjects": [],
+          "charactersNeeded": [
+            "victor"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_3",
+        "index": 2,
+        "title": "Eiffel Tower News",
+        "startFrame": 55,
+        "endFrame": 193,
+        "narration": "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+        "sceneDescription": "Newspaper headline about the Eiffel Tower.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "3/4 Medium Wide",
+        "cameraMovement": "static",
+        "camStartPos": [
+          -1.76,
+          0.86,
+          3.91
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          -1.76,
+          0.86,
+          3.91
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_2_0",
+            "kind": "eiffel_tower",
+            "x": 3,
+            "y": 0,
+            "z": -44
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 2,
+          "narration": "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_4",
+        "index": 3,
+        "title": "The Proposal",
+        "startFrame": 193,
+        "endFrame": 524,
+        "narration": "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+        "sceneDescription": "Lustig invites dealers to a hotel.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          25.35,
+          24.16,
+          -17.71
+        ],
+        "camStartLook": [
+          0.68,
+          1.14,
+          6.96
+        ],
+        "camEndPos": [
+          -23.21,
+          25.54,
+          -12.06
+        ],
+        "camEndLook": [
+          0.68,
+          1.14,
+          6.96
+        ],
+        "camVia": [
+          -1.16,
+          0.78,
+          -32.08
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "lookAtTargetId": "andre",
+            "expression": "grin"
+          },
+          {
+            "characterId": "andre",
+            "view": "front",
+            "x": 1.8,
+            "z": 18.3,
+            "mode": "stand",
+            "expression": "neutral",
+            "lookAtTargetId": "victor"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "hotel_facade_3_0",
+            "kind": "hotel_facade",
+            "x": 0,
+            "y": 0,
+            "z": -10
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 3,
+          "narration": "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+          "subjects": [],
+          "charactersNeeded": [
+            "andre"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "hotel_facade"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:hotel_facade"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "wide",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_5",
+        "index": 4,
+        "title": "Selling the Tower",
+        "startFrame": 524,
+        "endFrame": 614,
+        "narration": "He told them the tower would be sold for scrap,",
+        "sceneDescription": "Lustig points to the tower.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          -0.01,
+          11.89,
+          3.48
+        ],
+        "camStartLook": [
+          0.68,
+          1,
+          6.96
+        ],
+        "camEndPos": [
+          -0.01,
+          11.89,
+          3.48
+        ],
+        "camEndLook": [
+          0.68,
+          1,
+          6.96
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "lookAtTargetId": "andre",
+            "expression": "smile",
+            "armR": "point"
+          },
+          {
+            "characterId": "andre",
+            "view": "front",
+            "x": 1.8,
+            "z": 18.3,
+            "mode": "stand",
+            "expression": "neutral",
+            "lookAtTargetId": "victor"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_4_0",
+            "kind": "eiffel_tower",
+            "x": 3,
+            "y": 0,
+            "z": -44
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 4,
+          "narration": "He told them the tower would be sold for scrap,",
+          "subjects": [],
+          "charactersNeeded": [
+            "andre"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_6",
+        "index": 5,
+        "title": "Secret",
+        "startFrame": 614,
+        "endFrame": 660,
+        "narration": "in total secret.",
+        "sceneDescription": "Lustig whispering secrets.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "3/4 Medium Wide",
+        "cameraMovement": "dolly_smooth",
+        "camStartPos": [
+          3.05,
+          0.84,
+          4.76
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          -2.82,
+          0.8,
+          4.56
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "camVia": [
+          1.3,
+          0.78,
+          3.74
+        ],
+        "fovStart": 35,
+        "fovEnd": 35,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile_closed"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 5,
+          "narration": "in total secret.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_7",
+        "index": 6,
+        "title": "Dealer",
+        "startFrame": 660,
+        "endFrame": 695,
+        "narration": "One dealer,",
+        "sceneDescription": "Andre Poisson introduced.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          -3.04,
+          0.86,
+          3.04
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "camVia": [
+          -1.69,
+          0.85,
+          3.88
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "andre",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 6,
+          "narration": "One dealer,",
+          "subjects": [],
+          "charactersNeeded": [
+            "andre"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_8",
+        "index": 7,
+        "title": "Andre Poisson",
+        "startFrame": 695,
+        "endFrame": 736,
+        "narration": "Andre Poisson,",
+        "sceneDescription": "Andre Poisson stands confidently.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "andre",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 7,
+          "narration": "Andre Poisson,",
+          "subjects": [],
+          "charactersNeeded": [
+            "andre"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_9",
+        "index": 8,
+        "title": "Impress",
+        "startFrame": 736,
+        "endFrame": 822,
+        "narration": "badly wanted to impress the important people.",
+        "sceneDescription": "Andre wants to impress.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "3/4 Medium Wide",
+        "cameraMovement": "track_side",
+        "camStartPos": [
+          -1.76,
+          0.86,
+          3.91
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          1.2,
+          0.83,
+          3.72
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "camVia": [
+          0.21,
+          0.82,
+          3.56
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "andre",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 8,
+          "narration": "badly wanted to impress the important people.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_10",
+        "index": 9,
+        "title": "Hinting Bribe",
+        "startFrame": 822,
+        "endFrame": 892,
+        "narration": "Lustig hinted he needed a bribe,",
+        "sceneDescription": "Lustig hints at the bribe.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "grin"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 9,
+          "narration": "Lustig hinted he needed a bribe,",
+          "subjects": [],
+          "charactersNeeded": [
+            "victor"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_11",
+        "index": 10,
+        "title": "Payment",
+        "startFrame": 892,
+        "endFrame": 960,
+        "narration": "and Poisson happily paid it.",
+        "sceneDescription": "Poisson pays the bribe.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "3/4 Medium Wide",
+        "cameraMovement": "crane_down",
+        "camStartPos": [
+          -1.76,
+          0.86,
+          3.91
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          1.2,
+          0.83,
+          3.72
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "andre",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 10,
+          "narration": "and Poisson happily paid it.",
+          "subjects": [],
+          "charactersNeeded": [
+            "andre"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_12",
+        "index": 11,
+        "title": "Handover",
+        "startFrame": 960,
+        "endFrame": 1073,
+        "narration": "Poisson then handed over the money for the tower itself.",
+        "sceneDescription": "Poisson hands over money for the tower.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "andre",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_11_0",
+            "kind": "eiffel_tower",
+            "x": 3,
+            "y": 0,
+            "z": -44
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 11,
+          "narration": "Poisson then handed over the money for the tower itself.",
+          "subjects": [],
+          "charactersNeeded": [
+            "andre"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_13",
+        "index": 12,
+        "title": "Escape",
+        "startFrame": 1073,
+        "endFrame": 1214,
+        "narration": "Lustig vanished by train to Vienna with a suitcase of cash.",
+        "sceneDescription": "Lustig vanishes on a train.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "track_side",
+        "camStartPos": [
+          0,
+          0.82,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          0.99,
+          0
+        ],
+        "camEndPos": [
+          5.3,
+          0.85,
+          5.3
+        ],
+        "camEndLook": [
+          0,
+          1.04,
+          0
+        ],
+        "camVia": [
+          2.78,
+          0.85,
+          4.53
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "walk",
+            "expression": "neutral"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "train_12_0",
+            "kind": "train",
+            "x": 5,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 12,
+          "narration": "Lustig vanished by train to Vienna with a suitcase of cash.",
+          "subjects": [],
+          "charactersNeeded": [
+            "victor"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "train"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:train"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "wide",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_14",
+        "index": 13,
+        "title": "Embarrassment",
+        "startFrame": 1214,
+        "endFrame": 1299,
+        "narration": "Poisson was too embarrassed to tell the police.",
+        "sceneDescription": "Poisson looks ashamed.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "3/4 Medium Wide",
+        "cameraMovement": "static",
+        "camStartPos": [
+          8.51,
+          20.24,
+          -13.43
+        ],
+        "camStartLook": [
+          0.68,
+          1,
+          6.96
+        ],
+        "camEndPos": [
+          8.51,
+          20.24,
+          -13.43
+        ],
+        "camEndLook": [
+          0.68,
+          1,
+          6.96
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "andre",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "lookAtTargetId": "police",
+            "expression": "sad"
+          },
+          {
+            "characterId": "police",
+            "view": "front",
+            "x": 1.8,
+            "z": 18.3,
+            "mode": "stand",
+            "expression": "neutral",
+            "lookAtTargetId": "andre"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 13,
+          "narration": "Poisson was too embarrassed to tell the police.",
+          "subjects": [],
+          "charactersNeeded": [
+            "andre",
+            "police"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 2,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_15",
+        "index": 14,
+        "title": "Reading Papers",
+        "startFrame": 1299,
+        "endFrame": 1352,
+        "narration": "Lustig read the papers,",
+        "sceneDescription": "Lustig reads the news.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "neutral",
+            "prop": "document"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 14,
+          "narration": "Lustig read the papers,",
+          "subjects": [],
+          "charactersNeeded": [
+            "victor"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_16",
+        "index": 15,
+        "title": "Nothing Found",
+        "startFrame": 1352,
+        "endFrame": 1378,
+        "narration": "found nothing,",
+        "sceneDescription": "Lustig finds nothing.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "3/4 Medium Wide",
+        "cameraMovement": "pull_back",
+        "camStartPos": [
+          1.76,
+          0.86,
+          3.91
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          -1.2,
+          0.83,
+          3.72
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 15,
+          "narration": "found nothing,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_17",
+        "index": 16,
+        "title": "Coming Back",
+        "startFrame": 1378,
+        "endFrame": 1436,
+        "narration": "and came back to try again.",
+        "sceneDescription": "Lustig returns.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "push_in",
+        "camStartPos": [
+          0,
+          0.82,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          1.01,
+          0
+        ],
+        "camEndPos": [
+          0,
+          1.15,
+          3.55
+        ],
+        "camEndLook": [
+          0,
+          1,
+          0
+        ],
+        "fovStart": 40,
+        "fovEnd": 38,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 0,
+            "mode": "walk",
+            "expression": "smile"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 16,
+          "narration": "and came back to try again.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_18",
+        "index": 17,
+        "title": "Second Group",
+        "startFrame": 1436,
+        "endFrame": 1544,
+        "narration": "The second group of dealers smelled a rat and called the police,",
+        "sceneDescription": "Dealers call the police.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "pan_smooth",
+        "camStartPos": [
+          -5.3,
+          0.85,
+          5.3
+        ],
+        "camStartLook": [
+          0,
+          1.04,
+          0
+        ],
+        "camEndPos": [
+          5.3,
+          0.85,
+          5.3
+        ],
+        "camEndLook": [
+          0,
+          1.04,
+          0
+        ],
+        "camVia": [
+          0,
+          0.82,
+          3.55
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "police",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "mode": "stand",
+            "expression": "stern"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 17,
+          "narration": "The second group of dealers smelled a rat and called the police,",
+          "subjects": [],
+          "charactersNeeded": [
+            "police"
+          ],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "wide",
+        "transition": "glide"
+      },
+      {
+        "id": "shot_19",
+        "index": 18,
+        "title": "Fleeing",
+        "startFrame": 1544,
+        "endFrame": 1577,
+        "narration": "so he fled.",
+        "sceneDescription": "Lustig flees the scene.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "whip_dramatic",
+        "camStartPos": [
+          0,
+          0.83,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          1,
+          0
+        ],
+        "camEndPos": [
+          0.7,
+          1.1,
+          3.05
+        ],
+        "camEndLook": [
+          5,
+          1.01,
+          0
+        ],
+        "camVia": [
+          0.22,
+          0.85,
+          3.56
+        ],
+        "fovStart": 40,
+        "fovEnd": 38,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "side",
+            "x": 0,
+            "z": 0,
+            "moveToX": 5,
+            "moveToZ": 0,
+            "mode": "run",
+            "expression": "nervous"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 18,
+          "narration": "so he fled.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [
+            {
+              "actor": "lead",
+              "action": "run"
+            }
+          ],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "action:run"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "whip"
+      },
+      {
+        "id": "shot_20",
+        "index": 19,
+        "title": "Famous",
+        "startFrame": 1577,
+        "endFrame": 1700,
+        "narration": "Today he's famous as the man who sold the Eiffel Tower,",
+        "sceneDescription": "The man who sold the Eiffel Tower.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "wide",
+        "cameraMovement": "crane_up",
+        "camStartPos": [
+          0,
+          4.71,
+          3.55
+        ],
+        "camStartLook": [
+          0,
+          1.13,
+          18
+        ],
+        "camEndPos": [
+          0,
+          6.56,
+          1.82
+        ],
+        "camEndLook": [
+          0,
+          1.13,
+          18
+        ],
+        "fovStart": 45,
+        "fovEnd": 45,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 18,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "sceneObjects": [
+          {
+            "id": "eiffel_tower_19_0",
+            "kind": "eiffel_tower",
+            "x": 0,
+            "y": 0,
+            "z": -44
+          }
+        ],
+        "visualAnalysis": {
+          "sentenceIndex": 19,
+          "narration": "Today he's famous as the man who sold the Eiffel Tower,",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [
+            "eiffel_tower"
+          ],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 1,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": [
+            "landmark:eiffel_tower"
+          ]
+        },
+        "sfxCues": [],
+        "shotType": "wide",
+        "transition": "cut"
+      },
+      {
+        "id": "shot_21",
+        "index": 20,
+        "title": "Twice",
+        "startFrame": 1700,
+        "endFrame": 1729,
+        "narration": "twice.",
+        "sceneDescription": "Twice.",
+        "environment": "town_square",
+        "lighting": "day",
+        "cameraAngle": "medium",
+        "cameraMovement": "static",
+        "camStartPos": [
+          0,
+          0.85,
+          12.45
+        ],
+        "camStartLook": [
+          0,
+          1.01,
+          18
+        ],
+        "camEndPos": [
+          0,
+          0.85,
+          12.45
+        ],
+        "camEndLook": [
+          0,
+          1.01,
+          18
+        ],
+        "fovStart": 40,
+        "fovEnd": 40,
+        "isTwist": false,
+        "flashAtStart": false,
+        "fxHints": [],
+        "actors": [
+          {
+            "characterId": "victor",
+            "view": "front",
+            "x": 0,
+            "z": 18,
+            "mode": "stand",
+            "expression": "calm"
+          }
+        ],
+        "sceneObjects": [],
+        "visualAnalysis": {
+          "sentenceIndex": 20,
+          "narration": "twice.",
+          "subjects": [],
+          "charactersNeeded": [],
+          "animals": [],
+          "props": [],
+          "vehicles": [],
+          "structures": [],
+          "quantity": "single",
+          "minActorCount": 1,
+          "minVehicleCount": 0,
+          "minStructureCount": 0,
+          "factions": [],
+          "actions": [],
+          "environmentHint": null,
+          "cameraFraming": "medium",
+          "requiredVisuals": []
+        },
+        "sfxCues": [],
+        "shotType": "medium",
+        "transition": "cut"
+      }
+    ],
+    "characterRenderMode": "vector",
+    "usesMountainManDemo": false,
+    "visualAssets": [
+      {
+        "id": "asset_emperor_doc",
+        "name": "Imperial Signature Document",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_eiffel_tower",
+        "name": "eiffel_tower",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_hotel_facade",
+        "name": "hotel_facade",
+        "category": "prop",
+        "source": "procedural"
+      },
+      {
+        "id": "asset_prop_train",
+        "name": "train",
+        "category": "prop",
+        "source": "procedural"
+      }
+    ],
+    "artDirection": {
+      "environment": {
+        "biome": "town_square",
+        "atmosphere": "golden_haze",
+        "fogDensity": 0.65,
+        "skySaturation": 0.85,
+        "cloudDensity": 0.45,
+        "propRichness": "dense",
+        "stagingNotes": "The town_square needs a period-accurate 1920s Parisian aesthetic. We will use layered depth with wrought iron balconies and cobblestone streets in the foreground, while keeping the Eiffel Tower looming in the distant background as a semi-obscured silhouette. Rich, warm lighting will contrast with the cool, shady recesses of the hotel interiors."
+      },
+      "texture": {
+        "surfaceStyle": "storybook_painted",
+        "microRelief": 1.4,
+        "materialContrast": 1.15,
+        "inkWeight": 0.9,
+        "fillLightBoost": 0.95,
+        "specularBoost": 1.1,
+        "warmthShift": 0.15,
+        "shadowSoftness": 1.8,
+        "qualityProfile": "cinematic",
+        "keyLightIntensity": 1.25,
+        "ambientIntensity": 0.75,
+        "rimLightIntensity": 1.2,
+        "aoIntensity": 0.8,
+        "bloomIntensity": 0.25,
+        "exposure": 1.1,
+        "envIntensity": 0.6,
+        "volumetricIntensity": 0.4,
+        "lightingDiagnosis": "Focus on high-contrast rim lighting to separate characters from the busy town square backgrounds. Ensure soft, diffuse ambient occlusion to ground character feet on the cobblestones. The warm sunlight should feel nostalgic, balancing the cool, ink-heavy shadow regions.",
+        "paletteNotes": "Vintage palette featuring muted ochres, dusty blues, and charcoal greys. Use high-saturation accents for the money and the newspaper headlines to draw the eye."
+      },
+      "cinematography": {
+        "pacingStyle": "steady_narrative",
+        "cameraEnergy": "balanced",
+        "framingBias": "Tight medium shots focusing on Lustig's expressions, cutting to wider establishing angles for the tower location. Keep vertical composition in mind for 9:16, utilizing top-third for sky/tower and bottom-two-thirds for character interaction.",
+        "transitionNotes": "Use smooth match-cuts during dialogue sequences. Incorporate slight camera pushes as Lustig manipulates his victims to heighten the tension of the scam."
+      }
+    },
+    "artDirectionLock": {
+      "locked": true,
+      "artStyle": "toon_short",
+      "lineStyle": "Dark plum #241726 character ink contours and near-black #030303 world silhouette ink (3px at 1080w)",
+      "outlinePx": 3,
+      "shadingMode": "two_tone_painted",
+      "paletteHex": [
+        "#241726",
+        "#030303",
+        "#385f8c",
+        "#d97706",
+        "#e7d7b8"
+      ],
+      "lightingStyle": "Lit painted 3D sunlight key with cool fill, 0.93 face brightness, zero blush or eye highlights",
+      "proportionPreset": "storybook_3_5_head",
+      "stylePrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism."
+    },
+    "proceduralModels": [],
+    "customEnvironment": null
+  },
+  "agents": {
+    "texture": {
+      "role": "texture",
+      "enabled": true,
+      "focusNote": "Crisp high-definition material grain, warm-cool key/rim separation, subtle contact AO, and balanced highlight roll-off.",
+      "status": "ready",
+      "lastSummary": "storybook_painted (cinematic) · key 1.25x · rim 1.2x · AO 0.8",
+      "updatedAt": "2026-12-06T09:36:26.673Z"
+    },
+    "environment": {
+      "role": "environment",
+      "enabled": true,
+      "focusNote": "Stage layered foreground/background landmarks and atmospheric depth tailored to the story world.",
+      "status": "ready",
+      "lastSummary": "Biome town_square · golden_haze atmosphere · fog 0.65x",
+      "updatedAt": "2026-12-06T09:36:26.673Z"
+    },
+    "character": {
+      "role": "character",
+      "enabled": true,
+      "focusNote": "Preserve distinct historical/species traits, readable silhouettes, and expressive facial designs.",
+      "status": "ready",
+      "lastSummary": "Gemini image model requires a paid-tier API key (free-tier quota limit: 0); retaining animated procedural characters.",
+      "updatedAt": "2026-12-06T09:36:26.673Z"
+    },
+    "cinematography": {
+      "role": "cinematography",
+      "enabled": true,
+      "focusNote": "Alternate wide/medium/close-up scales with smooth camera arcs and motivated character eye-lines.",
+      "status": "ready",
+      "lastSummary": "21 shots · steady_narrative (balanced)",
+      "updatedAt": "2026-12-06T09:36:26.673Z"
+    },
+    "script": {
+      "role": "script",
+      "enabled": true,
+      "focusNote": "Keep spoken sentences crisp, punchy for 9:16 retention, and rich in concrete physical actions.",
+      "status": "ready",
+      "lastSummary": "143 spoken words aligned across 21 shots",
+      "updatedAt": "2026-12-06T09:36:26.673Z"
+    },
+    "audio": {
+      "role": "audio",
+      "enabled": true,
+      "focusNote": "Match musical instrumentation to the setting and place crisp SFX cues on physical action beats.",
+      "status": "ready",
+      "lastSummary": "Mood folk_march · 0 timed SFX cues",
+      "updatedAt": "2026-12-06T09:36:26.673Z"
+    }
+  },
+  "render": {
+    "state": "qa",
+    "stageLabel": "Preview QA pass 1 (score 0/100)...",
+    "progress": 6,
+    "renderedFrames": 0,
+    "totalFrames": 1729,
+    "etaSeconds": null,
+    "resolution": "1080x1920",
+    "hasContactSheet": false,
+    "hasVideo": false,
+    "updatedAt": "2026-12-06T09:37:08.917Z"
+  },
+  "analysis": {
+    "analyzedAt": "2026-12-06T09:36:10.125Z",
+    "eraLabel": "Early-to-Mid 20th Century (1925)",
+    "periodYear": 1925,
+    "countryRegion": "Historic European City",
+    "setting": "Town plaza",
+    "recommendedBiome": "town_square",
+    "timeOfDay": "day",
+    "weather": "clear",
+    "mood": "Cinematic Storytelling",
+    "characters": [],
+    "crowdRequirements": [],
+    "keyProps": [],
+    "vehicles": [
+      "train"
+    ],
+    "buildings": [
+      "eiffel_tower",
+      "hotel_facade"
+    ],
+    "locationLabel": "Town plaza",
+    "importantObjects": [],
+    "structures": [],
+    "visualActionBeats": [
+      "In 1925, a con man named Victor Lustig read a newspaper in Paris.",
+      "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+      "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+      "He told them the tower would be sold for scrap, in total secret.",
+      "One dealer, Andre Poisson, badly wanted to impress the important people.",
+      "Lustig hinted he needed a bribe, and Poisson happily paid it.",
+      "Poisson then handed over the money for the tower itself.",
+      "Lustig vanished by train to Vienna with a suitcase of cash.",
+      "Poisson was too embarrassed to tell the police.",
+      "Lustig read the papers, found nothing, and came back to try again.",
+      "The second group of dealers smelled a rat and called the police, so he fled.",
+      "Today he's famous as the man who sold the Eiffel Tower, twice."
+    ]
+  },
+  "research": {
+    "researchedAt": "2026-12-06T09:36:10.129Z",
+    "isGrounded": false,
+    "eraSummary": "Early-to-Mid 20th Century (1925) — Town plaza",
+    "periodYear": 1925,
+    "countryRegion": "Historic European City",
+    "architectureNotes": "Period architecture suitable for Town plaza.",
+    "clothingNotes": "Period wardrobe matching Early-to-Mid 20th Century (1925).",
+    "vehicleNotes": "Period vehicles: train (Early-to-Mid 20th Century (1925)).",
+    "propNotes": "Supporting props derived from script beats.",
+    "lightingWeatherNotes": "day sky, clear atmosphere (In 1925, a con man named Victor Lustig read a newspaper in Paris. It said the Ei).",
+    "verifiedFacts": [
+      "Story set in Early-to-Mid 20th Century (1925) (Historic European City) within Town plaza.",
+      "Detected time of day: day, weather: clear."
+    ],
+    "artisticInterpretations": [
+      "Hybrid 2D cartoon characters composited with grounded contact shadows inside a stylized 3D world."
+    ],
+    "groundingSources": [],
+    "characterReferences": []
+  },
+  "blueprint": {
+    "generatedAt": "2026-12-06T09:36:26.625Z",
+    "sceneInfo": {
+      "title": "Auto-Produced Short",
+      "era": "Early-to-Mid 20th Century (1925)",
+      "location": "Historic European City",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "mood": "Cinematic Storytelling",
+      "recommendedBiome": "town_square"
+    },
+    "characterInfo": [],
+    "environmentInfo": {
+      "architectureStyle": "Period architecture suitable for Town plaza.",
+      "roadAndGroundType": "Period natural & cobblestone terrain",
+      "practicalLights": [
+        "Wrought-iron boulevard streetlamps"
+      ],
+      "vehicles": [
+        "train"
+      ],
+      "props": [],
+      "crowdPlan": []
+    }
+  },
+  "propSpecs": [
+    {
+      "id": "prop_train",
+      "name": "train",
+      "representation": "3d_object",
+      "objectKind": "train",
+      "eraNotes": "Period vehicles: train (Early-to-Mid 20th Century (1925)).",
+      "visualDescription": "Early-to-Mid 20th Century (1925) 3D vehicle asset (train) rendered with crisp toon shading"
+    },
+    {
+      "id": "prop_eiffel_tower",
+      "name": "eiffel_tower",
+      "representation": "3d_object",
+      "objectKind": "eiffel_tower",
+      "eraNotes": "Period architecture suitable for Town plaza.",
+      "visualDescription": "Early-to-Mid 20th Century (1925) 3D architectural centerpiece (eiffel_tower)"
+    },
+    {
+      "id": "prop_hotel_facade",
+      "name": "hotel_facade",
+      "representation": "3d_object",
+      "objectKind": "hotel_facade",
+      "eraNotes": "Period architecture suitable for Town plaza.",
+      "visualDescription": "Early-to-Mid 20th Century (1925) 3D architectural centerpiece (hotel_facade)"
+    }
+  ],
+  "environmentBlueprints": [
+    {
+      "id": "env_primary_town_square",
+      "biome": "town_square",
+      "title": "Town plaza",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "streetLayout": "town_square open 3D staging layout",
+      "structures": [
+        "eiffel_tower",
+        "hotel_facade"
+      ],
+      "vehicles": [
+        "train"
+      ],
+      "crowdFormations": [],
+      "keyObjects": []
+    }
+  ],
+  "characterBible": [
+    {
+      "characterId": "victor",
+      "name": "Victor Lustig",
+      "role": "Con Man",
+      "locked": false,
+      "canonicalPrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism. Character: Victor Lustig (Con Man). A charming, sophisticated con man in a 1920s trenchcoat and fedora, clean-shaven with a sly grin.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-12-06T09:37:06.074Z"
+    },
+    {
+      "characterId": "andre",
+      "name": "Andre Poisson",
+      "role": "Scrap Dealer",
+      "locked": false,
+      "canonicalPrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism. Character: Andre Poisson (Scrap Dealer). A nervous but ambitious scrap dealer in a flat cap and simple worker's clothes, trying to look important.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-12-06T09:37:06.074Z"
+    },
+    {
+      "characterId": "police",
+      "name": "Police Officer",
+      "role": "Law Enforcement",
+      "locked": false,
+      "canonicalPrompt": "Flat 2D cartoon character matching Custom Script in a lit painted 3D world: bean head ~0.94 height/width, adults ~3.5 head-heights tall, stick limbs ~0.055 head width with dot hands, character outline dark plum (#241726), world ink near-black (#030303), no blush, no eye highlights, face brightness 0.93, solid pure-white or transparent background, NO 3D clay/CGI realism. Character: Police Officer (Law Enforcement). A stern police officer in a classic uniform.",
+      "views": [
+        "front",
+        "side",
+        "three_quarter",
+        "back"
+      ],
+      "expressions": [
+        "neutral",
+        "stern",
+        "shock",
+        "smile"
+      ],
+      "poses": [
+        "idle",
+        "walk_0",
+        "walk_1",
+        "walk_2",
+        "talk",
+        "react"
+      ],
+      "qcStatus": "pending",
+      "qcNotes": [
+        "Procedural 2D toonbase rig ready; AI sprite optional"
+      ],
+      "updatedAt": "2026-12-06T09:37:06.074Z"
+    }
+  ]
+}

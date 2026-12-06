@@ -103,7 +103,6 @@ const NON_OCCLUDING_KINDS = new Set<SceneObjectKind>([
   'warship',
   'boat',
   'gas_station',
-  'streetlight',
 ]);
 
 const SHOT_SIZE_ALTERNATIVES: Record<string, string[]> = {
@@ -480,7 +479,11 @@ export function runLayerADeterministicChecks(
         const obj = state.sceneObjects![oIdx];
         const ogy = groundAt(obj.x, obj.z, terrP, stBiome);
         const carrierActor = obj.carriedByActorId
-          ? state.actors.find((a) => a.id === obj.carriedByActorId)
+          ? state.actors.find(
+              (a) =>
+                a.id === obj.carriedByActorId ||
+                a.id.replace(/_\d+$/, '') === String(obj.carriedByActorId).replace(/_\d+$/, '')
+            )
           : undefined;
         const carrierGy = carrierActor
           ? groundAt(carrierActor.pos[0], carrierActor.pos[1], terrP, stBiome)
@@ -738,18 +741,11 @@ export function runLayerADeterministicChecks(
               });
             }
 
-            // Check 2b: Face / actor hidden (>15% box covered by scene object OR crowd member across ANY shot type)
+            // Check 2b: Face / actor hidden (>15% box/face covered, OR any scene object overlapping central 30% [0.35..0.65] + actor box)
             const faceBox = buildFaceBox(primaryBox);
             for (let oIdx = 0; oIdx < (state.sceneObjects || []).length; oIdx++) {
               const obj = state.sceneObjects![oIdx];
               if (NON_OCCLUDING_KINDS.has(obj.kind)) continue;
-              if (
-                (obj.kind === 'bench' || obj.kind === 'chair') &&
-                primary.opts?.mode === 'sit' &&
-                obj.z <= primary.pos[1] - 0.14
-              ) {
-                continue;
-              }
               const ogy = groundAt(obj.x, obj.z, terrP, stBiome);
               const objBox = projectSceneObjectScreenBox({
                 id: obj.id || `${obj.kind}_${oIdx}`,
@@ -771,16 +767,65 @@ export function runLayerADeterministicChecks(
                     }
                   : undefined,
               });
+              if (
+                (obj.kind === 'bench' || obj.kind === 'chair') &&
+                primary.opts?.mode === 'sit' &&
+                objBox.minDepth >= primaryBox.depth - 0.05
+              ) {
+                continue;
+              }
               if (objBox.inFrame && objBox.minDepth <= primaryBox.depth + 0.35) {
                 const bodyOverlap = computeScreenBoxOverlapFraction(objBox, primaryBox);
                 const faceOverlap = computeScreenBoxOverlapFraction(objBox, faceBox);
-                if (bodyOverlap > 0.15 || faceOverlap > 0.25) {
+                const overlapsCentralBand =
+                  Math.min(objBox.x1, 0.65) > Math.max(objBox.x0, 0.35);
+                const boxesIntersect =
+                  Math.min(objBox.x1, primaryBox.x1) > Math.max(objBox.x0, primaryBox.x0) &&
+                  Math.min(objBox.y1, primaryBox.y1) > Math.max(objBox.y0, primaryBox.y0);
+                const faceIntersects =
+                  Math.min(objBox.x1, faceBox.x1) > Math.max(objBox.x0, faceBox.x0) &&
+                  Math.min(objBox.y1, faceBox.y1) > Math.max(objBox.y0, faceBox.y0);
+                const centralBandOcclusion = overlapsCentralBand && boxesIntersect;
+
+                // Seated characters at a waist-high desk/document remain readable as long as face & chest stay clear
+                const sitDeskExempt =
+                  primary.opts?.mode === 'sit' &&
+                  (obj.kind === 'desk' || obj.kind === 'document' || obj.kind === 'table') &&
+                  faceOverlap <= 0.05 &&
+                  !faceIntersects &&
+                  bodyOverlap <= 0.42;
+                if (sitDeskExempt) continue;
+
+                const carrierObjActor = obj.carriedByActorId
+                  ? state.actors.find(
+                      (a) =>
+                        a.id === obj.carriedByActorId ||
+                        a.id.replace(/_\d+$/, '') === String(obj.carriedByActorId).replace(/_\d+$/, '')
+                    )
+                  : undefined;
+                const carrierObjGy = carrierObjActor
+                  ? groundAt(carrierObjActor.pos[0], carrierObjActor.pos[1], terrP, stBiome)
+                  : ogy;
+                const carrierBase = obj.carriedByActorId ? String(obj.carriedByActorId).replace(/_\d+$/, '') : '';
+                const primaryBase = String(primary.id || '').replace(/_\d+$/, '');
+                const carriedHandPropExempt =
+                  Boolean(obj.carriedByActorId) &&
+                  (obj.carriedByActorId === primary.id || carrierBase === primaryBase) &&
+                  (obj.scale ?? 1) <= 1.2 &&
+                  !faceIntersects &&
+                  faceOverlap <= 0.05 &&
+                  bodyOverlap <= 0.15;
+                if (carriedHandPropExempt && carrierObjActor && carrierObjGy >= -100) continue;
+                if (carriedHandPropExempt) continue;
+
+                if (bodyOverlap > 0.15 || faceOverlap > 0.15 || centralBandOcclusion) {
+                  const isFaceHidden = faceOverlap > 0.15 || (centralBandOcclusion && faceIntersects);
                   pushIssue({
                     shotIndex: i,
                     frame: f,
                     severity: 'error',
-                    code: faceOverlap > 0.25 ? 'FACE_HIDDEN' : 'OBJECT_OCCLUDES_ACTOR',
-                    evidence: `Object "${objBox.id}" (${obj.kind}) covers ${Math.round(bodyOverlap * 100)}% of "${primary.id}" box (${Math.round(faceOverlap * 100)}% of face) at "${label}" (frame ${f}).`,
+                    code: isFaceHidden ? 'FACE_HIDDEN' : 'OBJECT_OCCLUDES_ACTOR',
+                    evidence: `Object "${objBox.id}" (${obj.kind}) overlaps ${Math.round(bodyOverlap * 100)}% of "${primary.id}" (${Math.round(faceOverlap * 100)}% of face${centralBandOcclusion ? ', central 30% band' : ''}) at "${label}" (frame ${f}).`,
                     category: 'framing',
                     fixAction: {
                       type: 'object.move',
@@ -792,9 +837,25 @@ export function runLayerADeterministicChecks(
               }
             }
 
-            // Crowd member occlusion check (>15% of primary actor box or >25% of face)
+            // Crowd member occlusion check (>15% of primary actor box or >15% of face)
             // Covers both instanced large crowds AND small (<=12) crowd actors compiled into state.actors
             let crowdOccluded = false;
+            const resolveCrowdMatch = (rawCrowdActorOrGroupId: string): { crowdIndex: number; count: number; crowdId: string } => {
+              const crowdsList = shot.crowds || [];
+              const normalized = String(rawCrowdActorOrGroupId || '').replace(/_\d+$/, '');
+              let matchedIdx = crowdsList.findIndex((c, idx) => (c.id || `crowd_${idx}`) === normalized);
+              if (matchedIdx < 0) {
+                matchedIdx = crowdsList.findIndex((c, idx) => (c.id || `crowd_${idx}`) === rawCrowdActorOrGroupId);
+              }
+              if (matchedIdx < 0) matchedIdx = 0;
+              const cr = crowdsList[matchedIdx];
+              return {
+                crowdIndex: matchedIdx,
+                count: cr?.count ?? 0,
+                crowdId: cr?.id || normalized || `crowd_${matchedIdx}`,
+              };
+            };
+
             for (const ca of state.actors) {
               if (crowdOccluded) break;
               if (ca.visible === false || !isCrowdActorId(ca.id, crowdIds)) continue;
@@ -816,7 +877,9 @@ export function runLayerADeterministicChecks(
               if (cBox.inFrame && cBox.depth <= primaryBox.depth + 0.1) {
                 const bodyOverlap = computeScreenBoxOverlapFraction(cBox, primaryBox);
                 const faceOverlap = computeScreenBoxOverlapFraction(cBox, faceBox);
-                if (bodyOverlap > 0.15 || faceOverlap > 0.25) {
+                if (bodyOverlap > 0.15 || faceOverlap > 0.15) {
+                  const match = resolveCrowdMatch(ca.id);
+                  const needsReduce = match.count > 12;
                   pushIssue({
                     shotIndex: i,
                     frame: f,
@@ -824,11 +887,17 @@ export function runLayerADeterministicChecks(
                     code: 'CROWD_OCCLUDES_ACTOR',
                     evidence: `Crowd actor "${ca.id}" covers ${Math.round(bodyOverlap * 100)}% of "${primary.id}" (${Math.round(faceOverlap * 100)}% of face) at "${label}" (frame ${f}).`,
                     category: 'crowd',
-                    fixAction: {
-                      type: 'actor.move',
-                      shotIndex: i,
-                      params: { characterId: primary.id, clearCrowdId: ca.id },
-                    },
+                    fixAction: needsReduce
+                      ? {
+                          type: 'crowd.reduceCount',
+                          shotIndex: i,
+                          params: { crowdId: match.crowdId, crowdIndex: match.crowdIndex, maxCount: 12, clearPrimary: true },
+                        }
+                      : {
+                          type: 'crowd.moveAway',
+                          shotIndex: i,
+                          params: { crowdId: match.crowdId, crowdIndex: match.crowdIndex, clearActorId: primary.id },
+                        },
                   });
                   crowdOccluded = true;
                 }
@@ -855,19 +924,28 @@ export function runLayerADeterministicChecks(
                 if (mBox.inFrame && mBox.depth <= primaryBox.depth + 0.1) {
                   const bodyOverlap = computeScreenBoxOverlapFraction(mBox, primaryBox);
                   const faceOverlap = computeScreenBoxOverlapFraction(mBox, faceBox);
-                  if (bodyOverlap > 0.15 || faceOverlap > 0.25) {
+                  if (bodyOverlap > 0.15 || faceOverlap > 0.15) {
+                    const match = resolveCrowdMatch(cGroup.id);
+                    const groupCount = Math.max(match.count, cGroup.members.length);
+                    const needsReduce = groupCount > 12;
                     pushIssue({
                       shotIndex: i,
                       frame: f,
                       severity: 'error',
                       code: 'CROWD_OCCLUDES_ACTOR',
-                      evidence: `Crowd member from "${cGroup.label}" covers ${Math.round(bodyOverlap * 100)}% of "${primary.id}" (${Math.round(faceOverlap * 100)}% of face) at "${label}" (frame ${f}).`,
+                      evidence: `Crowd member from "${cGroup.label}" (${groupCount} members) covers ${Math.round(bodyOverlap * 100)}% of "${primary.id}" (${Math.round(faceOverlap * 100)}% of face) at "${label}" (frame ${f}).`,
                       category: 'crowd',
-                      fixAction: {
-                        type: 'actor.move',
-                        shotIndex: i,
-                        params: { characterId: primary.id, clearCrowdId: cGroup.id },
-                      },
+                      fixAction: needsReduce
+                        ? {
+                            type: 'crowd.reduceCount',
+                            shotIndex: i,
+                            params: { crowdId: match.crowdId, crowdIndex: match.crowdIndex, maxCount: 12, clearPrimary: true },
+                          }
+                        : {
+                            type: 'crowd.moveAway',
+                            shotIndex: i,
+                            params: { crowdId: match.crowdId, crowdIndex: match.crowdIndex, clearActorId: primary.id },
+                          },
                     });
                     crowdOccluded = true;
                     break;

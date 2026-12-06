@@ -1,14 +1,23 @@
 import {
+  computeScreenBoxOverlapFraction,
+  enforceShotCameraFraming,
+  getActorWorldHeight,
   getShotFramingBounds,
+  measureShotHorizonAndWall,
+  projectActorScreenBox,
+  projectSceneObjectScreenBox,
   resolveStoryShotType,
   type Vec3,
 } from './cameraDirector';
+import { classifyCrowdScaleFromCount } from './crowdSystem';
+import { groundAt } from './terrain';
 import type { PreviewQaIssue, QaFixAction, QaFixActionType } from '../shared/previewQaTypes';
 import { QA_FIX_ACTION_LIST } from '../shared/previewQaTypes';
 import type {
   ArmPoseId,
   CameraShotType,
   CrowdFormationSpec,
+  EnvironmentBiome,
   ExpressionId,
   SceneObjectKind,
   SceneObjectPlacement,
@@ -115,17 +124,210 @@ export function assertPlanTimingAndNarrationPreserved(before: ShotPlan, after: S
   }
 }
 
+function safeCorridorActorX(x: number, biome: EnvironmentBiome): number {
+  if (biome === 'historic_street') return clamp(x, -3.7, 3.7);
+  if (biome === 'supermarket') return clamp(x, -3.6, 3.6);
+  return clamp(x, -12, 12);
+}
+
+function getShotBiome(shot: ShotSpec, plan: ShotPlan): EnvironmentBiome {
+  return shot.environment || plan.biome || 'town_square';
+}
+
+function getCameraAxesAtT(shot: ShotSpec, t: number): {
+  pos: Vec3;
+  look: Vec3;
+  fov: number;
+  fx: number;
+  fz: number;
+  rx: number;
+  rz: number;
+} {
+  const pos: Vec3 = [
+    shot.camStartPos[0] + (shot.camEndPos[0] - shot.camStartPos[0]) * t,
+    shot.camStartPos[1] + (shot.camEndPos[1] - shot.camStartPos[1]) * t,
+    shot.camStartPos[2] + (shot.camEndPos[2] - shot.camStartPos[2]) * t,
+  ];
+  const look: Vec3 = [
+    shot.camStartLook[0] + (shot.camEndLook[0] - shot.camStartLook[0]) * t,
+    shot.camStartLook[1] + (shot.camEndLook[1] - shot.camStartLook[1]) * t,
+    shot.camStartLook[2] + (shot.camEndLook[2] - shot.camStartLook[2]) * t,
+  ];
+  const fov = (shot.fovStart || 40) + ((shot.fovEnd || shot.fovStart || 40) - (shot.fovStart || 40)) * t;
+  const dx = look[0] - pos[0];
+  const dz = look[2] - pos[2];
+  const len = Math.hypot(dx, dz) || 1;
+  const fx = dx / len;
+  const fz = dz / len;
+  const rx = -fz;
+  const rz = fx;
+  return { pos, look, fov, fx, fz, rx, rz };
+}
+
+function reframeShotKeepActorsInSafeOpenFloor(
+  shot: ShotSpec,
+  plan: ShotPlan,
+  opts: { minActorHeightFraction?: number; attemptIndex?: number } = {}
+): void {
+  const biome = getShotBiome(shot, plan);
+  const terrP = shot.terrainProgress ?? 0;
+  const minActorHeight = opts.minActorHeightFraction ?? 0.35;
+  const primary = resolvePrimaryActor(shot);
+
+  // Pull any runaway off-stage or into-wall actors back into safe walkable open floor first
+  if (shot.actors?.length) {
+    for (const act of shot.actors) {
+      act.x = Number(safeCorridorActorX(act.x, biome).toFixed(2));
+      act.z = Number(clamp(act.z, -24, 24).toFixed(2));
+      if (act.moveToX !== undefined) {
+        const clampedTargetX = safeCorridorActorX(act.moveToX, biome);
+        const spanX = clampedTargetX - act.x;
+        act.moveToX = Number((Math.abs(spanX) > 4.5 ? act.x + Math.sign(spanX) * 4.5 : clampedTargetX).toFixed(2));
+      }
+      if (act.moveToZ !== undefined) {
+        act.moveToZ = Number(clamp(act.moveToZ, -24, 24).toFixed(2));
+      }
+    }
+  }
+
+  let effectiveShotType = resolveStoryShotType(shot, plan.dialogue, plan.fps || 30);
+  if (minActorHeight >= 0.35 && getShotFramingBounds(effectiveShotType).minHeight < minActorHeight) {
+    effectiveShotType = (shot.actors?.length ?? 0) >= 2 ? 'two_shot' : 'medium';
+    shot.shotType = effectiveShotType;
+    shot.cameraAngle = effectiveShotType === 'two_shot' ? 'Two-shot' : 'Medium shot';
+  }
+
+  // Keep followActorId anchored to primary if set
+  if (primary) {
+    shot.followActorId = primary.characterId;
+    const endX = primary.moveToX ?? primary.x;
+    const endZ = primary.moveToZ ?? primary.z;
+    const dxCam = shot.camStartPos[0] - shot.camStartLook[0];
+    const dzCam = shot.camStartPos[2] - shot.camStartLook[2];
+    const curDist = Math.hypot(dxCam, dzCam);
+    if (!Number.isFinite(curDist) || curDist < 1.5 || curDist > 12) {
+      shot.camStartPos = [
+        Number(safeCorridorActorX(primary.x + (opts.attemptIndex && opts.attemptIndex % 2 === 1 ? -0.4 : 0.4), biome).toFixed(2)),
+        1.32,
+        Number((primary.z + 4.4).toFixed(2)),
+      ];
+      shot.camEndPos = [
+        Number(safeCorridorActorX(endX, biome).toFixed(2)),
+        1.3,
+        Number((endZ + 3.8).toFixed(2)),
+      ];
+    }
+    shot.camStartLook = [primary.x, 1.32, primary.z];
+    shot.camEndLook = [endX, 1.32, endZ];
+  }
+
+  const directed = enforceShotCameraFraming({
+    shot,
+    characters: plan.characters || [],
+    biome,
+    terrP,
+    shotType: effectiveShotType,
+    dialogue: plan.dialogue,
+    fps: plan.fps || 30,
+    aspect: 9 / 16,
+    allowRelocateActors: true,
+    forceReframe: true,
+  });
+
+  shot.shotType = directed.shotType;
+  shot.camStartPos = directed.camStartPos;
+  shot.camStartLook = directed.camStartLook;
+  shot.camEndPos = directed.camEndPos;
+  shot.camEndLook = directed.camEndLook;
+  shot.fovStart = directed.fovStart;
+  shot.fovEnd = directed.fovEnd;
+  if (directed.actors?.length) {
+    shot.actors = directed.actors;
+  }
+
+  // Verify minimum primary actor height and wall clearance at start & end; adjust distance carefully if needed
+  const updPrimary = resolvePrimaryActor(shot);
+  if (updPrimary && minActorHeight > 0) {
+    const ch = (plan.characters || []).find((c) => c.id === updPrimary.characterId);
+    const actorH = getActorWorldHeight(
+      ch?.outfit?.species,
+      updPrimary.mode,
+      ch?.outfit?.build,
+      updPrimary.scale ?? 1
+    );
+    const adjustEnd = (which: 'start' | 'end') => {
+      const ax = which === 'start' ? updPrimary.x : (updPrimary.moveToX ?? updPrimary.x);
+      const az = which === 'start' ? updPrimary.z : (updPrimary.moveToZ ?? updPrimary.z);
+      const gy = groundAt(ax, az, terrP, biome);
+      const posKey = which === 'start' ? 'camStartPos' : 'camEndPos';
+      const lookKey = which === 'start' ? 'camStartLook' : 'camEndLook';
+      const fovKey = which === 'start' ? 'fovStart' : 'fovEnd';
+
+      for (let step = 0; step < 6; step++) {
+        const curPos = shot[posKey] as Vec3;
+        const curLook = shot[lookKey] as Vec3;
+        const curFov = shot[fovKey] || 40;
+        const box = projectActorScreenBox({
+          id: updPrimary.characterId,
+          x: ax,
+          groundY: gy,
+          z: az,
+          height: actorH,
+          camPos: curPos,
+          camLook: curLook,
+          fovDeg: curFov,
+          aspect: 9 / 16,
+          rollDeg: 0,
+        });
+        const hm = measureShotHorizonAndWall({
+          camPos: curPos,
+          camLook: curLook,
+          fovDeg: curFov,
+          aspect: 9 / 16,
+          biome,
+          terrP,
+          focusGroundY: gy,
+          sceneObjects: shot.sceneObjects,
+        });
+        if (box.inFrame && box.heightFraction >= minActorHeight && hm.wallCoverageFraction <= 0.38 && hm.horizonScreenY >= 0.5) {
+          break;
+        }
+        // Pull along safe corridor Z axis toward actor to lift height >= minActorHeight without touching side walls
+        const vx = curPos[0] - curLook[0];
+        const vz = curPos[2] - curLook[2];
+        const dist = Math.max(2.2, Math.hypot(vx, vz));
+        const nextDist = box.heightFraction < minActorHeight ? Math.max(2.5, dist * 0.82) : Math.min(8.5, dist * 1.15);
+        const targetX = safeCorridorActorX(ax + vx * (nextDist / dist) * 0.4, biome);
+        const targetZ = az + (Math.abs(vz) > 0.3 ? Math.sign(vz) : 1) * nextDist;
+        shot[lookKey] = [ax, Math.max(1.2, curLook[1]), az];
+        shot[posKey] = [
+          Number(targetX.toFixed(2)),
+          Number(Math.min(1.45, Math.max(gy + 0.9, curLook[1] - 0.1)).toFixed(2)),
+          Number(targetZ.toFixed(2)),
+        ];
+        if (box.heightFraction < minActorHeight) {
+          shot[fovKey] = clamp((curFov || 40) - 2, 32, 46);
+        }
+      }
+    };
+    adjustEnd('start');
+    adjustEnd('end');
+  }
+}
+
 const execCameraPullBack: QaFixExecutor = (inPlan, action, attemptIndex = 0) => {
   const plan = clonePlan(inPlan);
   const shot = plan.shots[action.shotIndex];
   if (!shot) return { plan, applied: false, description: 'Invalid shotIndex' };
 
+  const biome = getShotBiome(shot, plan);
   const params = action.params || {};
   const pullCrowd = Boolean(params.pullCrowdIntoFrame);
   const pullObjects = Array.isArray(params.pullObjectsIntoFrame) ? (params.pullObjectsIntoFrame as SceneObjectKind[]) : null;
   const avoidCap = Boolean(params.avoidCaptionFaceOverlap);
   const orbitWall = Boolean(params.orbitClearOfWall);
-  const headroom = Boolean(params.headroom || params.keepActorInFrame);
+  const keepInFrame = Boolean(params.keepActorInFrame);
+  const headroom = Boolean(params.headroom);
 
   if (pullCrowd && shot.crowds?.length) {
     const cr = shot.crowds[0];
@@ -136,19 +338,19 @@ const execCameraPullBack: QaFixExecutor = (inPlan, action, attemptIndex = 0) => 
     // Frame 9:16 wide shot cleanly while keeping all crowd members visible alongside the lead actor
     shot.shotType = 'wide';
     shot.cameraAngle = 'Wide shot';
-    cr.originX = Number((px + dirSign * 1.45).toFixed(2));
-    cr.originZ = Number((pz + 0.6).toFixed(2));
+    cr.originX = Number(clamp(px + dirSign * 1.45, -3.5, 3.5).toFixed(2));
+    cr.originZ = Number((pz - 0.8).toFixed(2));
     cr.spacingX = 0.85;
     cr.spacingZ = 1.0;
 
-    const lookX = Number((px + dirSign * 0.55).toFixed(2));
+    const lookX = Number(safeCorridorActorX(px + dirSign * 0.45, biome).toFixed(2));
     const lookY = 1.12;
     const lookZ = Number(((pz + cr.originZ) * 0.5).toFixed(2));
     const dist = 7.6 + attemptIndex * 0.8;
     shot.camStartLook = [lookX, lookY, lookZ];
     shot.camEndLook = [lookX, lookY, lookZ];
-    shot.camStartPos = [Number((lookX - dirSign * 0.7).toFixed(2)), Number((lookY - 0.14).toFixed(2)), Number((lookZ + dist).toFixed(2))];
-    shot.camEndPos = [Number((lookX + dirSign * 0.3).toFixed(2)), Number((lookY - 0.14).toFixed(2)), Number((lookZ + dist - 0.8).toFixed(2))];
+    shot.camStartPos = [Number(safeCorridorActorX(lookX - dirSign * 0.7, biome).toFixed(2)), Number((lookY - 0.14).toFixed(2)), Number((lookZ + dist).toFixed(2))];
+    shot.camEndPos = [Number(safeCorridorActorX(lookX + dirSign * 0.3, biome).toFixed(2)), Number((lookY - 0.14).toFixed(2)), Number((lookZ + dist - 0.8).toFixed(2))];
     shot.fovStart = 46;
     shot.fovEnd = 44;
     ensureDistinctCameraMotion(shot);
@@ -163,12 +365,12 @@ const execCameraPullBack: QaFixExecutor = (inPlan, action, attemptIndex = 0) => 
     const mult = 1.35 + attemptIndex * 0.2;
     shot.shotType = 'wide';
     shot.cameraAngle = 'Wide shot';
-    shot.camStartLook = [avgX * 0.5 + shot.camStartLook[0] * 0.5, 1.32, avgZ * 0.4 + shot.camStartLook[2] * 0.6];
-    shot.camEndLook = [avgX * 0.5 + shot.camEndLook[0] * 0.5, 1.32, avgZ * 0.4 + shot.camEndLook[2] * 0.6];
+    shot.camStartLook = [safeCorridorActorX(avgX * 0.5 + shot.camStartLook[0] * 0.5, biome), 1.32, avgZ * 0.4 + shot.camStartLook[2] * 0.6];
+    shot.camEndLook = [safeCorridorActorX(avgX * 0.5 + shot.camEndLook[0] * 0.5, biome), 1.32, avgZ * 0.4 + shot.camEndLook[2] * 0.6];
     const dS = subVec3(shot.camStartPos, shot.camStartLook);
     const dE = subVec3(shot.camEndPos, shot.camEndLook);
-    shot.camStartPos = [shot.camStartLook[0] + dS[0] * mult, shot.camStartLook[1] - 0.1, shot.camStartLook[2] + Math.max(7.5, dS[2] * mult)];
-    shot.camEndPos = [shot.camEndLook[0] + dE[0] * mult, shot.camEndLook[1] - 0.1, shot.camEndLook[2] + Math.max(6.8, dE[2] * mult)];
+    shot.camStartPos = [safeCorridorActorX(shot.camStartLook[0] + dS[0] * mult, biome), shot.camStartLook[1] - 0.1, shot.camStartLook[2] + Math.max(7.5, dS[2] * mult)];
+    shot.camEndPos = [safeCorridorActorX(shot.camEndLook[0] + dE[0] * mult, biome), shot.camEndLook[1] - 0.1, shot.camEndLook[2] + Math.max(6.8, dE[2] * mult)];
     shot.fovStart = clamp((shot.fovStart || 42) + 6, 38, 56);
     shot.fovEnd = clamp((shot.fovEnd || 42) + 6, 38, 56);
     ensureDistinctCameraMotion(shot);
@@ -180,7 +382,6 @@ const execCameraPullBack: QaFixExecutor = (inPlan, action, attemptIndex = 0) => 
     const offsetStart = subVec3(shot.camStartPos, shot.camStartLook);
     const offsetEnd = subVec3(shot.camEndPos, shot.camEndLook);
     const mult = 1.55 + attemptIndex * 0.25;
-    // Drop look slightly and switch from extreme_closeup if needed so face stays cleanly in the middle safe band
     if (shot.shotType === 'extreme_closeup') {
       shot.shotType = 'medium';
       shot.cameraAngle = 'Medium shot';
@@ -188,12 +389,12 @@ const execCameraPullBack: QaFixExecutor = (inPlan, action, attemptIndex = 0) => 
     shot.camStartLook = [shot.camStartLook[0], Math.max(1.22, shot.camStartLook[1] - 0.12), shot.camStartLook[2]];
     shot.camEndLook = [shot.camEndLook[0], Math.max(1.22, shot.camEndLook[1] - 0.12), shot.camEndLook[2]];
     shot.camStartPos = [
-      shot.camStartLook[0] + offsetStart[0] * mult,
+      safeCorridorActorX(shot.camStartLook[0] + offsetStart[0] * mult, biome),
       shot.camStartLook[1] - 0.08,
       shot.camStartLook[2] + Math.sign(offsetStart[2] || 1) * Math.max(3.8, Math.abs(offsetStart[2]) * mult),
     ];
     shot.camEndPos = [
-      shot.camEndLook[0] + offsetEnd[0] * mult,
+      safeCorridorActorX(shot.camEndLook[0] + offsetEnd[0] * mult, biome),
       shot.camEndLook[1] - 0.08,
       shot.camEndLook[2] + Math.sign(offsetEnd[2] || 1) * Math.max(3.5, Math.abs(offsetEnd[2]) * mult),
     ];
@@ -205,47 +406,39 @@ const execCameraPullBack: QaFixExecutor = (inPlan, action, attemptIndex = 0) => 
   }
 
   if (orbitWall) {
-    const sign = attemptIndex % 2 === 0 ? -1 : 1;
-    shot.camStartPos = [shot.camStartPos[0] + sign * 2.2, shot.camStartLook[1] - 0.08, shot.camStartPos[2] + 2.0];
-    shot.camEndPos = [shot.camEndPos[0] + sign * 1.4, shot.camEndLook[1] - 0.08, shot.camEndPos[2] + 1.8];
+    reframeShotKeepActorsInSafeOpenFloor(shot, plan, {
+      minActorHeightFraction: getShotFramingBounds(resolveStoryShotType(shot, plan.dialogue, plan.fps || 30)).minHeight,
+      attemptIndex,
+    });
     ensureDistinctCameraMotion(shot);
     normalizeLockedShots(inPlan, plan);
-    return { plan, applied: true, description: `Orbited camera clear of wall in shot ${action.shotIndex + 1}` };
+    return { plan, applied: true, description: `Reframed camera clear of wall dominance on shot ${action.shotIndex + 1}` };
+  }
+
+  if (keepInFrame) {
+    reframeShotKeepActorsInSafeOpenFloor(shot, plan, {
+      minActorHeightFraction: 0.35,
+      attemptIndex,
+    });
+    ensureDistinctCameraMotion(shot);
+    normalizeLockedShots(inPlan, plan);
+    return { plan, applied: true, description: `Framed off-screen actor safely in open corridor (>=35% height, wall-clear) on shot ${action.shotIndex + 1}` };
   }
 
   const primary = resolvePrimaryActor(shot);
   if (primary) {
-    const endX = primary.moveToX ?? primary.x;
-    const endZ = primary.moveToZ ?? primary.z;
-    const centerX = (primary.x + endX) * 0.5;
-    const centerZ = (primary.z + endZ) * 0.5;
-    // Clamp runaway walk/run targets to a frameable span if actor leaves stage
-    const span = Math.hypot(endX - primary.x, endZ - primary.z);
-    if (span > 5.0 && primary.moveToX !== undefined) {
-      primary.moveToX = Number((primary.x + Math.sign(endX - primary.x) * 4.5).toFixed(2));
-    }
-    shot.followActorId = primary.characterId;
-    shot.camStartLook = [primary.x, headroom ? 1.32 : Math.max(1.25, shot.camStartLook[1]), primary.z];
-    shot.camEndLook = [primary.moveToX ?? endX, headroom ? 1.32 : Math.max(1.25, shot.camEndLook[1]), primary.moveToZ ?? endZ];
-    const startOff = subVec3(shot.camStartPos, [centerX, 1.3, centerZ]);
-    const endOff = subVec3(shot.camEndPos, [centerX, 1.3, centerZ]);
-    const mult = 1.25 + attemptIndex * 0.15;
-    shot.camStartPos = [
-      shot.camStartLook[0] + startOff[0] * mult,
-      shot.camStartLook[1] - 0.08,
-      shot.camStartLook[2] + Math.sign(startOff[2] || 1) * Math.max(5.2, Math.abs(startOff[2]) * mult),
-    ];
-    shot.camEndPos = [
-      shot.camEndLook[0] + endOff[0] * mult,
-      shot.camEndLook[1] - 0.08,
-      shot.camEndLook[2] + Math.sign(endOff[2] || 1) * Math.max(4.9, Math.abs(endOff[2]) * mult),
-    ];
-    shot.fovStart = clamp((shot.fovStart || 40) + 4, 36, 54);
-    shot.fovEnd = clamp((shot.fovEnd || 40) + 4, 36, 54);
+    reframeShotKeepActorsInSafeOpenFloor(shot, plan, {
+      minActorHeightFraction: headroom
+        ? getShotFramingBounds(resolveStoryShotType(shot, plan.dialogue, plan.fps || 30)).minHeight
+        : 0.35,
+      attemptIndex,
+    });
   } else {
     const mult = 1.25 + attemptIndex * 0.15;
     shot.camStartPos = addVec3(shot.camStartLook, scaleVec3(subVec3(shot.camStartPos, shot.camStartLook), mult));
     shot.camEndPos = addVec3(shot.camEndLook, scaleVec3(subVec3(shot.camEndPos, shot.camEndLook), mult));
+    shot.camStartPos[0] = safeCorridorActorX(shot.camStartPos[0], biome);
+    shot.camEndPos[0] = safeCorridorActorX(shot.camEndPos[0], biome);
     shot.camStartPos[1] = Math.min(shot.camStartPos[1], shot.camStartLook[1] - 0.06);
     shot.camEndPos[1] = Math.min(shot.camEndPos[1], shot.camEndLook[1] - 0.06);
   }
@@ -498,15 +691,17 @@ const execActorMove: QaFixExecutor = (inPlan, action, attemptIndex = 0) => {
   }
 
   if (actor) {
+    const biome = getShotBiome(shot, plan);
+    const maxLat = biome === 'historic_street' ? 3.7 : 5.5;
     const dx = typeof params.offsetX === 'number' ? params.offsetX : (attemptIndex % 2 === 0 ? -0.9 : 0.9);
     const dz = typeof params.offsetZ === 'number' ? params.offsetZ : -0.35;
-    actor.x = Number(clamp(actor.x + dx, -5.5, 5.5).toFixed(2));
+    actor.x = Number(clamp(actor.x + dx, -maxLat, maxLat).toFixed(2));
     actor.z = Number(clamp(actor.z + dz, -20, 25).toFixed(2));
     if (actor.moveToX !== undefined) {
-      actor.moveToX = Number(clamp(actor.moveToX + dx * 0.5, -5.5, 5.5).toFixed(2));
+      actor.moveToX = Number(clamp(actor.moveToX + dx * 0.5, -maxLat, maxLat).toFixed(2));
     }
     if (params.restoreVisible) {
-      actor.x = shot.camStartLook[0];
+      actor.x = safeCorridorActorX(shot.camStartLook[0], biome);
       actor.z = shot.camStartLook[2];
     }
     normalizeLockedShots(inPlan, plan);
@@ -544,7 +739,6 @@ const execActorChangePose: QaFixExecutor = (inPlan, action, attemptIndex = 0) =>
   actor.armL = (typeof params.armL === 'string' && attemptIndex === 0 ? params.armL : candidate.armL) as ArmPoseId;
   actor.armR = (typeof params.armR === 'string' && attemptIndex === 0 ? params.armR : candidate.armR) as ArmPoseId;
   if (actor.mode === 'fall' && params.code === 'FALL_ANIMATION_TOO_FAST') {
-    actor.mode = 'react' as unknown as ShotSpec['actors'][number]['mode'];
     actor.mode = 'stand';
   }
   normalizeLockedShots(inPlan, plan);
@@ -582,6 +776,8 @@ const execObjectMove: QaFixExecutor = (inPlan, action, attemptIndex = 0) => {
   const objs = shot.sceneObjects || [];
   if (!objs.length) return { plan, applied: false, description: `No sceneObjects in shot ${action.shotIndex + 1}` };
 
+  const biome = getShotBiome(shot, plan);
+  const terrP = shot.terrainProgress ?? 0;
   const params = action.params || {};
   const targetId = typeof params.objectId === 'string' ? params.objectId : typeof params.targetId === 'string' ? params.targetId : undefined;
   const targetKind = typeof params.kind === 'string' ? params.kind : undefined;
@@ -603,21 +799,101 @@ const execObjectMove: QaFixExecutor = (inPlan, action, attemptIndex = 0) => {
     obj.x = Number((primary.x + dir).toFixed(2));
     obj.z = Number((primary.z - 0.6).toFixed(2));
   } else {
-    const side = attemptIndex % 2 === 0 ? 1 : -1;
-    const baseX = primary?.x ?? 0;
-    const baseZ = primary?.z ?? 10;
-    obj.x = Number((baseX + side * (1.8 + attemptIndex * 0.4)).toFixed(2));
-    obj.z = Number((baseZ - 0.8).toFixed(2));
-    if ((obj.scale ?? 1) > 1.25 || params.shrinkScale) {
+    if ((obj.scale ?? 1) > 1.2 || params.shrinkScale) {
       obj.scale = 0.85;
     }
     if (obj.kind === 'newspaper' && !obj.label) {
       obj.label = shot.title || 'PARIS DAILY';
     }
+    // Clear carried flag and actor heldObjectId if a carried object was hiding actor face
+    if (obj.carriedByActorId) {
+      delete obj.carriedByActorId;
+    }
+    if (obj.id) {
+      for (const act of shot.actors || []) {
+        if (act.heldObjectId === obj.id) {
+          delete act.heldObjectId;
+        }
+      }
+    }
+
+    const ax = primary?.x ?? shot.camStartLook[0] ?? 0;
+    const az = primary?.z ?? shot.camStartLook[2] ?? 10;
+    const midCam = getCameraAxesAtT(shot, 0.5);
+    const ch = primary ? (plan.characters || []).find((c) => c.id === primary.characterId) : undefined;
+    const actorH = primary
+      ? getActorWorldHeight(ch?.outfit?.species, primary.mode, ch?.outfit?.build, primary.scale ?? 1)
+      : 1.72;
+
+    const sideOrder = attemptIndex % 2 === 0 ? [1, -1] : [-1, 1];
+    const corridorMaxX = biome === 'historic_street' ? 4.8 : 12;
+    const candidates: Array<{ x: number; z: number }> = [];
+    for (const back of [1.8, 2.8, 4.0]) {
+      for (const lat of [2.2, 3.0, 3.8]) {
+        for (const s of sideOrder) {
+          const cx = clamp(ax + midCam.rx * (s * lat) + midCam.fx * back, -corridorMaxX, corridorMaxX);
+          const cz = clamp(az + midCam.rz * (s * lat) + midCam.fz * back, -35, 25);
+          candidates.push({ x: Number(cx.toFixed(2)), z: Number(cz.toFixed(2)) });
+        }
+      }
+    }
+
+    let bestCand = candidates[0] || { x: Number((ax + sideOrder[0] * 2.4).toFixed(2)), z: Number((az - 2.0).toFixed(2)) };
+    let bestPenalty = Infinity;
+
+    for (const cand of candidates) {
+      const testObj: SceneObjectPlacement = { ...obj, x: cand.x, z: cand.z };
+      let penalty = 0;
+      for (const t of [0, 0.5, 1]) {
+        const cam = getCameraAxesAtT(shot, t);
+        const curAx = primary ? primary.x + ((primary.moveToX ?? primary.x) - primary.x) * t : ax;
+        const curAz = primary ? primary.z + ((primary.moveToZ ?? primary.z) - primary.z) * t : az;
+        const pGy = groundAt(curAx, curAz, terrP, biome);
+        const pBox = projectActorScreenBox({
+          id: primary?.characterId || 'primary',
+          x: curAx,
+          groundY: pGy,
+          z: curAz,
+          height: actorH,
+          camPos: cam.pos,
+          camLook: cam.look,
+          fovDeg: cam.fov,
+          aspect: 9 / 16,
+          rollDeg: 0,
+        });
+        const oGy = groundAt(cand.x, cand.z, terrP, biome);
+        const oBox = projectSceneObjectScreenBox({
+          id: obj.id || `${obj.kind}_${objIdx}`,
+          obj: testObj,
+          groundY: oGy,
+          camPos: cam.pos,
+          camLook: cam.look,
+          fovDeg: cam.fov,
+          aspect: 9 / 16,
+          rollDeg: 0,
+        });
+        if (oBox.inFrame && oBox.minDepth <= pBox.depth + 0.35) {
+          const bodyOv = computeScreenBoxOverlapFraction(oBox, pBox);
+          const overlapsCentral = Math.min(oBox.x1, 0.65) > Math.max(oBox.x0, 0.35);
+          const intersectsActor =
+            Math.min(oBox.x1, pBox.x1) > Math.max(oBox.x0, pBox.x0) &&
+            Math.min(oBox.y1, pBox.y1) > Math.max(oBox.y0, pBox.y0);
+          penalty += bodyOv * 10 + (overlapsCentral && intersectsActor ? 5 : 0) + (intersectsActor ? 1 : 0);
+        }
+      }
+      if (penalty < bestPenalty) {
+        bestPenalty = penalty;
+        bestCand = cand;
+        if (penalty === 0) break;
+      }
+    }
+
+    obj.x = bestCand.x;
+    obj.z = bestCand.z;
   }
 
   normalizeLockedShots(inPlan, plan);
-  return { plan, applied: true, description: `Repositioned ${obj.kind} clear of actor in shot ${action.shotIndex + 1}` };
+  return { plan, applied: true, description: `Repositioned ${obj.kind} clear of actor and central band in shot ${action.shotIndex + 1}` };
 };
 
 const execObjectRemove: QaFixExecutor = (inPlan, action) => {
@@ -883,6 +1159,184 @@ const execShotSwapOrder: QaFixExecutor = (inPlan, action) => {
   };
 };
 
+function resolveTargetCrowd(shot: ShotSpec, params: Record<string, unknown>): CrowdFormationSpec | undefined {
+  if (!shot.crowds?.length) return undefined;
+  const idx = typeof params.crowdIndex === 'number' ? params.crowdIndex : -1;
+  if (idx >= 0 && idx < shot.crowds.length) return shot.crowds[idx];
+  if (typeof params.crowdId === 'string') {
+    const byId = shot.crowds.find((c, i) => (c.id || `crowd_${i}`) === params.crowdId);
+    if (byId) return byId;
+  }
+  return shot.crowds[0];
+}
+
+function positionCrowdClearOfActor(
+  crowd: CrowdFormationSpec,
+  shot: ShotSpec,
+  plan: ShotPlan,
+  attemptIndex: number
+): void {
+  const biome = getShotBiome(shot, plan);
+  const terrP = shot.terrainProgress ?? 0;
+  const primary = resolvePrimaryActor(shot);
+  const ax = primary?.x ?? shot.camStartLook[0] ?? 0;
+  const az = primary?.z ?? shot.camStartLook[2] ?? 10;
+  const midCam = getCameraAxesAtT(shot, 0.5);
+  const ch = primary ? (plan.characters || []).find((c) => c.id === primary.characterId) : undefined;
+  const actorH = primary
+    ? getActorWorldHeight(ch?.outfit?.species, primary.mode, ch?.outfit?.build, primary.scale ?? 1)
+    : 1.72;
+
+  crowd.spacingX = Math.min(crowd.spacingX || 0.9, 0.9);
+  crowd.spacingZ = Math.min(crowd.spacingZ || 1.0, 1.0);
+  crowd.rows = Math.min(crowd.rows || 2, 2);
+
+  const corridorMaxX = biome === 'historic_street' ? 4.4 : 12;
+  const sideOrder = attemptIndex % 2 === 0 ? [1, -1] : [-1, 1];
+  const candidates: Array<{ originX: number; originZ: number }> = [];
+  for (const back of [2.6, 3.8, 5.2, 6.8]) {
+    for (const lat of [2.6, 3.4, 4.2, 0.0]) {
+      for (const s of lat === 0 ? [1] : sideOrder) {
+        const ox = clamp(ax + midCam.rx * (s * lat) + midCam.fx * back, -corridorMaxX, corridorMaxX);
+        const oz = clamp(az + midCam.rz * (s * lat) + midCam.fz * back, -38, 24);
+        candidates.push({ originX: Number(ox.toFixed(2)), originZ: Number(oz.toFixed(2)) });
+      }
+    }
+  }
+
+  const count = Math.max(1, Math.min(12, Math.round(crowd.count || 1)));
+  const rows = Math.max(1, Math.min(4, crowd.rows || 2));
+  const cols = Math.ceil(count / rows);
+  const sx = crowd.spacingX || 0.9;
+  const sz = crowd.spacingZ || 1.0;
+
+  let bestCand = candidates[0];
+  let bestOverlap = Infinity;
+
+  for (const cand of candidates) {
+    let maxOv = 0;
+    for (const t of [0, 0.5, 1]) {
+      const cam = getCameraAxesAtT(shot, t);
+      const curAx = primary ? primary.x + ((primary.moveToX ?? primary.x) - primary.x) * t : ax;
+      const curAz = primary ? primary.z + ((primary.moveToZ ?? primary.z) - primary.z) * t : az;
+      const pGy = groundAt(curAx, curAz, terrP, biome);
+      const pBox = projectActorScreenBox({
+        id: primary?.characterId || 'primary',
+        x: curAx,
+        groundY: pGy,
+        z: curAz,
+        height: actorH,
+        camPos: cam.pos,
+        camLook: cam.look,
+        fovDeg: cam.fov,
+        aspect: 9 / 16,
+        rollDeg: 0,
+      });
+      const pFace = {
+        x0: pBox.x0,
+        y0: pBox.y0,
+        x1: pBox.x1,
+        y1: pBox.y0 + Math.max(0.01, pBox.y1 - pBox.y0) * 0.36,
+        inFrame: pBox.inFrame,
+      };
+      for (let u = 0; u < count; u++) {
+        const row = Math.floor(u / cols);
+        const col = u % cols;
+        const mx = cand.originX + (col - (cols - 1) / 2) * sx;
+        const mz = cand.originZ + (row - (rows - 1) / 2) * sz;
+        const mGy = groundAt(mx, mz, terrP, biome);
+        const mBox = projectActorScreenBox({
+          id: `cand_${u}`,
+          x: mx,
+          groundY: mGy,
+          z: mz,
+          height: 1.72,
+          camPos: cam.pos,
+          camLook: cam.look,
+          fovDeg: cam.fov,
+          aspect: 9 / 16,
+          rollDeg: 0,
+        });
+        if (mBox.inFrame && mBox.depth <= pBox.depth + 0.15) {
+          const ov = Math.max(
+            computeScreenBoxOverlapFraction(mBox, pBox),
+            computeScreenBoxOverlapFraction(mBox, pFace)
+          );
+          if (ov > maxOv) maxOv = ov;
+        }
+      }
+    }
+    if (maxOv < bestOverlap) {
+      bestOverlap = maxOv;
+      bestCand = cand;
+      if (maxOv === 0) break;
+    }
+  }
+
+  crowd.originX = bestCand.originX;
+  crowd.originZ = bestCand.originZ;
+}
+
+const execCrowdReduceCount: QaFixExecutor = (inPlan, action, attemptIndex = 0) => {
+  const plan = clonePlan(inPlan);
+  const shot = plan.shots[action.shotIndex];
+  if (!shot || !shot.crowds?.length) {
+    return { plan, applied: false, description: `No crowd to reduce in shot ${action.shotIndex + 1}` };
+  }
+
+  const params = action.params || {};
+  const crowd = resolveTargetCrowd(shot, params);
+  if (!crowd) return { plan, applied: false, description: `Crowd not found in shot ${action.shotIndex + 1}` };
+
+  const requestedMax =
+    typeof params.maxCount === 'number' && Number.isFinite(params.maxCount)
+      ? clamp(Math.round(params.maxCount), 1, 12)
+      : 12;
+  const prevCount = crowd.count || 0;
+  crowd.count = Math.min(Math.max(1, prevCount), requestedMax);
+  crowd.scaleCategory = classifyCrowdScaleFromCount(crowd.count);
+  if (crowd.role !== 'soldier' && (crowd.formation === 'line_sidewalk' || crowd.formation === 'march_column')) {
+    crowd.formation = 'scatter';
+  }
+  // When reducing an occluding crowd, also clear it out of the actor's view cone
+  if (params.clearPrimary !== false) {
+    positionCrowdClearOfActor(crowd, shot, plan, attemptIndex);
+  }
+
+  normalizeLockedShots(inPlan, plan);
+  return {
+    plan,
+    applied: true,
+    description: `Reduced crowd "${crowd.label}" from ${prevCount} to ${crowd.count} (<=12) and cleared principal actor in shot ${action.shotIndex + 1}`,
+  };
+};
+
+const execCrowdMoveAway: QaFixExecutor = (inPlan, action, attemptIndex = 0) => {
+  const plan = clonePlan(inPlan);
+  const shot = plan.shots[action.shotIndex];
+  if (!shot || !shot.crowds?.length) {
+    return { plan, applied: false, description: `No crowd to move away in shot ${action.shotIndex + 1}` };
+  }
+
+  const params = action.params || {};
+  const crowd = resolveTargetCrowd(shot, params);
+  if (!crowd) return { plan, applied: false, description: `Crowd not found in shot ${action.shotIndex + 1}` };
+
+  // If crowd is still oversized when moveAway is called directly, cap to <= 12 only when explicitly over 24;
+  // otherwise keep count and move it cleanly out of the primary actor's screen box.
+  if (crowd.role !== 'soldier' && (crowd.formation === 'line_sidewalk' || crowd.formation === 'march_column') && (crowd.count || 0) <= 12) {
+    crowd.formation = 'scatter';
+  }
+  positionCrowdClearOfActor(crowd, shot, plan, attemptIndex);
+
+  normalizeLockedShots(inPlan, plan);
+  return {
+    plan,
+    applied: true,
+    description: `Moved crowd "${crowd.label}" clear of actor screen box in shot ${action.shotIndex + 1}`,
+  };
+};
+
 export const QA_FIX_EXECUTOR_MAP: Record<QaFixActionType, QaFixExecutor> = {
   'camera.pullBack': execCameraPullBack,
   'camera.pushIn': execCameraPushIn,
@@ -894,6 +1348,8 @@ export const QA_FIX_EXECUTOR_MAP: Record<QaFixActionType, QaFixExecutor> = {
   'object.remove': execObjectRemove,
   'object.replace': execObjectReplace,
   'crowd.changeRole': execCrowdChangeRole,
+  'crowd.reduceCount': execCrowdReduceCount,
+  'crowd.moveAway': execCrowdMoveAway,
   'landmark.offset': execLandmarkOffset,
   'transition.shorten': execTransitionShorten,
   'shot.swapOrder': execShotSwapOrder,

@@ -5,9 +5,18 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { buildMyProject } from '../scripts/my-plan';
 import type { ShotPlan } from '../src/shared/types';
+import {
+  getActorWorldHeight,
+  measureShotHorizonAndWall,
+  projectActorScreenBox,
+  type Vec3,
+} from '../src/engine/cameraDirector';
+import { runLayerADeterministicChecks } from '../src/engine/previewQaLayerA';
+import { groundAt } from '../src/engine/terrain';
 import { buildLearnedQaLessonsSection } from './gemini';
 import {
   buildSyntheticPreviewSample,
+  createMemoryVersionAdapter,
   runPreviewQaLoop,
   submitHumanQaFeedbackAndContinue,
   type PreviewQaVersionAdapter,
@@ -79,9 +88,15 @@ describe('Preview QA Step 5–7 — Loop, Human Notes, Lessons, Fixtures & Eiffe
   });
 
   it('always keeps the best-scoring version (reverts lower-scoring candidate) and stops on 2 non-improving iterations', async () => {
-    const proj = buildMyProject();
-    // Clean initial issues so baseline score = 96, only 1 synthetic Layer B story issue remains;
-    // then make Layer B suggest a destructive pushIn/pullBack OR keep score flat/lower across iterations.
+    const rawProj = buildMyProject();
+    // Clean initial Layer A issues first so Iteration 0 starts at a clean deterministic baseline
+    const baselineFix = await runPreviewQaLoop(rawProj, {
+      visionClient: createMockPreviewVisionClient({ customJsonResponses: [] }),
+      persistToProject: false,
+      sampleFn: async (p, plan) => buildSyntheticPreviewSample(p, plan),
+      quiet: true,
+    });
+    const proj = { ...rawProj, shotPlan: cloneJson(baselineFix.shotPlan) };
     const snapshots = new Map<string, ShotPlan>();
     let seq = 0;
     let currentRef: ShotPlan = cloneJson(proj.shotPlan!);
@@ -338,5 +353,199 @@ describe('Preview QA Step 5–7 — Loop, Human Notes, Lessons, Fixtures & Eiffe
     assert.equal(result.previewQa.stoppedReason, 'max_iterations');
     assert.equal(result.previewQa.iterationsRun, 3); // iter 0, 1, 2
     assert.equal(count, 3);
+  });
+
+  it('createMemoryVersionAdapter stores snapshot() plans in memory and restores them cleanly', async () => {
+    const proj = buildMyProject();
+    const plan = cloneJson(proj.shotPlan!);
+    const adapter = createMemoryVersionAdapter(plan);
+
+    plan.shots[0].fovStart = 53;
+    const v1 = await adapter.snapshot('mutated-fov');
+    assert.ok(adapter.getStoredPlan(v1));
+    assert.equal(adapter.getStoredPlan(v1)!.shots[0].fovStart, 53);
+
+    plan.shots[0].fovStart = 21;
+    const v2 = await adapter.snapshot('second-fov');
+    assert.equal(adapter.getStoredPlan(v2)!.shots[0].fovStart, 21);
+
+    const restoredV1 = await adapter.restore(v1);
+    assert.equal(restoredV1.shots[0].fovStart, 53);
+  });
+
+  it('returns openIssuesSummary with shot numbers and Tell me what is wrong next step when errors remain', async () => {
+    const proj = buildMyProject();
+    const mockVision = createMockPreviewVisionClient({
+      customJsonResponses: [
+        {
+          issues: [
+            {
+              shotIndex: 3,
+              severity: 'error',
+              category: 'story',
+              evidence: 'Secret whisper lacks tension.',
+              fixAction: { type: 'actor.changeExpression', shotIndex: 3, expression: 'worried' },
+            },
+          ],
+        },
+        {
+          issues: [
+            {
+              shotIndex: 3,
+              severity: 'error',
+              category: 'story',
+              evidence: 'Secret whisper still needs stronger reaction.',
+              fixAction: { type: 'actor.changeExpression', shotIndex: 3, expression: 'shock' },
+            },
+          ],
+        },
+        {
+          issues: [
+            {
+              shotIndex: 3,
+              severity: 'error',
+              category: 'story',
+              evidence: 'Secret whisper unresolved after alternate tries.',
+              fixAction: { type: 'actor.changeExpression', shotIndex: 3, expression: 'stern' },
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = await runPreviewQaLoop(proj, {
+      visionClient: mockVision,
+      maxIterations: 2,
+      persistToProject: false,
+      sampleFn: async (p, plan) => buildSyntheticPreviewSample(p, plan),
+      quiet: true,
+    });
+
+    assert.ok(result.previewQa.errorCount > 0);
+    assert.ok(Array.isArray(result.previewQa.openIssuesSummary));
+    assert.ok(result.previewQa.openIssuesSummary!.some((line) => line.includes('Shot #4')));
+    assert.ok(result.previewQa.nextStepPrompt?.includes('Tell me what is wrong'));
+    assert.ok(result.previewQa.nextStepPrompt?.includes('#4'));
+  });
+
+  it('repairs 7-way damaged Eiffel plan (scripts/my-plan.ts) down to ZERO errors with crowd <=15% face, >=35% offscreen height, and no wall dominance', async () => {
+    const proj = buildMyProject();
+    const plan = proj.shotPlan!;
+    const origShots = cloneJson(plan.shots);
+
+    // 1. Tiny characters (camera pulled very far back on Shot 1 close-up)
+    plan.shots[1].camStartPos = [0, 2.2, 32];
+    plan.shots[1].camEndPos = [0, 2.1, 30];
+    plan.shots[1].fovStart = 50;
+    plan.shots[1].fovEnd = 48;
+
+    // 2. Static camera (Shot 5)
+    plan.shots[5].cameraMovement = 'static';
+    plan.shots[5].camEndPos = [...plan.shots[5].camStartPos];
+    plan.shots[5].camEndLook = [...plan.shots[5].camStartLook];
+    plan.shots[5].fovEnd = plan.shots[5].fovStart;
+
+    // 3. Train removed (Shot 7 Vienna train shot)
+    plan.shots[7].sceneObjects = (plan.shots[7].sceneObjects || []).filter((o) => o.kind !== 'train');
+
+    // 4. Actors off to the side + streetlight pole in middle of frame (Shot 4 / index 3 & 4)
+    plan.shots[4].actors[0].x = 9.2;
+    plan.shots[4].camStartLook = [0, 1.4, 10];
+    plan.shots[4].camEndLook = [0, 1.4, 10];
+    plan.shots[3].sceneObjects = [
+      ...(plan.shots[3].sceneObjects || []),
+      { id: 'pole_center_s4', kind: 'streetlight', x: 0, z: 12.2, scale: 1.0 },
+    ];
+
+    // 5. Big crate on a face (Shot 6)
+    plan.shots[6].sceneObjects = [
+      ...(plan.shots[6].sceneObjects || []),
+      { id: 'crate_face_blocker', kind: 'crate', x: 0, z: 11.4, scale: 2.0 },
+    ];
+
+    // 6. 60 civilians in front covering primary actor (Shot 0)
+    plan.shots[0].crowds = [
+      {
+        id: 'civilians_60_front',
+        label: '60 civilians',
+        faction: 'neutral',
+        role: 'civilian',
+        formation: 'scatter',
+        scaleCategory: 'crowd',
+        count: 60,
+        originX: 0,
+        originZ: 12.2,
+        mode: 'stand',
+        view: 'front',
+      },
+    ];
+
+    // 7. Repeated pose (make Shot 1 duplicate Shot 0's exact pose)
+    plan.shots[1].actors[0].view = plan.shots[0].actors[0].view;
+    plan.shots[1].actors[0].mode = plan.shots[0].actors[0].mode;
+    plan.shots[1].actors[0].action = plan.shots[0].actors[0].action || 'idle';
+    plan.shots[1].actors[0].armL = plan.shots[0].actors[0].armL || 'hang';
+    plan.shots[1].actors[0].armR = plan.shots[0].actors[0].armR || 'hang';
+
+    // Confirm all 7 damages produce real Layer A errors before loop
+    const preReport = runLayerADeterministicChecks(plan);
+    assert.ok(preReport.errorCount >= 6, `Expected severe pre-loop errors, got ${preReport.errorCount}`);
+
+    const cleanMockVision = createMockPreviewVisionClient({
+      customJsonResponses: [{ issues: [] }],
+    });
+
+    const result = await runPreviewQaLoop(proj, {
+      visionClient: cleanMockVision,
+      persistToProject: false,
+      sampleFn: async (p, sp) => buildSyntheticPreviewSample(p, sp),
+      quiet: false,
+    });
+
+    assert.equal(result.previewQa.errorCount, 0, `Remaining errors: ${(result.previewQa.openIssuesSummary || []).join(' | ')}`);
+    assert.equal(result.previewQa.passed, true);
+    assert.ok(result.previewQa.finalScore >= 90);
+
+    // Check Shot 0 crowd shrunk <= 12 and cleared actor face
+    const s0Crowd = result.shotPlan.shots[0].crowds?.[0];
+    assert.ok(s0Crowd && (s0Crowd.count ?? 99) <= 12, `Expected Shot 0 crowd <= 12, got ${s0Crowd?.count}`);
+
+    // Check Shot 4 offscreen actor recovered cleanly with >= 35% height and zero wall dominance
+    const s4 = result.shotPlan.shots[4];
+    const p4 = s4.actors[0];
+    const ch4 = result.shotPlan.characters.find((c) => c.id === p4.characterId);
+    const h4 = getActorWorldHeight(ch4?.outfit?.species, p4.mode, ch4?.outfit?.build, p4.scale ?? 1);
+    const gy4 = groundAt(p4.x, p4.z, s4.terrainProgress ?? 0, s4.environment || result.shotPlan.biome || 'historic_street');
+    const box4 = projectActorScreenBox({
+      id: p4.characterId,
+      x: p4.x,
+      groundY: gy4,
+      z: p4.z,
+      height: h4,
+      camPos: s4.camStartPos as Vec3,
+      camLook: s4.camStartLook as Vec3,
+      fovDeg: s4.fovStart || 40,
+      aspect: 9 / 16,
+      rollDeg: 0,
+    });
+    const wall4 = measureShotHorizonAndWall({
+      camPos: s4.camStartPos as Vec3,
+      camLook: s4.camStartLook as Vec3,
+      fovDeg: s4.fovStart || 40,
+      aspect: 9 / 16,
+      biome: s4.environment || result.shotPlan.biome || 'historic_street',
+      terrP: s4.terrainProgress ?? 0,
+      focusGroundY: gy4,
+      sceneObjects: s4.sceneObjects,
+    });
+    assert.ok(box4.inFrame && box4.heightFraction >= 0.35, `Expected Shot 4 actor height >= 35%, got ${(box4.heightFraction * 100).toFixed(1)}%`);
+    assert.ok(wall4.wallCoverageFraction <= 0.38, `Expected no wall dominance on Shot 4, got ${wall4.wallCoverageFraction}`);
+
+    // Narration & timing must remain untouched
+    for (let i = 0; i < origShots.length; i++) {
+      assert.equal(result.shotPlan.shots[i].narration, origShots[i].narration);
+      assert.equal(result.shotPlan.shots[i].startFrame, origShots[i].startFrame);
+      assert.equal(result.shotPlan.shots[i].endFrame, origShots[i].endFrame);
+    }
   });
 });

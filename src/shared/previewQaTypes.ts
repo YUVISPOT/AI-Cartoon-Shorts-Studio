@@ -9,6 +9,8 @@ export type QaFixActionType =
   | 'object.remove'
   | 'object.replace'
   | 'crowd.changeRole'
+  | 'crowd.reduceCount'
+  | 'crowd.moveAway'
   | 'landmark.offset'
   | 'transition.shorten'
   | 'shot.swapOrder';
@@ -24,6 +26,8 @@ export const QA_FIX_ACTION_LIST: readonly QaFixActionType[] = [
   'object.remove',
   'object.replace',
   'crowd.changeRole',
+  'crowd.reduceCount',
+  'crowd.moveAway',
   'landmark.offset',
   'transition.shorten',
   'shot.swapOrder',
@@ -207,6 +211,8 @@ export interface PreviewQaState {
   iterationTable: QaIterationRecord[];
   fixedIssues: QaFixedIssueRecord[];
   openIssues: PreviewQaIssue[];
+  openIssuesSummary?: string[];
+  nextStepPrompt?: string;
   humanNotes: QaHumanNoteRecord[];
   disagreements: string[];
   elapsedMs: number;

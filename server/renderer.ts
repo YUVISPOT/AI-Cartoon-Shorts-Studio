@@ -1604,8 +1604,14 @@ export async function startAutoProduceJob(
           },
         });
         shotPlan = qaRes.shotPlan;
+        const shotNums = Array.from(
+          new Set(qaRes.previewQa.openIssues.filter((x) => x.severity === 'error').map((x) => `Shot #${x.shotIndex + 1}`))
+        );
         await updateRenderStatus(projectId, {
-          qaSummary: `Preview QA ${qaRes.previewQa.finalScore}/100 (${qaRes.previewQa.fixedIssues.length} fixed, ${qaRes.previewQa.errorCount} error(s) remaining)`,
+          qaSummary:
+            qaRes.previewQa.errorCount > 0
+              ? `Preview QA ${qaRes.previewQa.finalScore}/100 (${qaRes.previewQa.errorCount} error(s) remain on ${shotNums.join(', ')}) — use "Tell me what is wrong" in Preview QA panel.`
+              : `Preview QA ${qaRes.previewQa.finalScore}/100 (${qaRes.previewQa.fixedIssues.length} fixed, 0 errors remaining)`,
         });
       } catch (qaErr) {
         console.warn(

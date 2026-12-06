@@ -423,7 +423,15 @@ export function StageExport({
               >
                 <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                 <span>
-                  Preview QA Warning: {project.previewQa.errorCount} error(s) remain (score {project.previewQa.finalScore}/100). Review Stage 5 Preview QA before running full render.
+                  Preview QA Warning: {project.previewQa.errorCount} error(s) remain (
+                  {Array.from(
+                    new Set(
+                      (project.previewQa.openIssues || [])
+                        .filter((x) => x.severity === 'error')
+                        .map((x) => `Shot #${x.shotIndex + 1}`)
+                    )
+                  ).join(', ') || `score ${project.previewQa.finalScore}/100`}
+                  ). Use &ldquo;Tell me what is wrong&rdquo; in Stage 5 Preview QA before running full render.
                 </span>
               </div>
             ) : null}

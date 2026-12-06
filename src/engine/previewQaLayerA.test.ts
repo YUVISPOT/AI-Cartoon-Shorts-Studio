@@ -341,4 +341,67 @@ describe('Preview QA Layer A — deterministic validators & calibration', () => 
     const eiffelReport = runLayerADeterministicChecks(buildMyPlan());
     assert.ok(eiffelReport.checksRun.includes('layerA.statedCountVisible'));
   });
+
+  it('flags streetlight/pole, tree, or bench overlapping central 30% width and actor box as FACE_HIDDEN or OBJECT_OCCLUDES_ACTOR', () => {
+    for (const kind of ['streetlight', 'tree', 'bench'] as const) {
+      const plan = makeCleanSingleShotPlan();
+      plan.shots[0].sceneObjects = [
+        {
+          id: `central_${kind}`,
+          kind,
+          x: 0.05,
+          z: 11.8, // directly in front of actor (0, 10) inside central 30% [0.35..0.65]
+          scale: 1.0,
+        },
+      ];
+      const report = runLayerADeterministicChecks(plan);
+      const occ = report.issues.filter(
+        (x) => x.code === 'FACE_HIDDEN' || x.code === 'OBJECT_OCCLUDES_ACTOR'
+      );
+      assert.ok(occ.length > 0, `Expected ${kind} in central 30% overlapping actor to flag FACE_HIDDEN/OBJECT_OCCLUDES_ACTOR`);
+      assert.equal(occ[0].fixAction.type, 'object.move');
+    }
+  });
+
+  it('emits crowd.reduceCount for >12 occluding crowd and crowd.moveAway for <=12 occluding crowd', () => {
+    const bigPlan = makeCleanSingleShotPlan();
+    bigPlan.shots[0].narration = 'He walked past civilians.';
+    bigPlan.shots[0].crowds = [
+      {
+        id: 'crowd_60',
+        label: 'onlookers',
+        faction: 'neutral',
+        role: 'civilian',
+        formation: 'scatter',
+        count: 60,
+        originX: 0,
+        originZ: 12.2,
+        mode: 'stand',
+      },
+    ];
+    const rBig = runLayerADeterministicChecks(bigPlan);
+    const iBig = rBig.issues.find((x) => x.code === 'CROWD_OCCLUDES_ACTOR');
+    assert.ok(iBig);
+    assert.equal(iBig.fixAction.type, 'crowd.reduceCount');
+
+    const smallPlan = makeCleanSingleShotPlan();
+    smallPlan.shots[0].narration = 'He walked past civilians.';
+    smallPlan.shots[0].crowds = [
+      {
+        id: 'crowd_6',
+        label: 'onlookers',
+        faction: 'neutral',
+        role: 'civilian',
+        formation: 'scatter',
+        count: 6,
+        originX: 0,
+        originZ: 11.6,
+        mode: 'stand',
+      },
+    ];
+    const rSmall = runLayerADeterministicChecks(smallPlan);
+    const iSmall = rSmall.issues.find((x) => x.code === 'CROWD_OCCLUDES_ACTOR');
+    assert.ok(iSmall);
+    assert.equal(iSmall.fixAction.type, 'crowd.moveAway');
+  });
 });
