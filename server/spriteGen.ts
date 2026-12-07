@@ -121,7 +121,8 @@ export async function generateOrReuseSpriteAsset(req: GenerateSpriteRequest): Pr
   }
 
   const ai = getAiClient();
-  const model = process.env.GEMINI_IMAGE_MODEL?.trim() || 'gemini-3.1-flash-lite-image';
+  const { getImageModelId } = await import('./imageGen');
+  const model = getImageModelId();
 
   if (!req.forceRegenerate && isImageQuotaCoolingDown()) {
     const cooldownErr = new Error(

@@ -844,18 +844,24 @@ export function runLayerADeterministicChecks(
                 if (carriedHandPropExempt) continue;
 
                 if (bodyOverlap > 0.15 || faceOverlap > 0.15 || centralBandOcclusion) {
+                  const isPlate = obj.kind === 'background_plate' || obj.kind === 'custom_sprite';
                   const isFaceHidden = faceOverlap > 0.15 || (centralBandOcclusion && faceIntersects);
                   pushIssue({
                     shotIndex: i,
                     frame: f,
                     severity: 'error',
-                    code: isFaceHidden ? 'FACE_HIDDEN' : 'OBJECT_OCCLUDES_ACTOR',
-                    evidence: `Object "${objBox.id}" (${obj.kind}) overlaps ${Math.round(bodyOverlap * 100)}% of "${primary.id}" (${Math.round(faceOverlap * 100)}% of face${centralBandOcclusion ? ', central 30% band' : ''}) at "${label}" (frame ${f}).`,
+                    code: isPlate ? 'PLATE_COVERS_ACTOR' : isFaceHidden ? 'FACE_HIDDEN' : 'OBJECT_OCCLUDES_ACTOR',
+                    evidence: `${isPlate ? 'Plate' : 'Object'} "${objBox.id}" (${obj.kind}) overlaps ${Math.round(bodyOverlap * 100)}% of "${primary.id}" (${Math.round(faceOverlap * 100)}% of face${centralBandOcclusion ? ', central 30% band' : ''}) at "${label}" (frame ${f}).`,
                     category: 'framing',
                     fixAction: {
                       type: 'object.move',
                       shotIndex: i,
-                      params: { objectId: objBox.id, kind: obj.kind, moveClearOfActor: primary.id },
+                      params: {
+                        objectId: objBox.id,
+                        kind: obj.kind,
+                        moveClearOfActor: primary.id,
+                        ...(isPlate ? { pushBehindActor: true } : {}),
+                      },
                     },
                   });
                 }

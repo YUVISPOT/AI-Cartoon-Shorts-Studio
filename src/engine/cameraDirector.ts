@@ -337,6 +337,12 @@ export function getSceneObjectLocalBounds(obj: SceneObjectPlacement): {
       return { halfW: 0.22 * s, minY: 0, maxY: 0.35 * s, halfD: 0.22 * s };
     case 'eiffel_tower':
       return { halfW: 3.1 * s, minY: 0, maxY: 22.5 * s, halfD: 3.1 * s };
+    case 'background_plate':
+      return obj.plateAspect === '9:16'
+        ? { halfW: 2.8 * s, minY: 0, maxY: 9.6 * s, halfD: 0.22 * s }
+        : obj.plateAspect === '4:1'
+        ? { halfW: 8.0 * s, minY: 0, maxY: 4.5 * s, halfD: 0.22 * s }
+        : { halfW: 5.6 * s, minY: 0, maxY: 6.3 * s, halfD: 0.22 * s };
     default: {
       const obs = extractSceneObjectObstacles([{ ...obj, rotY: 0 }])[0];
       return {

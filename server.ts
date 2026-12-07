@@ -68,6 +68,15 @@ import {
   applyGeneratedPropToProject,
   generateDeclarativeProp,
 } from './server/propGenerator';
+import {
+  applyReferenceOutfitToCharacterInProject,
+  attachMediaAssetToProject,
+  attachPlateToShotInProject,
+  attachPropTextureToShotInProject,
+  editReferencePhotoAndExtractOutfit,
+  generateToonImageAsset,
+  getMediaAssetFilePath,
+} from './server/imageGen';
 import { analyzeAndPlanProject, buildDeterministicShotPlan, runScriptResearch } from './server/research';
 import { analyzeStyleBibleFromUpload, createDefaultStyleBible } from './server/styleBible';
 import { createDefaultArtDirectionLock, deriveEnvironmentBlueprints } from './src/engine/scriptAnalysis';
@@ -853,15 +862,23 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         title: proj.title,
         script: proj.script,
         existingCharacters: proj.shotPlan?.characters || [],
+        force: Boolean(force),
+        project: proj,
       });
       proj.analysis = analysis;
       proj.research = research;
+      proj.geminiBudgets = {
+        ...(proj.geminiBudgets || {}),
+        researchCalls: research.budgetUsed ?? proj.geminiBudgets?.researchCalls ?? 0,
+        researchLimit: research.budgetLimit ?? proj.geminiBudgets?.researchLimit,
+      };
       const updated = await analyzeAndPlanProject(proj, {
         skipRemoteResearch: true,
-        forceResearch: Boolean(force),
+        forceResearch: false,
       });
       updated.analysis = analysis;
       updated.research = research;
+      updated.geminiBudgets = proj.geminiBudgets;
       await saveProject(updated);
       res.json(updated);
     } catch (err) {
@@ -1359,6 +1376,219 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
       res.json(updated);
     } catch (err) {
       res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Nano Banana 2.1: Background Plates, Sky Textures, Prop Textures, Thumbnails, and Reference Photo Editing
+  app.get('/api/projects/:id/media/:assetId/file', (req, res) => {
+    const id = paramId(req);
+    const rawAssetId = Array.isArray(req.params.assetId) ? req.params.assetId[0] : req.params.assetId;
+    const filePath = getMediaAssetFilePath(id, rawAssetId || '');
+    if (!fsSync.existsSync(filePath)) {
+      return res.status(404).json({ error: `Media asset '${rawAssetId}' not found.` });
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(filePath);
+  });
+
+  app.post('/api/projects/:id/media/plate', async (req, res) => {
+    try {
+      const id = paramId(req);
+      let proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+
+      const body = (req.body || {}) as {
+        role?: 'background_plate' | 'sky_texture';
+        shotIndex?: number;
+        description?: string;
+        aspectRatio?: '16:9' | '9:16' | '4:1';
+        forceRegenerate?: boolean;
+      };
+      const role = body.role === 'sky_texture' ? 'sky_texture' : 'background_plate';
+      const shotIndex =
+        typeof body.shotIndex === 'number' && Number.isFinite(body.shotIndex)
+          ? Math.max(0, Math.round(body.shotIndex))
+          : 0;
+      const shot = proj.shotPlan?.shots?.[shotIndex];
+      const biome = shot?.environment || proj.shotPlan?.biome || 'town_square';
+      const desc =
+        body.description?.trim() ||
+        shot?.sceneDescription ||
+        `${biome.replace(/_/g, ' ')} scene for ${proj.title}`;
+
+      const result = await generateToonImageAsset({
+        projectId: id,
+        role,
+        label: role === 'sky_texture' ? `Skyline ${biome}` : `Scene ${shotIndex + 1} Backdrop`,
+        description: desc,
+        aspectRatio: body.aspectRatio || (role === 'sky_texture' ? '4:1' : '16:9'),
+        imageSize: '1K',
+        biome,
+        shotIndex,
+        artLock: proj.artDirectionLock,
+        project: proj,
+        forceRegenerate: Boolean(body.forceRegenerate),
+      });
+
+      proj = attachMediaAssetToProject(proj, result.asset, result.budgetUsed, result.budgetLimit);
+      proj = attachPlateToShotInProject(proj, shotIndex, result.asset, role);
+      await saveProject(proj);
+      return res.json({ project: proj, asset: result.asset });
+    } catch (err) {
+      return res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/media/prop-texture', async (req, res) => {
+    try {
+      const id = paramId(req);
+      let proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+
+      const body = (req.body || {}) as {
+        shotIndex?: number;
+        objectId?: string;
+        propKind?: 'newspaper' | 'document' | 'sign' | 'banner';
+        suppliedText?: string;
+        description?: string;
+        forceRegenerate?: boolean;
+      };
+      const shotIndex =
+        typeof body.shotIndex === 'number' && Number.isFinite(body.shotIndex)
+          ? Math.max(0, Math.round(body.shotIndex))
+          : 0;
+      const shot = proj.shotPlan?.shots?.[shotIndex];
+      const existingObj = body.objectId
+        ? shot?.sceneObjects?.find((o, idx) => (o.id || `${o.kind}_${idx}`) === body.objectId)
+        : undefined;
+      const propKind =
+        body.propKind ||
+        (existingObj?.kind === 'newspaper' ||
+        existingObj?.kind === 'document' ||
+        existingObj?.kind === 'sign' ||
+        existingObj?.kind === 'banner'
+          ? existingObj.kind
+          : 'sign');
+      const suppliedText =
+        body.suppliedText?.trim() ||
+        existingObj?.label?.trim() ||
+        shot?.title?.trim() ||
+        proj.title;
+
+      const result = await generateToonImageAsset({
+        projectId: id,
+        role: 'prop_texture',
+        label: `${propKind}: ${suppliedText}`,
+        description:
+          body.description?.trim() ||
+          `Cartoon ${propKind} face for scene "${shot?.title || proj.title}"`,
+        suppliedText,
+        aspectRatio: '4:3',
+        imageSize: '1K',
+        biome: shot?.environment || proj.shotPlan?.biome,
+        shotIndex,
+        artLock: proj.artDirectionLock,
+        project: proj,
+        forceRegenerate: Boolean(body.forceRegenerate),
+      });
+
+      proj = attachMediaAssetToProject(proj, result.asset, result.budgetUsed, result.budgetLimit);
+      proj = attachPropTextureToShotInProject(proj, shotIndex, result.asset, body.objectId, propKind);
+      await saveProject(proj);
+      return res.json({ project: proj, asset: result.asset });
+    } catch (err) {
+      return res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/media/thumbnail', async (req, res) => {
+    try {
+      const id = paramId(req);
+      let proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+
+      const body = (req.body || {}) as {
+        role?: 'youtube_thumbnail' | 'title_card';
+        description?: string;
+        suppliedText?: string;
+        forceRegenerate?: boolean;
+      };
+      const role = body.role === 'title_card' ? 'title_card' : 'youtube_thumbnail';
+      const suppliedText = body.suppliedText?.trim() || proj.title;
+      const desc =
+        body.description?.trim() ||
+        proj.visualPlanSummary ||
+        proj.shotPlan?.shots?.[0]?.sceneDescription ||
+        `${proj.genre} animated cartoon short: ${proj.title}`;
+
+      const result = await generateToonImageAsset({
+        projectId: id,
+        role,
+        label: role === 'title_card' ? `Title Card: ${suppliedText}` : `YouTube Thumbnail: ${suppliedText}`,
+        description: desc,
+        suppliedText,
+        aspectRatio: role === 'title_card' ? '9:16' : '16:9',
+        imageSize: '1K',
+        biome: proj.shotPlan?.biome,
+        artLock: proj.artDirectionLock,
+        project: proj,
+        forceRegenerate: Boolean(body.forceRegenerate),
+      });
+
+      proj = attachMediaAssetToProject(proj, result.asset, result.budgetUsed, result.budgetLimit);
+      await saveProject(proj);
+      return res.json({ project: proj, asset: result.asset });
+    } catch (err) {
+      return res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/projects/:id/media/reference-edit', upload.single('image'), async (req, res) => {
+    try {
+      const id = paramId(req);
+      let proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      if (!req.file?.buffer?.length) {
+        return res.status(400).json({ error: 'Upload an image file (person, place, or outfit).' });
+      }
+      const { characterId, mode, notes, forceRegenerate } = (req.body || {}) as {
+        characterId?: string;
+        mode?: 'person' | 'place' | 'outfit';
+        notes?: string;
+        forceRegenerate?: string | boolean;
+      };
+      const resolvedChar =
+        (characterId && proj.shotPlan?.characters?.find((c) => c.id === characterId)) ||
+        proj.shotPlan?.characters?.[0] ||
+        null;
+
+      const editRes = await editReferencePhotoAndExtractOutfit({
+        projectId: id,
+        imageBuffer: req.file.buffer,
+        mimeType: req.file.mimetype || 'image/jpeg',
+        mode: mode === 'person' || mode === 'place' ? mode : 'outfit',
+        notes,
+        character: resolvedChar,
+        project: proj,
+        forceRegenerate: forceRegenerate === true || forceRegenerate === 'true',
+      });
+
+      if (resolvedChar) {
+        proj = applyReferenceOutfitToCharacterInProject(proj, resolvedChar.id, editRes);
+      } else {
+        proj = attachMediaAssetToProject(proj, editRes.asset, editRes.budgetUsed, editRes.budgetLimit);
+      }
+      await saveProject(proj);
+      return res.json({
+        project: proj,
+        asset: editRes.asset,
+        extractedOutfit: editRes.extractedOutfit,
+        visualDescription: editRes.visualDescription,
+        characterRenderMode: editRes.characterRenderMode,
+      });
+    } catch (err) {
+      return res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

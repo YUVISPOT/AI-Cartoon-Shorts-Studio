@@ -134,6 +134,8 @@ export class CartoonEngine {
   private cloudMapsGold: THREE.CanvasTexture[] = [];
   private sky: THREE.Mesh;
   private skyMat: THREE.ShaderMaterial;
+  private skyPlateMesh: THREE.Mesh | null = null;
+  private skyPlateUrl = '';
   private sunDisc: THREE.Sprite;
   private sunHalo: THREE.Sprite;
   private lanternHaloMat: THREE.SpriteMaterial;
@@ -3166,14 +3168,20 @@ export class CartoonEngine {
       }
     }
 
-    if (obj.kind === 'custom_sprite' && obj.imageUrl) {
-      let tex = this.spriteTextures.get(obj.imageUrl);
+    const loadWorldTex = (url: string) => {
+      let tex = this.spriteTextures.get(url);
       if (!tex) {
-        tex = new THREE.TextureLoader().load(obj.imageUrl);
+        tex = new THREE.TextureLoader().load(url);
         tex.colorSpace = THREE.SRGBColorSpace;
-        this.spriteTextures.set(obj.imageUrl, tex);
+        tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
+        this.spriteTextures.set(url, tex);
         this.disposables.push(tex);
       }
+      return tex;
+    };
+
+    if (obj.kind === 'custom_sprite' && obj.imageUrl) {
+      const tex = loadWorldTex(obj.imageUrl);
       const geo = new THREE.PlaneGeometry(3.2, 3.2);
       geo.translate(0, 1.6, 0);
       const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide });
@@ -3190,6 +3198,49 @@ export class CartoonEngine {
     const ironMat = this.objMat('iron', 0x475569, 'iron');
     const goldMat = this.objMat('gold', 0xeab308, 'copper');
     const factionMat = this.objMat('faction', this.factionColor(obj.faction), 'fabric');
+
+    if (obj.kind === 'background_plate') {
+      const w = obj.plateAspect === '9:16' ? 5.6 : obj.plateAspect === '4:1' ? 16.0 : 11.2;
+      const h = obj.plateAspect === '9:16' ? 9.6 : obj.plateAspect === '4:1' ? 4.5 : 6.3;
+      const plateTex = obj.imageUrl
+        ? loadWorldTex(obj.imageUrl)
+        : (() => {
+            const cv = document.createElement('canvas');
+            cv.width = 512;
+            cv.height = 288;
+            const ctx = cv.getContext('2d')!;
+            ctx.fillStyle = '#9ec5e6';
+            ctx.fillRect(0, 0, cv.width, cv.height * 0.68);
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(0, cv.height * 0.48, cv.width, cv.height * 0.22);
+            ctx.fillStyle = '#5c7c58';
+            ctx.fillRect(0, cv.height * 0.68, cv.width, cv.height * 0.32);
+            ctx.strokeStyle = '#241726';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(5, 5, cv.width - 10, cv.height - 10);
+            const fallbackTex = new THREE.CanvasTexture(cv);
+            fallbackTex.colorSpace = THREE.SRGBColorSpace;
+            this.disposables.push(fallbackTex);
+            return fallbackTex;
+          })();
+      const plateMat = new THREE.MeshLambertMaterial({ map: plateTex, side: THREE.DoubleSide });
+      const plateGeo = new THREE.BoxGeometry(w, h, 0.14);
+      const plateMesh = new THREE.Mesh(plateGeo, plateMat);
+      plateMesh.position.set(0, h / 2, 0);
+      g.add(plateMesh);
+
+      // Architectural frame border posts on layer 0 so ndWorld + inkMat trace silhouette ink lines around the plate
+      const postL = new THREE.Mesh(new THREE.BoxGeometry(0.18, h + 0.18, 0.24), darkWood);
+      postL.position.set(-w / 2 - 0.08, h / 2, 0);
+      const postR = new THREE.Mesh(new THREE.BoxGeometry(0.18, h + 0.18, 0.24), darkWood);
+      postR.position.set(w / 2 + 0.08, h / 2, 0);
+      const railTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, 0.18, 0.24), darkWood);
+      railTop.position.set(0, h + 0.08, 0);
+      g.add(postL, postR, railTop);
+      this.disposables.push(plateMat, plateGeo);
+      markWorld(g);
+      return g;
+    }
 
     if (obj.kind === 'warship') {
       // Multi-part 19th-century naval frigate / steam warship with waterline wake
@@ -3395,7 +3446,15 @@ export class CartoonEngine {
     };
 
     if (obj.kind === 'document') {
-      if (obj.label) {
+      if (obj.imageUrl) {
+        const tex = loadWorldTex(obj.imageUrl);
+        const mat = new THREE.MeshLambertMaterial({ map: tex });
+        this.disposables.push(mat);
+        const scroll = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.06, 1.35), mat);
+        scroll.position.set(0, 0.95, 0);
+        scroll.rotation.x = 0.25;
+        g.add(scroll);
+      } else if (obj.label) {
         const tex = makeLabelTex(obj.label, 'OFFICIAL RECORD');
         const mat = new THREE.MeshLambertMaterial({ map: tex });
         this.disposables.push(mat);
@@ -3418,13 +3477,15 @@ export class CartoonEngine {
 
     if (obj.kind === 'newspaper') {
       const isCarried = Boolean(obj.carriedByActorId);
-      const tex = makeLabelTex(
-        obj.label || 'PARIS DAILY CHRONICLE',
-        'THE DAILY HERALD',
-        '#f5f0e1',
-        '#111827',
-        '#27272a'
-      );
+      const tex = obj.imageUrl
+        ? loadWorldTex(obj.imageUrl)
+        : makeLabelTex(
+            obj.label || 'PARIS DAILY CHRONICLE',
+            'THE DAILY HERALD',
+            '#f5f0e1',
+            '#111827',
+            '#27272a'
+          );
       const mat = new THREE.MeshLambertMaterial({ map: tex });
       this.disposables.push(mat);
       if (isCarried) {
@@ -3447,7 +3508,9 @@ export class CartoonEngine {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 8), darkWood);
       post.position.set(0, 1.1, 0);
       g.add(post);
-      const tex = makeLabelTex(obj.label || 'NOTICE', undefined, '#fef3c7', '#1c1917', '#78350f');
+      const tex = obj.imageUrl
+        ? loadWorldTex(obj.imageUrl)
+        : makeLabelTex(obj.label || 'NOTICE', undefined, '#fef3c7', '#1c1917', '#78350f');
       const mat = new THREE.MeshLambertMaterial({ map: tex });
       this.disposables.push(mat);
       const board = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.05, 0.1), mat);
@@ -4236,7 +4299,15 @@ export class CartoonEngine {
       poleL.position.set(-1.3, 1.8, 0);
       const poleR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.6, 8), darkWood);
       poleR.position.set(1.3, 1.8, 0);
-      const cloth = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.9, 0.08), factionMat);
+      let clothMat: THREE.Material = factionMat;
+      if (obj.imageUrl || obj.label) {
+        const tex = obj.imageUrl
+          ? loadWorldTex(obj.imageUrl)
+          : makeLabelTex(obj.label || 'BANNER', undefined, '#fef3c7', '#18181b', '#241726');
+        clothMat = new THREE.MeshLambertMaterial({ map: tex });
+        this.disposables.push(clothMat);
+      }
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.9, 0.08), clothMat);
       cloth.position.set(0, 3.05, 0);
       g.add(poleL, poleR, cloth);
       this.addPropContactShadow(g, 2.8, 0.6);
@@ -5108,6 +5179,35 @@ export class CartoonEngine {
       else cMat.color.setRGB(...S.light.cloud);
     }
     this.sky.position.copy(this.camera.position);
+
+    // Panoramic generated sky/skyline backdrop rendered on world layer 0 so ink-outline pass traces contours
+    if (S.skyTextureUrl) {
+      if (!this.skyPlateMesh || this.skyPlateUrl !== S.skyTextureUrl) {
+        if (this.skyPlateMesh) {
+          this.scene.remove(this.skyPlateMesh);
+        }
+        let skyTex = this.spriteTextures.get(S.skyTextureUrl);
+        if (!skyTex) {
+          skyTex = new THREE.TextureLoader().load(S.skyTextureUrl);
+          skyTex.colorSpace = THREE.SRGBColorSpace;
+          this.spriteTextures.set(S.skyTextureUrl, skyTex);
+          this.disposables.push(skyTex);
+        }
+        const skyRingGeo = new THREE.CylinderGeometry(240, 240, 120, 28, 1, true);
+        skyRingGeo.scale(-1, 1, 1);
+        const skyRingMat = new THREE.MeshBasicMaterial({ map: skyTex, fog: false, side: THREE.FrontSide });
+        this.disposables.push(skyRingGeo, skyRingMat);
+        this.skyPlateMesh = new THREE.Mesh(skyRingGeo, skyRingMat);
+        this.skyPlateMesh.userData.isWorld = true;
+        this.skyPlateMesh.renderOrder = -0.5;
+        this.scene.add(this.skyPlateMesh);
+        this.skyPlateUrl = S.skyTextureUrl;
+      }
+      this.skyPlateMesh.position.set(this.camera.position.x, 38, this.camera.position.z);
+      this.skyPlateMesh.visible = true;
+    } else if (this.skyPlateMesh) {
+      this.skyPlateMesh.visible = false;
+    }
 
     // Only re-render shadow map when light frustum, terrain notch, scene objects, or shot changes
     const rig = this.activeRig;

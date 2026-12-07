@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Box, Check, Eye, Loader2, Plus, RefreshCw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
+import { ArrowRight, Box, Check, Eye, Image as ImageIcon, Loader2, Plus, RefreshCw, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
 import { CHARACTER_CATALOG } from '../engine/cast';
 import { resolveConsistentCharacterOutfit } from '../engine/characterAppearance';
 import { placeObjectCollisionFree } from '../engine/worldModules';
@@ -29,6 +29,7 @@ import type {
 import { AgentStudioPanel } from './AgentStudioPanel';
 import { CharacterPortrait } from './CharacterPortrait';
 import { PropOrbitPreview } from './PropOrbitPreview';
+import { ResearchFactCheckPanel } from './ResearchFactCheckPanel';
 
 interface StageCastShotsProps {
   project: Project;
@@ -203,6 +204,13 @@ export function StageCastShots({
   const [newPropNotes, setNewPropNotes] = useState('');
   const [propBusyId, setPropBusyId] = useState<string | null>(null);
   const [propError, setPropError] = useState<string | null>(null);
+  const [researchBusy, setResearchBusy] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState<string | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [refUploadMode, setRefUploadMode] = useState<'outfit' | 'person' | 'place'>('outfit');
+  const [refUploadNotes, setRefUploadNotes] = useState('');
+  const [propTextInput, setPropTextInput] = useState('');
+  const [propTextKind, setPropTextKind] = useState<'newspaper' | 'document' | 'sign' | 'banner'>('newspaper');
   const artSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestPlanRef = useRef(plan);
   latestPlanRef.current = plan;
@@ -500,6 +508,26 @@ export function StageCastShots({
         </div>
       </div>
 
+      {/* Fact-Check & Visual Reference Pack (before Shot Plan runs) */}
+      <ResearchFactCheckPanel
+        project={project}
+        compact={Boolean(shots.length)}
+        busy={researchBusy}
+        onRunFactCheck={async (force) => {
+          setResearchBusy(true);
+          try {
+            const updated = await api.runResearch(project.id, {
+              script: project.script,
+              title: project.title,
+              force,
+            });
+            onProjectUpdate?.(updated);
+          } finally {
+            setResearchBusy(false);
+          }
+        }}
+      />
+
       {/* Specialist Agent Production Team */}
       <AgentStudioPanel
         project={panelProject}
@@ -595,24 +623,80 @@ export function StageCastShots({
                     {ch.modelImageUrl ? 'Renderer: Sprite Mode (Static Image)' : 'Renderer: Sprite Mode (Needs Model)'}
                   </option>
                 </select>
+                <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                  <label
+                    className="flex-1 cursor-pointer px-2 py-1 rounded border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-[10px] font-medium text-amber-200 flex items-center justify-center gap-1"
+                    title="Upload a photo to restyle into cartoon_reference & extract vector actor outfit"
+                  >
+                    {mediaBusy === `ref:${ch.id}` ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Upload className="w-3 h-3" />
+                    )}
+                    <span>{mediaBusy === `ref:${ch.id}` ? 'Restyling...' : 'Photo → Outfit'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      aria-label={`Upload reference photo for ${ch.name}`}
+                      disabled={mediaBusy !== null}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setMediaBusy(`ref:${ch.id}`);
+                        setMediaError(null);
+                        try {
+                          const res = await api.editCharacterReferencePhoto(project.id, file, {
+                            characterId: ch.id,
+                            mode: refUploadMode,
+                            notes: refUploadNotes || undefined,
+                          });
+                          onProjectUpdate?.(res.project);
+                        } catch (err) {
+                          setMediaError(err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setMediaBusy(null);
+                        }
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  {ch.cartoonReferenceUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setReferenceChar(ch)}
+                      className="px-1.5 py-1 rounded border border-emerald-500/30 bg-emerald-500/10 text-[9px] font-mono text-emerald-300"
+                    >
+                      Ref
+                    </button>
+                  ) : null}
+                </div>
               </div>
             </div>
           ))}
         </div>
 
+        {mediaError ? (
+          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            {mediaError}
+          </div>
+        ) : null}
+
         {/* Character Reference Sheet Modal */}
-        {referenceChar && (
+        {referenceChar && (() => {
+          const modalChar = characters.find((c) => c.id === referenceChar.id) || referenceChar;
+          return (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="w-full max-w-lg rounded-xl border border-white/[0.15] bg-[#13161E] p-6 space-y-5 shadow-2xl">
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h4 className="font-display text-base font-bold text-white">{referenceChar.name}</h4>
+                    <h4 className="font-display text-base font-bold text-white">{modalChar.name}</h4>
                     <span className="px-2 py-0.5 rounded text-[10px] uppercase font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                      {referenceChar.outfit.species || 'human'}
+                      {modalChar.outfit.species || 'human'} · vector
                     </span>
                   </div>
-                  <div className="text-xs text-slate-400">Role: {referenceChar.role} · ID: {referenceChar.id}</div>
+                  <div className="text-xs text-slate-400">Role: {modalChar.role} · ID: {modalChar.id}</div>
                 </div>
                 <button
                   type="button"
@@ -623,21 +707,23 @@ export function StageCastShots({
                 </button>
               </div>
 
-              <div className={`grid grid-cols-1 ${referenceChar.modelImageUrl ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
+              <div className={`grid grid-cols-1 ${(modalChar.cartoonReferenceUrl || modalChar.modelImageUrl) ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
                 <div className="rounded-lg bg-[#0B0D12] border border-white/[0.06] p-4 flex flex-col items-center gap-2">
                   <div className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">Front View</div>
-                  <CharacterPortrait outfit={resolveConsistentCharacterOutfit(referenceChar)} seed={referenceChar.seed} expression="calm" size={110} view="front" />
+                  <CharacterPortrait outfit={resolveConsistentCharacterOutfit(modalChar)} seed={modalChar.seed} expression="calm" size={110} view="front" />
                 </div>
                 <div className="rounded-lg bg-[#0B0D12] border border-white/[0.06] p-4 flex flex-col items-center gap-2">
                   <div className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">Profile / Side View</div>
-                  <CharacterPortrait outfit={resolveConsistentCharacterOutfit(referenceChar)} seed={referenceChar.seed} expression="calm" size={110} view="side" />
+                  <CharacterPortrait outfit={resolveConsistentCharacterOutfit(modalChar)} seed={modalChar.seed} expression="calm" size={110} view="side" />
                 </div>
-                {referenceChar.modelImageUrl ? (
+                {(modalChar.cartoonReferenceUrl || modalChar.modelImageUrl) ? (
                   <div className="rounded-lg bg-[#0B0D12] border border-white/[0.06] p-4 flex flex-col items-center gap-2">
-                    <div className="text-[11px] font-mono text-amber-300/90 uppercase tracking-wider">AI Identity Reference</div>
+                    <div className="text-[11px] font-mono text-amber-300/90 uppercase tracking-wider">
+                      {modalChar.cartoonReferenceUrl ? 'Cartoon Reference' : 'AI Identity Reference'}
+                    </div>
                     <img
-                      src={referenceChar.modelImageUrl}
-                      alt={`${referenceChar.name} AI identity reference`}
+                      src={modalChar.cartoonReferenceUrl || modalChar.modelImageUrl}
+                      alt={`${modalChar.name} cartoon reference`}
                       className="h-[110px] w-auto object-contain rounded bg-white/95 p-1"
                     />
                   </div>
@@ -645,19 +731,69 @@ export function StageCastShots({
               </div>
 
               <div className="rounded-lg bg-[#0B0D12] border border-white/[0.06] p-3 text-xs space-y-2">
-                <div className="font-mono text-[11px] text-slate-400">PERSISTENT REFERENCE PALETTE</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-mono text-[11px] text-slate-400">PERSISTENT VECTOR ACTOR PALETTE</div>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Reference upload mode"
+                      value={refUploadMode}
+                      onChange={(e) => setRefUploadMode(e.target.value as 'outfit' | 'person' | 'place')}
+                      className="rounded bg-[#13161E] border border-white/[0.12] px-2 py-1 text-[10px] text-slate-200"
+                    >
+                      <option value="outfit">Outfit Photo</option>
+                      <option value="person">Person Photo</option>
+                      <option value="place">Place Style</option>
+                    </select>
+                    <label className="cursor-pointer px-2.5 py-1 rounded bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 text-[10px] font-semibold text-amber-200 flex items-center gap-1">
+                      <Upload className="w-3 h-3" />
+                      Upload Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={mediaBusy !== null}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          setMediaBusy(`ref:${modalChar.id}`);
+                          setMediaError(null);
+                          try {
+                            const res = await api.editCharacterReferencePhoto(project.id, file, {
+                              characterId: modalChar.id,
+                              mode: refUploadMode,
+                              notes: refUploadNotes || undefined,
+                            });
+                            onProjectUpdate?.(res.project);
+                          } catch (err) {
+                            setMediaError(err instanceof Error ? err.message : String(err));
+                          } finally {
+                            setMediaBusy(null);
+                          }
+                        }}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={refUploadNotes}
+                  onChange={(e) => setRefUploadNotes(e.target.value)}
+                  placeholder="Optional clothing notes (e.g. navy coat, beret, round glasses)..."
+                  className="w-full rounded bg-[#13161E] border border-white/[0.1] px-2.5 py-1 text-[11px] text-white placeholder:text-slate-600"
+                />
                 <div className="grid grid-cols-3 gap-2 text-[11px]">
                   <div>
                     <span className="text-slate-500">Skin/Fur: </span>
-                    <span className="font-mono text-slate-200">{resolveConsistentCharacterOutfit(referenceChar).skin || 'default'}</span>
+                    <span className="font-mono text-slate-200">{resolveConsistentCharacterOutfit(modalChar).skin || 'default'}</span>
                   </div>
                   <div>
                     <span className="text-slate-500">Jacket/Top: </span>
-                    <span className="font-mono text-slate-200">{resolveConsistentCharacterOutfit(referenceChar).jacket || resolveConsistentCharacterOutfit(referenceChar).top || 'none'}</span>
+                    <span className="font-mono text-slate-200">{resolveConsistentCharacterOutfit(modalChar).jacket || resolveConsistentCharacterOutfit(modalChar).top || 'none'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500">Seed: </span>
-                    <span className="font-mono text-slate-200">{referenceChar.seed}</span>
+                    <span className="text-slate-500">Hat/Hair: </span>
+                    <span className="font-mono text-slate-200">{resolveConsistentCharacterOutfit(modalChar).hat || 'none'}</span>
                   </div>
                 </div>
               </div>
@@ -666,7 +802,7 @@ export function StageCastShots({
                 <button
                   type="button"
                   onClick={() => {
-                    const idx = characters.findIndex((c) => c.id === referenceChar.id);
+                    const idx = characters.findIndex((c) => c.id === modalChar.id);
                     if (idx >= 0) regenerateCharSeed(idx);
                   }}
                   className="px-3.5 py-2 rounded border border-white/[0.12] hover:bg-white/[0.05] text-xs font-medium text-slate-200 flex items-center gap-1.5"
@@ -684,7 +820,8 @@ export function StageCastShots({
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </section>
 
       {/* Declarative 3D Props & Landmarks with Interactive Orbit Preview */}
@@ -1487,6 +1624,145 @@ export function StageCastShots({
                       {fp.label}
                     </button>
                   ))}
+                </div>
+
+                {/* Nano Banana 2.1: Background Plates, Skyline Textures & Text Prop Surfaces */}
+                <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-amber-300 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      Scene Backdrop &amp; Prop Textures (Nano Banana 2.1 · Ink Pass)
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      Image Budget: {project.geminiBudgets?.imageGenCalls ?? 0}/{project.geminiBudgets?.imageGenLimit ?? 24}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={mediaBusy !== null}
+                      onClick={async () => {
+                        setMediaBusy(`plate:${activeShot.index}`);
+                        setMediaError(null);
+                        try {
+                          const res = await api.generateScenePlate(project.id, {
+                            role: 'background_plate',
+                            shotIndex: activeShot.index,
+                            description: activeShot.sceneDescription,
+                            aspectRatio: '16:9',
+                          });
+                          onProjectUpdate?.(res.project);
+                        } catch (err) {
+                          setMediaError(err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setMediaBusy(null);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-[10px] font-semibold text-amber-200 flex items-center gap-1"
+                    >
+                      {mediaBusy === `plate:${activeShot.index}` ? <Loader2 className="w-3 h-3 animate-spin" /> : <ImageIcon className="w-3 h-3" />}
+                      Gen Background Plate
+                    </button>
+                    <button
+                      type="button"
+                      disabled={mediaBusy !== null}
+                      onClick={async () => {
+                        setMediaBusy(`sky:${activeShot.index}`);
+                        setMediaError(null);
+                        try {
+                          const res = await api.generateScenePlate(project.id, {
+                            role: 'sky_texture',
+                            shotIndex: activeShot.index,
+                            description: `${activeShot.environment.replace(/_/g, ' ')} sky and distant skyline for ${activeShot.title}`,
+                            aspectRatio: '4:1',
+                          });
+                          onProjectUpdate?.(res.project);
+                        } catch (err) {
+                          setMediaError(err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setMediaBusy(null);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded border border-white/[0.12] bg-[#13161E] hover:border-amber-400/50 disabled:opacity-50 text-[10px] font-medium text-slate-200 flex items-center gap-1"
+                    >
+                      {mediaBusy === `sky:${activeShot.index}` ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-amber-400" />}
+                      Gen Skyline Texture
+                    </button>
+                    <div className="flex items-center gap-1 flex-1 min-w-[220px]">
+                      <select
+                        aria-label="Textured prop type"
+                        value={propTextKind}
+                        onChange={(e) => setPropTextKind(e.target.value as 'newspaper' | 'document' | 'sign' | 'banner')}
+                        className="rounded bg-[#13161E] border border-white/[0.12] px-1.5 py-1 text-[10px] text-white"
+                      >
+                        <option value="newspaper">Newspaper</option>
+                        <option value="sign">Sign</option>
+                        <option value="document">Document</option>
+                        <option value="banner">Banner</option>
+                      </select>
+                      <input
+                        type="text"
+                        aria-label="Shot prop texture headline"
+                        value={propTextInput}
+                        onChange={(e) => setPropTextInput(e.target.value)}
+                        placeholder={activeShot.title || 'Exact prop text...'}
+                        className="flex-1 min-w-[100px] rounded bg-[#13161E] border border-white/[0.12] px-2 py-1 text-[10px] text-white placeholder:text-slate-600"
+                      />
+                      <button
+                        type="button"
+                        disabled={mediaBusy !== null}
+                        onClick={async () => {
+                          setMediaBusy(`propTex:${activeShot.index}`);
+                          setMediaError(null);
+                          try {
+                            const res = await api.generatePropTexture(project.id, {
+                              shotIndex: activeShot.index,
+                              propKind: propTextKind,
+                              suppliedText: propTextInput.trim() || activeShot.title,
+                            });
+                            onProjectUpdate?.(res.project);
+                          } catch (err) {
+                            setMediaError(err instanceof Error ? err.message : String(err));
+                          } finally {
+                            setMediaBusy(null);
+                          }
+                        }}
+                        className="px-2 py-1 rounded border border-white/[0.12] bg-[#13161E] hover:border-amber-400/50 disabled:opacity-50 text-[10px] text-slate-200 whitespace-nowrap"
+                      >
+                        {mediaBusy === `propTex:${activeShot.index}` ? 'Generating...' : 'Gen Prop Texture'}
+                      </button>
+                    </div>
+                  </div>
+                  {(activeShot.backgroundPlateUrl || activeShot.skyTextureUrl) ? (
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      {activeShot.backgroundPlateUrl ? (
+                        <div className="flex items-center gap-2 rounded bg-[#13161E] border border-white/[0.08] p-1.5">
+                          <img
+                            src={activeShot.backgroundPlateUrl}
+                            alt={`Shot ${activeShot.index + 1} background plate`}
+                            className="h-10 w-18 object-cover rounded border border-white/[0.1]"
+                          />
+                          <div className="text-[9px] font-mono text-slate-300">
+                            <div>Background Plate</div>
+                            <div className="text-emerald-300">World Ink Pass Active</div>
+                          </div>
+                        </div>
+                      ) : null}
+                      {activeShot.skyTextureUrl ? (
+                        <div className="flex items-center gap-2 rounded bg-[#13161E] border border-white/[0.08] p-1.5">
+                          <img
+                            src={activeShot.skyTextureUrl}
+                            alt={`Shot ${activeShot.index + 1} sky texture`}
+                            className="h-10 w-24 object-cover rounded border border-white/[0.1]"
+                          />
+                          <div className="text-[9px] font-mono text-slate-300">
+                            <div>Skyline Backdrop</div>
+                            <div className="text-emerald-300">World Ink Pass Active</div>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
 

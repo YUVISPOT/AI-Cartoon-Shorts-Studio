@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, RefreshCw, Wand2 } fr
 import type { AutoProducePayload, ElevenLabsVoiceOption } from '../lib/api';
 import { AGENT_ROLES_META, normalizeAgentAssignments } from '../shared/agents';
 import type { AgentAssignment, AgentRoleId, EnvironmentBiome, Project, ShotPlan } from '../shared/types';
+import { ResearchFactCheckPanel } from './ResearchFactCheckPanel';
 
 interface StageScriptProps {
   project: Project;
@@ -10,6 +11,7 @@ interface StageScriptProps {
   elevenlabsVoices: ElevenLabsVoiceOption[];
   onSaveScript: (script: string, visualPlanSummary: string, approved: boolean, advance?: boolean) => Promise<boolean | void>;
   onRegenerateScript: () => Promise<boolean | void>;
+  onRunResearch?: (script: string, force?: boolean) => Promise<boolean | void>;
   onAutoProduce: (opts: AutoProducePayload) => Promise<boolean | void>;
 }
 
@@ -49,6 +51,7 @@ export function StageScript({
   elevenlabsVoices,
   onSaveScript,
   onRegenerateScript,
+  onRunResearch,
   onAutoProduce,
 }: StageScriptProps) {
   const [script, setScript] = useState(project.script);
@@ -457,6 +460,12 @@ export function StageScript({
           </div>
         </div>
       </div>
+
+      <ResearchFactCheckPanel
+        project={project}
+        scriptOverride={script}
+        onRunFactCheck={onRunResearch ? (force) => onRunResearch(script, force) : undefined}
+      />
     </div>
   );
 }

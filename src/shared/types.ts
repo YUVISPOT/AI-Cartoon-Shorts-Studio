@@ -215,6 +215,9 @@ export interface CharacterDef {
   /** Persistent image asset generated once and reused by every shot containing this character. */
   modelAssetId?: string;
   modelImageUrl?: string;
+  /** Cartoon reference image generated via reference-photo editing; vector toon rig remains active renderer. */
+  cartoonReferenceUrl?: string;
+  cartoonReferenceAssetId?: string;
   /** Default 'vector' renders the animated toon actor; explicit 'sprite' uses the legacy model image path. */
   characterRenderMode?: CharacterRenderMode;
 }
@@ -374,7 +377,8 @@ export type SceneObjectKind =
   | 'banner'
   | 'custom_sprite'
   | 'custom_3d'
-  | 'generated_prop';
+  | 'generated_prop'
+  | 'background_plate';
 
 export type ProceduralMaterialClass =
   | 'wood'
@@ -517,6 +521,8 @@ export interface SceneObjectPlacement {
   /** Dynamic interactive state resolved per-frame (door open 0..1, picked-up holder id). */
   openProgress?: number;
   carriedByActorId?: string;
+  /** Optional aspect ratio hint for background_plate meshes. */
+  plateAspect?: '16:9' | '9:16' | '4:1';
 }
 
 export type CrowdScaleCategory =
@@ -634,6 +640,9 @@ export interface ShotSpec {
   visualAnalysis?: SentenceVisualAnalysis;
   fxHints?: ('burst' | 'chips' | 'puff' | 'smoke' | 'birds' | 'glow' | 'shards' | 'route_long' | 'route_short' | 'slab_fall' | 'wall_break' | 'steam_ears' | 'explosion' | 'heat')[];
   sfxCues: ShotSfxCue[];
+  /** Optional Nano Banana 2.1 toon plate / sky texture URLs rendered with the world ink-outline pass. */
+  backgroundPlateUrl?: string;
+  skyTextureUrl?: string;
 }
 
 export type AgentRoleId =
@@ -910,10 +919,48 @@ export interface CharacterReferenceSpec {
   artisticInterpretationNotes: string;
 }
 
+export type FactClaimKind = 'date' | 'name' | 'number' | 'claim';
+export type FactCheckVerdict = 'supported' | 'unsupported' | 'unclear';
+
+export interface FactCheckClaim {
+  id: string;
+  kind: FactClaimKind;
+  subject: string;
+  claim: string;
+  verdict: FactCheckVerdict;
+  explanation: string;
+  sourceTitle?: string;
+  sourceUrl?: string;
+}
+
+export interface VisualReferenceNote {
+  category: 'era' | 'location' | 'clothing' | 'vehicle' | 'landmark' | 'prop';
+  label: string;
+  note: string;
+  sourceTitle?: string;
+  sourceUrl?: string;
+}
+
+export interface VisualReferencePack {
+  era: string;
+  location: string;
+  clothingNotes: VisualReferenceNote[];
+  vehicleNotes: VisualReferenceNote[];
+  landmarkNotes: VisualReferenceNote[];
+  propNotes: VisualReferenceNote[];
+  summaryPromptBlock?: string;
+}
+
 export interface ResearchReport {
   researchedAt: string;
   isGrounded: boolean;
   groundingModel?: string;
+  promptHash?: string;
+  cached?: boolean;
+  fallbackUsed?: boolean;
+  budgetUsed?: number;
+  budgetLimit?: number;
+  budgetExceeded?: boolean;
   eraSummary: string;
   periodYear?: number;
   countryRegion: string;
@@ -926,6 +973,8 @@ export interface ResearchReport {
   artisticInterpretations: string[];
   groundingSources: ResearchSource[];
   characterReferences: CharacterReferenceSpec[];
+  factChecks?: FactCheckClaim[];
+  visualReferencePack?: VisualReferencePack;
 }
 
 export interface ArtDirectionLock {
@@ -1260,8 +1309,42 @@ export interface Project {
   geminiBudgets?: {
     propGenCalls?: number;
     propGenLimit?: number;
+    researchCalls?: number;
+    researchLimit?: number;
+    imageGenCalls?: number;
+    imageGenLimit?: number;
   };
+  generatedMedia?: GeneratedImageAssetMeta[];
+  thumbnailAsset?: GeneratedImageAssetMeta | null;
+  titleCardAsset?: GeneratedImageAssetMeta | null;
   isDemo?: boolean;
+}
+
+export type GeneratedImageRole =
+  | 'background_plate'
+  | 'sky_texture'
+  | 'prop_texture'
+  | 'youtube_thumbnail'
+  | 'title_card'
+  | 'cartoon_reference';
+
+export interface GeneratedImageAssetMeta {
+  id: string;
+  role: GeneratedImageRole;
+  label: string;
+  promptHash: string;
+  modelUsed: string;
+  aspectRatio: '16:9' | '9:16' | '4:3' | '1:1' | '4:1';
+  imageSize: '512px' | '1K' | '2K';
+  cached: boolean;
+  fallbackUsed: boolean;
+  fallbackReason?: string;
+  imageUrl: string;
+  localPath: string;
+  suppliedText?: string;
+  shotIndex?: number;
+  characterId?: string;
+  createdAt: string;
 }
 
 export type AutonomousQcCategory =

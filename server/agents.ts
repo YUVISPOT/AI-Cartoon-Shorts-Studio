@@ -39,7 +39,6 @@ import type {
   TextureLightingSpec,
 } from '../src/shared/types';
 import { buildProjectAudio } from './audioSynth';
-import { generateCharacterModelAssets } from './characterModels';
 import {
   generateScript,
   generateShotPlan,
@@ -528,6 +527,8 @@ export async function orchestrateShotPlanAgents(params: {
     targetDurationSec: project.audio.voiceDurationSec || project.targetDurationSec,
     musicMood: params.musicMood,
     agentDirectives: directives,
+    visualReferencePack: project.research?.visualReferencePack || null,
+    research: project.research || null,
   });
 
   // Preserve locked art direction from disabled specialists if any exist
@@ -604,14 +605,18 @@ export async function orchestrateShotPlanAgents(params: {
     customEnvironment: customEnv,
   };
 
-  let charSummary = `${shotPlan.characters.length} cast character(s) staged.`;
+  let charSummary = `${shotPlan.characters.length} vector toon character(s) staged.`;
   if (agents.character.enabled) {
-    await params.onStage?.(`Character Generation Agent building ${shotPlan.characters.length} character model(s)...`);
-    const charResult = await generateCharacterModelAssets(shotPlan, project.id);
-    shotPlan = charResult.plan;
-    charSummary =
-      charResult.notice ||
-      `Cast ready (${charResult.generated} generated, ${charResult.reused} cached across ${shotPlan.characters.length} characters).`;
+    shotPlan = {
+      ...shotPlan,
+      rigMode: '2d',
+      characterRenderMode: 'vector',
+      characters: shotPlan.characters.map((c) => ({
+        ...c,
+        characterRenderMode: 'vector' as const,
+      })),
+    };
+    charSummary = `Cast ready (${shotPlan.characters.length} animated vector toon character(s)).`;
   }
 
   let nextAgents = { ...agents };
@@ -1014,24 +1019,24 @@ Return refined character definitions with vivid visualDescription strings.`,
   const nextPlanBase: ShotPlan = {
     ...plan,
     usesMountainManDemo: false,
-    characters: hydrated,
+    rigMode: '2d',
+    characterRenderMode: 'vector',
+    characters: hydrated.map((c) => ({ ...c, characterRenderMode: 'vector' as const })),
   };
-  const modelRes = await generateCharacterModelAssets(nextPlanBase, project.id);
   const now = new Date().toISOString();
   return {
     ...project,
     shotPlan: {
-      ...modelRes.plan,
-      visualAssets: globalAssetLibrary.collectAssetsForPlan(modelRes.plan),
+      ...nextPlanBase,
+      visualAssets: globalAssetLibrary.collectAssetsForPlan(nextPlanBase),
     },
     render: { ...project.render, hasContactSheet: false },
     agents: mergeAgentAssignmentUpdate(project.agents, 'character', {
       focusNote,
       status: 'ready',
       lastSummary:
-        modelRes.notice ||
         data.summary?.trim() ||
-        `Refined ${modelRes.plan.characters.length} character(s) (${modelRes.generated} generated, ${modelRes.reused} cached).`,
+        `Refined ${nextPlanBase.characters.length} animated vector toon character(s).`,
       updatedAt: now,
     }),
   };

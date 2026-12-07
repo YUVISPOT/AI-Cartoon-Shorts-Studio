@@ -3,8 +3,8 @@
   "title": "The Man Who Moved a Mountain",
   "genre": "Historical Triumph",
   "targetDurationSec": 41.8,
-  "createdAt": "2026-12-05T10:08:54.154Z",
-  "updatedAt": "2026-12-05T10:08:54.156Z",
+  "createdAt": "2026-12-07T14:11:30.666Z",
+  "updatedAt": "2026-12-07T14:11:30.667Z",
   "stage": 5,
   "isDemo": true,
   "selectedIdea": {
@@ -1099,7 +1099,7 @@
     "resolution": "1080x1920",
     "hasContactSheet": false,
     "hasVideo": false,
-    "updatedAt": "2026-12-05T10:08:54.154Z"
+    "updatedAt": "2026-12-07T14:11:30.666Z"
   },
   "agents": {
     "texture": {

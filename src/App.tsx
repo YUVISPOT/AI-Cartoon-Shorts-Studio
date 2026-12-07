@@ -620,6 +620,16 @@ export default function App() {
                 elevenlabsVoices={elevenlabsVoices}
                 onSaveScript={handleSaveScript}
                 onRegenerateScript={handleRegenerateScript}
+                onRunResearch={async (scriptText, force) => {
+                  return withErrorBoundary(async () => {
+                    const updated = await api.runResearch(activeProject.id, {
+                      script: scriptText,
+                      title: activeProject.title,
+                      force,
+                    });
+                    syncUpdated(updated);
+                  });
+                }}
                 onAutoProduce={handleAutoProduce}
               />
             ) : activeStage === 3 ? (

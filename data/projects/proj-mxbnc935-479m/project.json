@@ -4,8 +4,8 @@
   "genre": "Custom Script",
   "targetDurationSec": 57.6,
   "createdAt": "2026-12-06T09:35:57.953Z",
-  "updatedAt": "2026-12-06T09:37:26.164Z",
-  "stage": 5,
+  "updatedAt": "2026-12-07T14:10:53.133Z",
+  "stage": 6,
   "selectedIdea": null,
   "ideas": [],
   "script": "In 1925, a con man named Victor Lustig read a newspaper in Paris. It said the Eiffel Tower was rusting and costing a fortune to maintain. So he forged government papers and invited six scrap dealers to a fancy hotel. He told them the tower would be sold for scrap, in total secret. One dealer, Andre Poisson, badly wanted to impress the important people. Lustig hinted he needed a bribe, and Poisson happily paid it. Poisson then handed over the money for the tower itself. Lustig vanished by train to Vienna with a suitcase of cash. Poisson was too embarrassed to tell the police. Lustig read the papers, found nothing, and came back to try again. The second group of dealers smelled a rat and called the police, so he fled. Today he's famous as the man who sold the Eiffel Tower, twice.",
@@ -57,8 +57,8 @@
     "musicEnabled": true,
     "sfxEnabled": true,
     "musicMood": "folk_march",
-    "hasVoiceAudio": true,
-    "hasMixedAudio": true,
+    "hasVoiceAudio": false,
+    "hasMixedAudio": false,
     "voiceFileName": "gemini-tts-narration.wav",
     "voiceDurationSec": 57.62,
     "mixReport": {
@@ -1278,19 +1278,26 @@
         "outfitKey": "mysterious_stranger",
         "useExtendedBody": false,
         "outfit": {
-          "jacket": "#7c6348",
-          "pants": "#171923",
-          "hat": "fedora",
+          "jacket": "#1e3a8a",
+          "pants": "#366233",
+          "hat": "flat_cap",
           "cap": "#1e212d",
           "coat": true,
           "collarUp": true,
           "buttons": "#334155",
           "presetId": "mysterious_stranger",
           "species": "human",
-          "build": "adult"
+          "build": "adult",
+          "top": "#1e3a8a",
+          "hair": "#2c1e16",
+          "skin": "#f3c6a5",
+          "glasses": "round"
         },
-        "visualDescription": "A charming, sophisticated con man in a 1920s trenchcoat and fedora, clean-shaven with a sly grin.",
-        "identityType": "named"
+        "visualDescription": "Toon-adapted reference (navy coat, beret, round glasses) with jacket #1e3a8a, pants #366233, hair #2c1e16",
+        "identityType": "named",
+        "cartoonReferenceUrl": "/api/projects/proj-mxbnc935-479m/media/img_ref_bb48e47a8dd3c034da90396d/file",
+        "cartoonReferenceAssetId": "img_ref_bb48e47a8dd3c034da90396d",
+        "characterRenderMode": "vector"
       },
       {
         "id": "andre",
@@ -1388,7 +1395,31 @@
             "expression": "neutral"
           }
         ],
-        "sceneObjects": [],
+        "sceneObjects": [
+          {
+            "id": "plate_s0_abca3a4f",
+            "kind": "background_plate",
+            "label": "Scene 1 Backdrop",
+            "assetId": "img_background_plate_abca3a4f449c65d9c76303cf",
+            "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_background_plate_abca3a4f449c65d9c76303cf/file",
+            "plateAspect": "16:9",
+            "x": 0,
+            "y": 0,
+            "z": 3.85,
+            "rotY": 0,
+            "scale": 1
+          },
+          {
+            "id": "newspaper_tex_s0_65cf4c",
+            "kind": "newspaper",
+            "label": "EIFFEL TOWER FOR SALE!",
+            "assetId": "img_prop_texture_65cf4ccf094b3eaefdfcaf14",
+            "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_prop_texture_65cf4ccf094b3eaefdfcaf14/file",
+            "x": 1.8,
+            "z": 11.75,
+            "scale": 1
+          }
+        ],
         "visualAnalysis": {
           "sentenceIndex": 0,
           "narration": "In 1925,",
@@ -1409,7 +1440,9 @@
           "requiredVisuals": []
         },
         "sfxCues": [],
-        "shotType": "wide"
+        "shotType": "wide",
+        "backgroundPlateUrl": "/api/projects/proj-mxbnc935-479m/media/img_background_plate_abca3a4f449c65d9c76303cf/file",
+        "skyTextureUrl": "/api/projects/proj-mxbnc935-479m/media/img_sky_texture_259e4c56a06e9335c8c460c8/file"
       },
       {
         "id": "shot_2",
@@ -3155,8 +3188,8 @@
     }
   },
   "render": {
-    "state": "qa",
-    "stageLabel": "Preview QA pass 1 (score 0/100)...",
+    "state": "failed",
+    "stageLabel": "Interrupted by server restart — ready to retry.",
     "progress": 6,
     "renderedFrames": 0,
     "totalFrames": 1729,
@@ -3164,10 +3197,10 @@
     "resolution": "1080x1920",
     "hasContactSheet": false,
     "hasVideo": false,
-    "updatedAt": "2026-12-06T09:37:08.917Z"
+    "updatedAt": "2026-12-07T13:46:36.211Z"
   },
   "analysis": {
-    "analyzedAt": "2026-12-06T09:36:10.125Z",
+    "analyzedAt": "2026-12-07T13:55:04.767Z",
     "eraLabel": "Early-to-Mid 20th Century (1925)",
     "periodYear": 1925,
     "countryRegion": "Historic European City",
@@ -3176,7 +3209,29 @@
     "timeOfDay": "day",
     "weather": "clear",
     "mood": "Cinematic Storytelling",
-    "characters": [],
+    "characters": [
+      {
+        "id": "victor",
+        "name": "Victor Lustig",
+        "role": "Con Man",
+        "identityType": "named",
+        "eraDetails": "A charming, sophisticated con man in a 1920s trenchcoat and fedora, clean-shaven with a sly grin."
+      },
+      {
+        "id": "andre",
+        "name": "Andre Poisson",
+        "role": "Scrap Dealer",
+        "identityType": "named",
+        "eraDetails": "A nervous but ambitious scrap dealer in a flat cap and simple worker's clothes, trying to look important."
+      },
+      {
+        "id": "police",
+        "name": "Police Officer",
+        "role": "Law Enforcement",
+        "identityType": "unnamed",
+        "eraDetails": "A stern police officer in a classic uniform."
+      }
+    ],
     "crowdRequirements": [],
     "keyProps": [],
     "vehicles": [
@@ -3205,8 +3260,9 @@
     ]
   },
   "research": {
-    "researchedAt": "2026-12-06T09:36:10.129Z",
+    "researchedAt": "2026-12-07T13:55:04.768Z",
     "isGrounded": false,
+    "fallbackUsed": true,
     "eraSummary": "Early-to-Mid 20th Century (1925) — Town plaza",
     "periodYear": 1925,
     "countryRegion": "Historic European City",
@@ -3223,10 +3279,185 @@
       "Hybrid 2D cartoon characters composited with grounded contact shadows inside a stylized 3D world."
     ],
     "groundingSources": [],
-    "characterReferences": []
+    "characterReferences": [
+      {
+        "characterId": "victor",
+        "name": "Victor Lustig",
+        "identityType": "named",
+        "eraAndRegion": "Early-to-Mid 20th Century (1925), Historic European City",
+        "silhouetteNotes": "Clear readable 2D cartoon silhouette with distinct headwear/wardrobe",
+        "facialAndHairTraits": "Expressive 2D cartoon eyes and eyebrows aligned with character role",
+        "clothingAndAccessories": "A charming, sophisticated con man in a 1920s trenchcoat and fedora, clean-shaven with a sly grin.",
+        "historicalAccuracyNotes": "Grounded in Early-to-Mid 20th Century (1925) reference attire and accessories.",
+        "artisticInterpretationNotes": "Translated to crisp inked 2D sprite contours."
+      },
+      {
+        "characterId": "andre",
+        "name": "Andre Poisson",
+        "identityType": "named",
+        "eraAndRegion": "Early-to-Mid 20th Century (1925), Historic European City",
+        "silhouetteNotes": "Clear readable 2D cartoon silhouette with distinct headwear/wardrobe",
+        "facialAndHairTraits": "Expressive 2D cartoon eyes and eyebrows aligned with character role",
+        "clothingAndAccessories": "A nervous but ambitious scrap dealer in a flat cap and simple worker's clothes, trying to look important.",
+        "historicalAccuracyNotes": "Grounded in Early-to-Mid 20th Century (1925) reference attire and accessories.",
+        "artisticInterpretationNotes": "Translated to crisp inked 2D sprite contours."
+      },
+      {
+        "characterId": "police",
+        "name": "Police Officer",
+        "identityType": "unnamed",
+        "eraAndRegion": "Early-to-Mid 20th Century (1925), Historic European City",
+        "silhouetteNotes": "Clear readable 2D cartoon silhouette with distinct headwear/wardrobe",
+        "facialAndHairTraits": "Expressive 2D cartoon eyes and eyebrows aligned with character role",
+        "clothingAndAccessories": "A stern police officer in a classic uniform.",
+        "historicalAccuracyNotes": "Grounded in Early-to-Mid 20th Century (1925) reference attire and accessories.",
+        "artisticInterpretationNotes": "Translated to crisp inked 2D sprite contours."
+      }
+    ],
+    "factChecks": [
+      {
+        "id": "fc_date_1",
+        "kind": "date",
+        "subject": "1925",
+        "claim": "In 1925, a con man named Victor Lustig read a newspaper in Paris.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_name_2",
+        "kind": "name",
+        "subject": "Victor Lustig",
+        "claim": "In 1925, a con man named Victor Lustig read a newspaper in Paris.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_name_3",
+        "kind": "name",
+        "subject": "Paris",
+        "claim": "In 1925, a con man named Victor Lustig read a newspaper in Paris.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_name_4",
+        "kind": "name",
+        "subject": "Eiffel Tower",
+        "claim": "It said the Eiffel Tower was rusting and costing a fortune to maintain.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_number_5",
+        "kind": "number",
+        "subject": "six",
+        "claim": "So he forged government papers and invited six scrap dealers to a fancy hotel.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_name_6",
+        "kind": "name",
+        "subject": "Andre Poisson",
+        "claim": "One dealer, Andre Poisson, badly wanted to impress the important people.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_number_7",
+        "kind": "number",
+        "subject": "One",
+        "claim": "One dealer, Andre Poisson, badly wanted to impress the important people.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_name_8",
+        "kind": "name",
+        "subject": "Vienna",
+        "claim": "Lustig vanished by train to Vienna with a suitcase of cash.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_claim_9",
+        "kind": "claim",
+        "subject": "He told them the",
+        "claim": "He told them the tower would be sold for scrap, in total secret.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      },
+      {
+        "id": "fc_claim_10",
+        "kind": "claim",
+        "subject": "Lustig hinted he needed",
+        "claim": "Lustig hinted he needed a bribe, and Poisson happily paid it.",
+        "verdict": "unclear",
+        "explanation": "Offline heuristic extraction (run grounded Search check to verify against sources)."
+      }
+    ],
+    "visualReferencePack": {
+      "era": "Early-to-Mid 20th Century (1925) — Town plaza",
+      "location": "Town plaza (Historic European City)",
+      "clothingNotes": [
+        {
+          "category": "clothing",
+          "label": "Early-to-Mid 20th Century (1925) Wardrobe",
+          "note": "Period wardrobe matching Early-to-Mid 20th Century (1925)."
+        },
+        {
+          "category": "clothing",
+          "label": "Victor Lustig",
+          "note": "A charming, sophisticated con man in a 1920s trenchcoat and fedora, clean-shaven with a sly grin."
+        },
+        {
+          "category": "clothing",
+          "label": "Andre Poisson",
+          "note": "A nervous but ambitious scrap dealer in a flat cap and simple worker's clothes, trying to look important."
+        },
+        {
+          "category": "clothing",
+          "label": "Police Officer",
+          "note": "A stern police officer in a classic uniform."
+        }
+      ],
+      "vehicleNotes": [
+        {
+          "category": "vehicle",
+          "label": "train",
+          "note": "Early-to-Mid 20th Century (1925) train — Period vehicles: train (Early-to-Mid 20th Century (1925))."
+        }
+      ],
+      "landmarkNotes": [
+        {
+          "category": "landmark",
+          "label": "eiffel tower",
+          "note": "Period architecture suitable for Town plaza."
+        },
+        {
+          "category": "landmark",
+          "label": "hotel facade",
+          "note": "Period architecture suitable for Town plaza."
+        }
+      ],
+      "propNotes": [
+        {
+          "category": "prop",
+          "label": "period storytelling props",
+          "note": "Supporting props derived from script beats."
+        }
+      ],
+      "summaryPromptBlock": "Era & Setting: Early-to-Mid 20th Century (1925) — Town plaza | Location: Town plaza (Historic European City)\nClothing & Costumes:\n  * Early-to-Mid 20th Century (1925) Wardrobe: Period wardrobe matching Early-to-Mid 20th Century (1925).\n  * Victor Lustig: A charming, sophisticated con man in a 1920s trenchcoat and fedora, clean-shaven with a sly grin.\n  * Andre Poisson: A nervous but ambitious scrap dealer in a flat cap and simple worker's clothes, trying to look important.\n  * Police Officer: A stern police officer in a classic uniform.\nPeriod Vehicles:\n  * train: Early-to-Mid 20th Century (1925) train — Period vehicles: train (Early-to-Mid 20th Century (1925)).\nLandmarks & Architecture:\n  * eiffel tower: Period architecture suitable for Town plaza.\n  * hotel facade: Period architecture suitable for Town plaza.\nEra Props:\n  * period storytelling props: Supporting props derived from script beats."
+    },
+    "promptHash": "af8492c660c3e4a6",
+    "cached": false,
+    "groundingModel": "gemini-4-hydrogen",
+    "budgetUsed": 0,
+    "budgetLimit": 12,
+    "budgetExceeded": false
   },
   "blueprint": {
-    "generatedAt": "2026-12-06T09:36:26.625Z",
+    "generatedAt": "2026-12-07T13:55:12.272Z",
     "sceneInfo": {
       "title": "Auto-Produced Short",
       "era": "Early-to-Mid 20th Century (1925)",
@@ -3236,7 +3467,41 @@
       "mood": "Cinematic Storytelling",
       "recommendedBiome": "town_square"
     },
-    "characterInfo": [],
+    "characterInfo": [
+      {
+        "characterId": "victor",
+        "name": "Victor Lustig",
+        "identityType": "named",
+        "eraAndRegion": "Early-to-Mid 20th Century (1925), Historic European City",
+        "silhouetteNotes": "Clear readable 2D cartoon silhouette with distinct headwear/wardrobe",
+        "facialAndHairTraits": "Expressive 2D cartoon eyes and eyebrows aligned with character role",
+        "clothingAndAccessories": "A charming, sophisticated con man in a 1920s trenchcoat and fedora, clean-shaven with a sly grin.",
+        "historicalAccuracyNotes": "Grounded in Early-to-Mid 20th Century (1925) reference attire and accessories.",
+        "artisticInterpretationNotes": "Translated to crisp inked 2D sprite contours."
+      },
+      {
+        "characterId": "andre",
+        "name": "Andre Poisson",
+        "identityType": "named",
+        "eraAndRegion": "Early-to-Mid 20th Century (1925), Historic European City",
+        "silhouetteNotes": "Clear readable 2D cartoon silhouette with distinct headwear/wardrobe",
+        "facialAndHairTraits": "Expressive 2D cartoon eyes and eyebrows aligned with character role",
+        "clothingAndAccessories": "A nervous but ambitious scrap dealer in a flat cap and simple worker's clothes, trying to look important.",
+        "historicalAccuracyNotes": "Grounded in Early-to-Mid 20th Century (1925) reference attire and accessories.",
+        "artisticInterpretationNotes": "Translated to crisp inked 2D sprite contours."
+      },
+      {
+        "characterId": "police",
+        "name": "Police Officer",
+        "identityType": "unnamed",
+        "eraAndRegion": "Early-to-Mid 20th Century (1925), Historic European City",
+        "silhouetteNotes": "Clear readable 2D cartoon silhouette with distinct headwear/wardrobe",
+        "facialAndHairTraits": "Expressive 2D cartoon eyes and eyebrows aligned with character role",
+        "clothingAndAccessories": "A stern police officer in a classic uniform.",
+        "historicalAccuracyNotes": "Grounded in Early-to-Mid 20th Century (1925) reference attire and accessories.",
+        "artisticInterpretationNotes": "Translated to crisp inked 2D sprite contours."
+      }
+    ],
     "environmentInfo": {
       "architectureStyle": "Period architecture suitable for Town plaza.",
       "roadAndGroundType": "Period natural & cobblestone terrain",
@@ -3326,7 +3591,7 @@
       "qcNotes": [
         "Procedural 2D toonbase rig ready; AI sprite optional"
       ],
-      "updatedAt": "2026-12-06T09:37:06.074Z"
+      "updatedAt": "2026-12-07T13:55:12.275Z"
     },
     {
       "characterId": "andre",
@@ -3358,7 +3623,7 @@
       "qcNotes": [
         "Procedural 2D toonbase rig ready; AI sprite optional"
       ],
-      "updatedAt": "2026-12-06T09:37:06.074Z"
+      "updatedAt": "2026-12-07T13:55:12.275Z"
     },
     {
       "characterId": "police",
@@ -3390,7 +3655,144 @@
       "qcNotes": [
         "Procedural 2D toonbase rig ready; AI sprite optional"
       ],
-      "updatedAt": "2026-12-06T09:37:06.074Z"
+      "updatedAt": "2026-12-07T13:55:12.275Z"
     }
-  ]
+  ],
+  "geminiBudgets": {
+    "researchCalls": 0,
+    "researchLimit": 12,
+    "imageGenCalls": 0,
+    "imageGenLimit": 24
+  },
+  "generatedMedia": [
+    {
+      "id": "img_title_card_1aeffda03dea461fc73690af",
+      "role": "title_card",
+      "label": "Title Card: HE SOLD THE EIFFEL TOWER TWICE",
+      "promptHash": "1aeffda03dea461fc73690af",
+      "modelUsed": "gemini-nano-banana-2.1 (procedural fallback)",
+      "aspectRatio": "9:16",
+      "imageSize": "1K",
+      "cached": false,
+      "fallbackUsed": true,
+      "fallbackReason": "Free-tier quota exhausted (limit: 0) for gemini-nano-banana-2.1; using procedural toon look.",
+      "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_title_card_1aeffda03dea461fc73690af/file",
+      "localPath": "/app/applet/data/assets/images/img_title_card_1aeffda03dea461fc73690af.png",
+      "suppliedText": "HE SOLD THE EIFFEL TOWER TWICE",
+      "createdAt": "2026-12-07T14:10:53.131Z"
+    },
+    {
+      "id": "img_youtube_thumbnail_a1c023bd088aff2116188261",
+      "role": "youtube_thumbnail",
+      "label": "YouTube Thumbnail: HE SOLD THE EIFFEL TOWER TWICE",
+      "promptHash": "a1c023bd088aff2116188261",
+      "modelUsed": "gemini-nano-banana-2.1 (procedural fallback)",
+      "aspectRatio": "16:9",
+      "imageSize": "1K",
+      "cached": false,
+      "fallbackUsed": true,
+      "fallbackReason": "Free-tier quota exhausted (limit: 0) for gemini-nano-banana-2.1; using procedural toon look.",
+      "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_youtube_thumbnail_a1c023bd088aff2116188261/file",
+      "localPath": "/app/applet/data/assets/images/img_youtube_thumbnail_a1c023bd088aff2116188261.png",
+      "suppliedText": "HE SOLD THE EIFFEL TOWER TWICE",
+      "createdAt": "2026-12-07T14:10:50.200Z"
+    },
+    {
+      "id": "img_ref_bb48e47a8dd3c034da90396d",
+      "role": "cartoon_reference",
+      "label": "Victor Lustig Cartoon Reference",
+      "promptHash": "bb48e47a8dd3c034da90396d",
+      "modelUsed": "gemini-nano-banana-2.1 (procedural fallback)",
+      "aspectRatio": "1:1",
+      "imageSize": "1K",
+      "cached": false,
+      "fallbackUsed": true,
+      "fallbackReason": "Free-tier quota exhausted (limit: 0) for gemini-nano-banana-2.1; using procedural toon reference.",
+      "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_ref_bb48e47a8dd3c034da90396d/file",
+      "localPath": "/app/applet/data/assets/images/img_ref_bb48e47a8dd3c034da90396d.png",
+      "characterId": "victor",
+      "createdAt": "2026-12-07T14:10:24.057Z"
+    },
+    {
+      "id": "img_prop_texture_65cf4ccf094b3eaefdfcaf14",
+      "role": "prop_texture",
+      "label": "newspaper: EIFFEL TOWER FOR SALE!",
+      "promptHash": "65cf4ccf094b3eaefdfcaf14",
+      "modelUsed": "gemini-nano-banana-2.1 (procedural fallback)",
+      "aspectRatio": "4:3",
+      "imageSize": "1K",
+      "cached": false,
+      "fallbackUsed": true,
+      "fallbackReason": "Free-tier quota exhausted (limit: 0) for gemini-nano-banana-2.1; using procedural toon look.",
+      "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_prop_texture_65cf4ccf094b3eaefdfcaf14/file",
+      "localPath": "/app/applet/data/assets/images/img_prop_texture_65cf4ccf094b3eaefdfcaf14.png",
+      "suppliedText": "EIFFEL TOWER FOR SALE!",
+      "shotIndex": 0,
+      "createdAt": "2026-12-07T14:08:16.356Z"
+    },
+    {
+      "id": "img_sky_texture_259e4c56a06e9335c8c460c8",
+      "role": "sky_texture",
+      "label": "Skyline town_square",
+      "promptHash": "259e4c56a06e9335c8c460c8",
+      "modelUsed": "gemini-nano-banana-2.1 (procedural fallback)",
+      "aspectRatio": "4:1",
+      "imageSize": "1K",
+      "cached": false,
+      "fallbackUsed": true,
+      "fallbackReason": "Free-tier quota exhausted (limit: 0) for gemini-nano-banana-2.1; using procedural toon look.",
+      "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_sky_texture_259e4c56a06e9335c8c460c8/file",
+      "localPath": "/app/applet/data/assets/images/img_sky_texture_259e4c56a06e9335c8c460c8.png",
+      "shotIndex": 0,
+      "createdAt": "2026-12-07T14:08:13.645Z"
+    },
+    {
+      "id": "img_background_plate_abca3a4f449c65d9c76303cf",
+      "role": "background_plate",
+      "label": "Scene 1 Backdrop",
+      "promptHash": "abca3a4f449c65d9c76303cf",
+      "modelUsed": "gemini-nano-banana-2.1 (procedural fallback)",
+      "aspectRatio": "16:9",
+      "imageSize": "1K",
+      "cached": false,
+      "fallbackUsed": true,
+      "fallbackReason": "Free-tier quota exhausted (limit: 0) for gemini-nano-banana-2.1; using procedural toon look.",
+      "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_background_plate_abca3a4f449c65d9c76303cf/file",
+      "localPath": "/app/applet/data/assets/images/img_background_plate_abca3a4f449c65d9c76303cf.png",
+      "shotIndex": 0,
+      "createdAt": "2026-12-07T14:08:11.563Z"
+    }
+  ],
+  "thumbnailAsset": {
+    "id": "img_youtube_thumbnail_a1c023bd088aff2116188261",
+    "role": "youtube_thumbnail",
+    "label": "YouTube Thumbnail: HE SOLD THE EIFFEL TOWER TWICE",
+    "promptHash": "a1c023bd088aff2116188261",
+    "modelUsed": "gemini-nano-banana-2.1 (procedural fallback)",
+    "aspectRatio": "16:9",
+    "imageSize": "1K",
+    "cached": false,
+    "fallbackUsed": true,
+    "fallbackReason": "Free-tier quota exhausted (limit: 0) for gemini-nano-banana-2.1; using procedural toon look.",
+    "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_youtube_thumbnail_a1c023bd088aff2116188261/file",
+    "localPath": "/app/applet/data/assets/images/img_youtube_thumbnail_a1c023bd088aff2116188261.png",
+    "suppliedText": "HE SOLD THE EIFFEL TOWER TWICE",
+    "createdAt": "2026-12-07T14:10:50.200Z"
+  },
+  "titleCardAsset": {
+    "id": "img_title_card_1aeffda03dea461fc73690af",
+    "role": "title_card",
+    "label": "Title Card: HE SOLD THE EIFFEL TOWER TWICE",
+    "promptHash": "1aeffda03dea461fc73690af",
+    "modelUsed": "gemini-nano-banana-2.1 (procedural fallback)",
+    "aspectRatio": "9:16",
+    "imageSize": "1K",
+    "cached": false,
+    "fallbackUsed": true,
+    "fallbackReason": "Free-tier quota exhausted (limit: 0) for gemini-nano-banana-2.1; using procedural toon look.",
+    "imageUrl": "/api/projects/proj-mxbnc935-479m/media/img_title_card_1aeffda03dea461fc73690af/file",
+    "localPath": "/app/applet/data/assets/images/img_title_card_1aeffda03dea461fc73690af.png",
+    "suppliedText": "HE SOLD THE EIFFEL TOWER TWICE",
+    "createdAt": "2026-12-07T14:10:53.131Z"
+  }
 }

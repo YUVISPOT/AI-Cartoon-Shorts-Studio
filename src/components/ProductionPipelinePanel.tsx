@@ -31,6 +31,7 @@ import type {
   Project,
 } from '../shared/types';
 import { CharacterPortrait } from './CharacterPortrait';
+import { ResearchFactCheckPanel } from './ResearchFactCheckPanel';
 
 interface ProductionPipelinePanelProps {
   project: Project;
@@ -566,6 +567,11 @@ export function ProductionPipelinePanel({
                       )}
                     </div>
                   </div>
+                  <ResearchFactCheckPanel
+                    project={project}
+                    busy={busyAction === 'research'}
+                    onRunFactCheck={handleResearch}
+                  />
                 </div>
               )}
             </div>

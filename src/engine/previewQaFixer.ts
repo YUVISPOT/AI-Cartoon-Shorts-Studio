@@ -827,13 +827,24 @@ const execObjectMove: QaFixExecutor = (inPlan, action, attemptIndex = 0) => {
 
     const sideOrder = attemptIndex % 2 === 0 ? [1, -1] : [-1, 1];
     const corridorMaxX = biome === 'historic_street' ? 4.8 : 12;
+    const isBackdropPlate = obj.kind === 'background_plate' || Boolean(params.pushBehindActor);
     const candidates: Array<{ x: number; z: number }> = [];
-    for (const back of [1.8, 2.8, 4.0]) {
-      for (const lat of [2.2, 3.0, 3.8]) {
-        for (const s of sideOrder) {
-          const cx = clamp(ax + midCam.rx * (s * lat) + midCam.fx * back, -corridorMaxX, corridorMaxX);
-          const cz = clamp(az + midCam.rz * (s * lat) + midCam.fz * back, -35, 25);
+    if (isBackdropPlate) {
+      for (const back of [7.5, 10.0, 13.0, 16.0]) {
+        for (const lat of [0, 3.5 * sideOrder[0], 3.5 * sideOrder[1]]) {
+          const cx = clamp(ax + midCam.rx * lat + midCam.fx * back, -18, 18);
+          const cz = clamp(az + midCam.rz * lat + midCam.fz * back, -42, 30);
           candidates.push({ x: Number(cx.toFixed(2)), z: Number(cz.toFixed(2)) });
+        }
+      }
+    } else {
+      for (const back of [1.8, 2.8, 4.0]) {
+        for (const lat of [2.2, 3.0, 3.8]) {
+          for (const s of sideOrder) {
+            const cx = clamp(ax + midCam.rx * (s * lat) + midCam.fx * back, -corridorMaxX, corridorMaxX);
+            const cz = clamp(az + midCam.rz * (s * lat) + midCam.fz * back, -35, 25);
+            candidates.push({ x: Number(cx.toFixed(2)), z: Number(cz.toFixed(2)) });
+          }
         }
       }
     }
@@ -890,6 +901,9 @@ const execObjectMove: QaFixExecutor = (inPlan, action, attemptIndex = 0) => {
 
     obj.x = bestCand.x;
     obj.z = bestCand.z;
+    if (isBackdropPlate) {
+      obj.rotY = Number(Math.atan2(midCam.pos[0] - bestCand.x, midCam.pos[2] - bestCand.z).toFixed(3));
+    }
   }
 
   normalizeLockedShots(inPlan, plan);

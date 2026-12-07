@@ -3,9 +3,9 @@
   "title": "Supermarket Hybrid Demo",
   "genre": "Slice of Life Comedy",
   "targetDurationSec": 16,
-  "createdAt": "2026-12-06T09:39:44.934Z",
-  "updatedAt": "2026-12-06T09:44:42.734Z",
-  "stage": 6,
+  "createdAt": "2026-12-07T14:11:30.669Z",
+  "updatedAt": "2026-12-07T14:11:30.670Z",
+  "stage": 5,
   "isDemo": true,
   "selectedIdea": {
     "id": "idea-supermarket",
@@ -565,7 +565,7 @@
     "resolution": "1080x1920",
     "hasContactSheet": false,
     "hasVideo": false,
-    "updatedAt": "2026-12-06T09:39:44.934Z"
+    "updatedAt": "2026-12-07T14:11:30.669Z"
   },
   "agents": {
     "texture": {

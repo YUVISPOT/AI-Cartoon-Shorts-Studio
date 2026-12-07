@@ -17,6 +17,7 @@ import type {
 } from '../shared/types';
 import { recommendBiomeFromScript } from './sceneValidation';
 import { synthesizeCustomEnvironment, synthesizeProceduralModel } from './procedural3d';
+import { buildProceduralVisualReferencePack, extractScriptFactCandidates } from './researchGrounding';
 
 export function createDefaultArtDirectionLock(
   eraLabel = 'Period Storyboard',
@@ -409,9 +410,10 @@ export function buildProceduralResearchFallback(
     });
   }
 
-  return {
+  const baseReport: ResearchReport = {
     researchedAt: new Date().toISOString(),
     isGrounded: false,
+    fallbackUsed: true,
     eraSummary: `${analysis.eraLabel} — ${analysis.setting}`,
     periodYear: analysis.periodYear,
     countryRegion: analysis.countryRegion,
@@ -436,7 +438,10 @@ export function buildProceduralResearchFallback(
     artisticInterpretations,
     groundingSources: [],
     characterReferences: charRefs,
+    factChecks: extractScriptFactCandidates(script),
   };
+  baseReport.visualReferencePack = buildProceduralVisualReferencePack(analysis, baseReport);
+  return baseReport;
 }
 
 export function derivePropSpecs(

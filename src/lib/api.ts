@@ -5,7 +5,9 @@ import type {
   BlenderBridgeStatus,
   BlenderRenderConfig,
   BlenderResolution,
+  CharacterOutfit,
   EnvironmentBiome,
+  GeneratedImageAssetMeta,
   LocalBlenderSettings,
   LocalBridgeHardwareInfo,
   LocalBridgeHealthResponse,
@@ -13,6 +15,7 @@ import type {
   ProjectVersionMeta,
   QcValidationReport,
   RenderHistoryEntry,
+  SceneObjectKind,
   ShotPlan,
   StoryIdea,
 } from '../shared/types';
@@ -685,6 +688,97 @@ export const api = {
     }),
 
   listQaLessons: () => reqJson<{ lessons: QaLesson[] }>('/api/qa-lessons'),
+
+  generateScenePlate: (
+    id: string,
+    body: {
+      role?: 'background_plate' | 'sky_texture';
+      shotIndex?: number;
+      description?: string;
+      aspectRatio?: '16:9' | '9:16' | '4:1';
+      forceRegenerate?: boolean;
+    }
+  ) =>
+    reqJson<{ project: Project; asset: GeneratedImageAssetMeta }>(
+      `/api/projects/${encodeURIComponent(id)}/media/plate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
+    ),
+
+  generatePropTexture: (
+    id: string,
+    body: {
+      shotIndex: number;
+      objectId?: string;
+      propKind?: Extract<SceneObjectKind, 'newspaper' | 'document' | 'sign' | 'banner'>;
+      suppliedText?: string;
+      description?: string;
+      forceRegenerate?: boolean;
+    }
+  ) =>
+    reqJson<{ project: Project; asset: GeneratedImageAssetMeta }>(
+      `/api/projects/${encodeURIComponent(id)}/media/prop-texture`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
+    ),
+
+  generateProjectThumbnail: (
+    id: string,
+    body: {
+      role?: 'youtube_thumbnail' | 'title_card';
+      description?: string;
+      suppliedText?: string;
+      forceRegenerate?: boolean;
+    }
+  ) =>
+    reqJson<{ project: Project; asset: GeneratedImageAssetMeta }>(
+      `/api/projects/${encodeURIComponent(id)}/media/thumbnail`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
+    ),
+
+  editCharacterReferencePhoto: async (
+    id: string,
+    file: File,
+    opts: { characterId?: string; mode?: 'person' | 'place' | 'outfit'; notes?: string; forceRegenerate?: boolean }
+  ) => {
+    const fd = new FormData();
+    fd.append('image', file);
+    if (opts.characterId) fd.append('characterId', opts.characterId);
+    if (opts.mode) fd.append('mode', opts.mode);
+    if (opts.notes) fd.append('notes', opts.notes);
+    if (opts.forceRegenerate) fd.append('forceRegenerate', 'true');
+    const res = await fetch(`/api/projects/${encodeURIComponent(id)}/media/reference-edit`, {
+      method: 'POST',
+      body: fd,
+    });
+    const text = await res.text();
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      parsed = {};
+    }
+    if (!res.ok) {
+      throw new Error(String(parsed.error || res.statusText || 'Reference image edit failed'));
+    }
+    return parsed as unknown as {
+      project: Project;
+      asset: GeneratedImageAssetMeta;
+      extractedOutfit: Partial<CharacterOutfit>;
+      visualDescription: string;
+      characterRenderMode: 'vector';
+    };
+  },
 };
 
 

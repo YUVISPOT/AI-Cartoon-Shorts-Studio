@@ -452,6 +452,7 @@ export interface FrameState {
   actors: FrameActor[];
   instancedCrowds?: CompiledInstancedCrowdGroup[];
   sceneObjects?: SceneObjectPlacement[];
+  skyTextureUrl?: string;
   fx: FrameFx[];
   world: {
     progress: number;
@@ -2296,6 +2297,7 @@ export function compileShotPlanFrameForShotIndex(
     actors,
     instancedCrowds: instancedCrowds.length ? instancedCrowds : undefined,
     sceneObjects,
+    skyTextureUrl: shot.skyTextureUrl,
     fx,
     world: {
       progress: terrP,

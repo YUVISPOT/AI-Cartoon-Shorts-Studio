@@ -1,6 +1,20 @@
+import crypto from 'node:crypto';
+import fsSync from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { GenerateContentParameters, GenerateContentResponse } from '@google/genai';
 import { hydrateCharacterFromAi } from '../src/engine/cast';
 import { globalAssetLibrary } from '../src/engine/assetLibrary';
 import { buildHistoricMarchCrowds } from '../src/engine/crowdSystem';
+import {
+  buildProceduralVisualReferencePack,
+  buildVisualReferencePromptBlock,
+  extractScriptFactCandidates,
+  MAX_FACT_CLAIM_CHARS,
+  MAX_VISUAL_NOTE_CHARS,
+  sanitizeGroundedShortText,
+  sanitizeGroundedUrl,
+} from '../src/engine/researchGrounding';
 import {
   analyzeScriptEntities,
   buildProceduralResearchFallback,
@@ -27,6 +41,9 @@ import type {
   CharacterDef,
   CharacterReferenceSpec,
   EnvironmentBiome,
+  FactCheckClaim,
+  FactCheckVerdict,
+  FactClaimKind,
   LightPresetId,
   PhraseTiming,
   Project,
@@ -35,7 +52,10 @@ import type {
   ScriptAnalysis,
   ShotPlan,
   ShotSpec,
+  VisualReferenceNote,
+  VisualReferencePack,
 } from '../src/shared/types';
+import { getAssetsRoot } from './desktopConfig';
 import {
   getAiClient,
   isAuthError,
@@ -43,14 +63,227 @@ import {
   isTransientUnavailableError,
   isZeroQuotaError,
   parseJsonFromGeminiResponse,
+  sanitizeApiKey,
   withGeminiRetry,
 } from './gemini';
+
+export interface ResearchAiClient {
+  models: {
+    generateContent: (params: GenerateContentParameters) => Promise<GenerateContentResponse>;
+  };
+}
 
 export interface RunScriptResearchOptions {
   title: string;
   script: string;
   existingCharacters?: CharacterDef[];
   skipRemote?: boolean;
+  force?: boolean;
+  cacheDir?: string;
+  aiClient?: ResearchAiClient;
+  project?: Project;
+  budgetLimit?: number;
+}
+
+const DEFAULT_RESEARCH_PROJECT_BUDGET = 12;
+
+export function getResearchModelId(): string {
+  return (
+    process.env.GEMINI_RESEARCH_MODEL?.trim() ||
+    process.env.GEMINI_TEXT_MODEL?.trim() ||
+    'gemini-4-hydrogen'
+  );
+}
+
+export function getResearchProjectBudgetLimit(project?: Project, override?: number): number {
+  if (typeof override === 'number' && Number.isFinite(override) && override >= 0) {
+    return Math.floor(override);
+  }
+  const projectLimit = project?.geminiBudgets?.researchLimit;
+  if (typeof projectLimit === 'number' && Number.isFinite(projectLimit) && projectLimit >= 0) {
+    return Math.floor(projectLimit);
+  }
+  const envLimit = Number(process.env.GEMINI_RESEARCH_PROJECT_BUDGET);
+  if (Number.isFinite(envLimit) && envLimit >= 0) {
+    return Math.floor(envLimit);
+  }
+  return DEFAULT_RESEARCH_PROJECT_BUDGET;
+}
+
+export function getResearchCacheDir(overrideDir?: string): string {
+  return overrideDir?.trim() || path.join(getAssetsRoot(), 'research');
+}
+
+export function computeResearchPromptHash(params: {
+  title: string;
+  script: string;
+  eraLabel: string;
+  countryRegion: string;
+}): string {
+  const payload = JSON.stringify({
+    version: 2,
+    title: params.title.trim().toLowerCase(),
+    script: params.script.trim(),
+    eraLabel: params.eraLabel.trim().toLowerCase(),
+    countryRegion: params.countryRegion.trim().toLowerCase(),
+  });
+  return crypto.createHash('sha256').update(payload).digest('hex').slice(0, 16);
+}
+
+interface RawGeminiResearchPayload
+  extends Omit<Partial<ResearchReport>, 'factChecks' | 'visualReferencePack'> {
+  factChecks?: Array<{
+    id?: string;
+    kind?: string;
+    subject?: string;
+    claim?: string;
+    verdict?: string;
+    explanation?: string;
+    sourceIndex?: number;
+    sourceUrl?: string;
+  }>;
+  visualReferencePack?: {
+    era?: string;
+    location?: string;
+    clothingNotes?: Array<{ label?: string; note?: string; sourceIndex?: number; sourceUrl?: string }>;
+    vehicleNotes?: Array<{ label?: string; note?: string; sourceIndex?: number; sourceUrl?: string }>;
+    landmarkNotes?: Array<{ label?: string; note?: string; sourceIndex?: number; sourceUrl?: string }>;
+    propNotes?: Array<{ label?: string; note?: string; sourceIndex?: number; sourceUrl?: string }>;
+  };
+}
+
+function resolveChunkSource(
+  sources: ResearchSource[],
+  sourceIndex?: unknown,
+  rawUrl?: unknown,
+  allowDefaultSource = false
+): { sourceUrl?: string; sourceTitle?: string } {
+  if (!sources.length) return {};
+  if (typeof sourceIndex === 'number' && Number.isInteger(sourceIndex) && sources[sourceIndex]) {
+    const src = sources[sourceIndex];
+    return {
+      sourceUrl: src.uri,
+      sourceTitle: sanitizeGroundedShortText(src.title || src.uri, 90) || src.uri,
+    };
+  }
+  if (typeof rawUrl === 'string' && rawUrl.trim()) {
+    const matched = sanitizeGroundedUrl(rawUrl, sources);
+    if (matched.sourceUrl) return matched;
+  }
+  if (allowDefaultSource && sources[0]) {
+    return {
+      sourceUrl: sources[0].uri,
+      sourceTitle: sanitizeGroundedShortText(sources[0].title || sources[0].uri, 90) || sources[0].uri,
+    };
+  }
+  return {};
+}
+
+function normalizeFactKind(raw: unknown): FactClaimKind {
+  const k = String(raw || '').trim().toLowerCase();
+  if (k === 'date' || k === 'name' || k === 'number' || k === 'claim') return k;
+  return 'claim';
+}
+
+function normalizeFactVerdict(raw: unknown): FactCheckVerdict {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'supported' || v === 'unsupported' || v === 'unclear') return v;
+  return 'unclear';
+}
+
+function normalizeVisualNotes(
+  category: VisualReferenceNote['category'],
+  rawList: Array<{ label?: string; note?: string; sourceIndex?: number; sourceUrl?: string }> | undefined,
+  fallbackList: VisualReferenceNote[],
+  sources: ResearchSource[]
+): VisualReferenceNote[] {
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return fallbackList.map((item) => ({
+      ...item,
+      note: sanitizeGroundedShortText(item.note, MAX_VISUAL_NOTE_CHARS),
+    }));
+  }
+  const normalized: VisualReferenceNote[] = [];
+  for (const raw of rawList.slice(0, 6)) {
+    const label = sanitizeGroundedShortText(raw?.label, 48);
+    const note = sanitizeGroundedShortText(raw?.note, MAX_VISUAL_NOTE_CHARS);
+    if (!label && !note) continue;
+    const link = resolveChunkSource(sources, raw?.sourceIndex, raw?.sourceUrl, true);
+    normalized.push({
+      category,
+      label: label || category,
+      note: note || label,
+      ...link,
+    });
+  }
+  return normalized.length ? normalized : fallbackList;
+}
+
+function normalizeFactChecks(
+  rawList: RawGeminiResearchPayload['factChecks'],
+  candidates: FactCheckClaim[],
+  sources: ResearchSource[]
+): FactCheckClaim[] {
+  const out: FactCheckClaim[] = [];
+  const seenKey = new Set<string>();
+
+  if (Array.isArray(rawList)) {
+    for (let i = 0; i < rawList.length && out.length < 20; i++) {
+      const item = rawList[i];
+      const kind = normalizeFactKind(item?.kind);
+      const subject = sanitizeGroundedShortText(item?.subject, 64);
+      const claim = sanitizeGroundedShortText(item?.claim, MAX_FACT_CLAIM_CHARS);
+      if (!subject && !claim) continue;
+      const verdict = normalizeFactVerdict(item?.verdict);
+      const explanation =
+        sanitizeGroundedShortText(item?.explanation, MAX_FACT_CLAIM_CHARS) ||
+        (verdict === 'supported'
+          ? 'Supported by Search grounding results.'
+          : verdict === 'unsupported'
+            ? 'Contradicted or unsupported by Search grounding results.'
+            : 'Insufficient evidence returned from Search grounding.');
+      const link = resolveChunkSource(
+        sources,
+        item?.sourceIndex,
+        item?.sourceUrl,
+        verdict !== 'unclear' && sources.length > 0
+      );
+      // Never claim supported without a real grounding source if sources exist or if ungrounded
+      const resolvedVerdict: FactCheckVerdict =
+        verdict === 'supported' && !link.sourceUrl && sources.length === 0 ? 'unclear' : verdict;
+      const key = `${kind}:${(subject || claim).toLowerCase()}`;
+      if (seenKey.has(key)) continue;
+      seenKey.add(key);
+      out.push({
+        id: sanitizeGroundedShortText(item?.id, 32) || `fc_${kind}_${out.length + 1}`,
+        kind,
+        subject: subject || claim.slice(0, 40),
+        claim: claim || subject,
+        verdict: resolvedVerdict,
+        explanation,
+        ...link,
+      });
+    }
+  }
+
+  for (const cand of candidates) {
+    const subjLower = cand.subject.toLowerCase();
+    const alreadyCovered = out.some(
+      (f) =>
+        f.kind === cand.kind &&
+        (f.subject.toLowerCase() === subjLower ||
+          f.subject.toLowerCase().includes(subjLower) ||
+          subjLower.includes(f.subject.toLowerCase()))
+    );
+    if (!alreadyCovered && out.length < 20) {
+      out.push({
+        ...cand,
+        id: `fc_${cand.kind}_${out.length + 1}`,
+      });
+    }
+  }
+
+  return out;
 }
 
 export async function runScriptResearch(opts: RunScriptResearchOptions): Promise<{
@@ -59,25 +292,85 @@ export async function runScriptResearch(opts: RunScriptResearchOptions): Promise
 }> {
   const cleanScript = (opts.script || '').trim() || opts.title || 'Cartoon short';
   const analysis = analyzeScriptEntities(cleanScript, opts.title, opts.existingCharacters || []);
-  const fallback = buildProceduralResearchFallback(analysis, cleanScript, opts.existingCharacters || []);
+  const fallbackBase = buildProceduralResearchFallback(analysis, cleanScript, opts.existingCharacters || []);
+  const candidateClaims = extractScriptFactCandidates(cleanScript);
+  const promptHash = computeResearchPromptHash({
+    title: opts.title || '',
+    script: cleanScript,
+    eraLabel: analysis.eraLabel,
+    countryRegion: analysis.countryRegion,
+  });
+  const cacheDir = getResearchCacheDir(opts.cacheDir);
+  const cachePath = path.join(cacheDir, `${promptHash}.json`);
+  const budgetLimit = getResearchProjectBudgetLimit(opts.project, opts.budgetLimit);
+  const currentUsed = Math.max(0, Math.floor(opts.project?.geminiBudgets?.researchCalls ?? 0));
 
-  const hasApiKey = Boolean(
-    process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
-  );
-  if (opts.skipRemote || !hasApiKey) {
-    return { analysis, research: fallback };
+  const configuredModel = getResearchModelId();
+
+  // Check SHA-256 disk cache first (cache hits never consume Gemini budget)
+  if (!opts.force && fsSync.existsSync(cachePath)) {
+    try {
+      const raw = await fs.readFile(cachePath, 'utf8');
+      const cached = JSON.parse(raw) as ResearchReport;
+      if (cached && Array.isArray(cached.factChecks) && cached.visualReferencePack) {
+        return {
+          analysis,
+          research: {
+            ...cached,
+            promptHash,
+            cached: true,
+            budgetUsed: currentUsed,
+            budgetLimit,
+            budgetExceeded: false,
+          },
+        };
+      }
+    } catch {
+      // Ignore corrupt cache and recompute cleanly
+    }
   }
 
-  try {
-    const ai = getAiClient();
-    const configuredModel = process.env.GEMINI_RESEARCH_MODEL?.trim() || process.env.GEMINI_TEXT_MODEL?.trim();
-    const response = await withGeminiRetry(
-      'runScriptResearch',
-      async (_attempt, model) =>
-        ai.models.generateContent({
-          model,
-          contents: `You are a historical & visual research director preparing pre-production facts for an animated short (Hybrid 2D characters in 3D environments).
-Use Google Search to ground real-world period details (era clothing, architecture, vehicles, props, lighting) before returning a clean JSON object.
+  const withFallbackMeta = (extra?: Partial<ResearchReport>): ResearchReport => ({
+    ...fallbackBase,
+    promptHash,
+    cached: false,
+    fallbackUsed: true,
+    isGrounded: false,
+    groundingModel: configuredModel,
+    groundingSources: [],
+    factChecks: candidateClaims,
+    budgetUsed: currentUsed,
+    budgetLimit,
+    ...extra,
+  });
+
+  const apiKey = sanitizeApiKey(process.env.GEMINI_API_KEY);
+  const hasApiKey = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
+  if (opts.skipRemote || (!hasApiKey && !opts.aiClient)) {
+    return {
+      analysis,
+      research: withFallbackMeta({ budgetExceeded: false }),
+    };
+  }
+
+  if (currentUsed >= budgetLimit) {
+    return {
+      analysis,
+      research: withFallbackMeta({ budgetExceeded: true }),
+    };
+  }
+
+  const candidatePromptList = candidateClaims
+    .map((c, idx) => `${idx + 1}. [${c.kind}] "${c.subject}" — "${c.claim}"`)
+    .join('\n');
+
+  const promptContents = `You are a historical & visual research director preparing pre-production fact verification and a visual reference pack for an animated short (Hybrid 2D characters in 3D environments).
+Use Google Search to ground real-world period facts, dates, names, numbers, claims, clothing, vehicles, landmarks, and props BEFORE returning JSON.
+
+COPYRIGHT & SAFETY RULES (STRICT):
+- NEVER copy external images, image URLs, HTML, markdown image embeds, or long verbatim passages.
+- Write concise ORIGINAL summary notes only (max 160 characters per note or explanation).
+- Only cite sources returned by Google Search using 0-based "sourceIndex" matching the grounding results.
 
 Title: ${opts.title}
 Detected Era/Region: ${analysis.eraLabel} / ${analysis.countryRegion}
@@ -85,6 +378,9 @@ Script:
 """
 ${cleanScript}
 """
+
+Script factual items to verify (verify EVERY item below plus any additional dates/names/numbers/claims in the script):
+${candidatePromptList || '(extract all dates, names, numbers, and factual claims from the script)'}
 
 Return ONLY raw JSON (no markdown fences) with keys:
 {
@@ -96,6 +392,24 @@ Return ONLY raw JSON (no markdown fences) with keys:
   "lightingWeatherNotes": string,
   "verifiedFacts": string[],
   "artisticInterpretations": string[],
+  "factChecks": [
+    {
+      "kind": "date" | "name" | "number" | "claim",
+      "subject": string,
+      "claim": string,
+      "verdict": "supported" | "unsupported" | "unclear",
+      "explanation": string,
+      "sourceIndex": number
+    }
+  ],
+  "visualReferencePack": {
+    "era": string,
+    "location": string,
+    "clothingNotes": [{ "label": string, "note": string, "sourceIndex": number }],
+    "vehicleNotes": [{ "label": string, "note": string, "sourceIndex": number }],
+    "landmarkNotes": [{ "label": string, "note": string, "sourceIndex": number }],
+    "propNotes": [{ "label": string, "note": string, "sourceIndex": number }]
+  },
   "characterReferences": [
     {
       "characterId": string,
@@ -109,27 +423,53 @@ Return ONLY raw JSON (no markdown fences) with keys:
       "artisticInterpretationNotes": string
     }
   ]
-}`,
+}`;
+
+  try {
+    const response = opts.aiClient
+      ? await opts.aiClient.models.generateContent({
+          model: configuredModel,
+          contents: promptContents,
           config: {
             tools: [{ googleSearch: {} }],
           },
-        }),
-      {
-        models: configuredModel ? [configuredModel, 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'] : undefined,
-      }
-    );
+        })
+      : await withGeminiRetry(
+          'runScriptResearch',
+          async (_attempt, model) =>
+            getAiClient().models.generateContent({
+              model,
+              contents: promptContents,
+              config: {
+                tools: [{ googleSearch: {} }],
+              },
+            }),
+          {
+            models: [configuredModel, 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'],
+          }
+        );
 
-    const parsed = parseJsonFromGeminiResponse<Partial<ResearchReport>>(response);
-    const candidates = (response as { candidates?: Array<{ groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } }> }).candidates;
+    const parsed = parseJsonFromGeminiResponse<RawGeminiResearchPayload>(response);
+    const candidates = (
+      response as {
+        candidates?: Array<{
+          groundingMetadata?: {
+            groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+          };
+        }>;
+      }
+    ).candidates;
     const chunks = candidates?.[0]?.groundingMetadata?.groundingChunks || [];
     const seenUris = new Set<string>();
     const groundingSources: ResearchSource[] = [];
     for (const ch of chunks) {
       const uri = ch?.web?.uri?.trim();
-      if (!uri || seenUris.has(uri)) continue;
+      if (!uri || !/^https?:\/\//i.test(uri)) continue;
+      if (/\.(?:png|jpe?g|webp|gif|svg|bmp|avif)(?:\?|$)/i.test(uri)) continue;
+      if (seenUris.has(uri)) continue;
       seenUris.add(uri);
       groundingSources.push({
-        title: ch.web?.title?.trim() || uri,
+        title: sanitizeGroundedShortText(ch.web?.title?.trim() || uri, 90) || uri,
         uri,
       });
     }
@@ -137,70 +477,177 @@ Return ONLY raw JSON (no markdown fences) with keys:
     const data = parsed.data || {};
     const mergedRefs: CharacterReferenceSpec[] =
       Array.isArray(data.characterReferences) && data.characterReferences.length
-        ? data.characterReferences
-        : fallback.characterReferences;
+        ? data.characterReferences.map((cr) => ({
+            ...cr,
+            silhouetteNotes: sanitizeGroundedShortText(cr.silhouetteNotes, MAX_VISUAL_NOTE_CHARS),
+            facialAndHairTraits: sanitizeGroundedShortText(cr.facialAndHairTraits, MAX_VISUAL_NOTE_CHARS),
+            clothingAndAccessories: sanitizeGroundedShortText(cr.clothingAndAccessories, MAX_VISUAL_NOTE_CHARS),
+            historicalAccuracyNotes: sanitizeGroundedShortText(cr.historicalAccuracyNotes, MAX_VISUAL_NOTE_CHARS),
+            artisticInterpretationNotes: sanitizeGroundedShortText(
+              cr.artisticInterpretationNotes,
+              MAX_VISUAL_NOTE_CHARS
+            ),
+          }))
+        : fallbackBase.characterReferences;
+
+    const factChecks = normalizeFactChecks(data.factChecks, candidateClaims, groundingSources);
+    const fallbackPack =
+      fallbackBase.visualReferencePack || buildProceduralVisualReferencePack(analysis, fallbackBase);
+    const rawPack = data.visualReferencePack;
+    const visualReferencePack: VisualReferencePack = {
+      era: sanitizeGroundedShortText(rawPack?.era, 120) || fallbackPack.era,
+      location: sanitizeGroundedShortText(rawPack?.location, 120) || fallbackPack.location,
+      clothingNotes: normalizeVisualNotes(
+        'clothing',
+        rawPack?.clothingNotes,
+        fallbackPack.clothingNotes,
+        groundingSources
+      ),
+      vehicleNotes: normalizeVisualNotes(
+        'vehicle',
+        rawPack?.vehicleNotes,
+        fallbackPack.vehicleNotes,
+        groundingSources
+      ),
+      landmarkNotes: normalizeVisualNotes(
+        'landmark',
+        rawPack?.landmarkNotes,
+        fallbackPack.landmarkNotes,
+        groundingSources
+      ),
+      propNotes: normalizeVisualNotes('prop', rawPack?.propNotes, fallbackPack.propNotes, groundingSources),
+    };
+    visualReferencePack.summaryPromptBlock = buildVisualReferencePromptBlock(visualReferencePack);
+
+    const nextBudgetUsed = currentUsed + 1;
 
     const report: ResearchReport = {
       researchedAt: new Date().toISOString(),
-      isGrounded: groundingSources.length > 0 || Boolean(data.verifiedFacts?.length),
-      groundingModel: configuredModel || 'gemini-4-hydrogen',
-      eraSummary: data.eraSummary?.trim() || fallback.eraSummary,
+      isGrounded: groundingSources.length > 0 || Boolean(data.factChecks?.length),
+      groundingModel: configuredModel,
+      promptHash,
+      cached: false,
+      fallbackUsed: !parsed.data,
+      budgetUsed: nextBudgetUsed,
+      budgetLimit,
+      budgetExceeded: false,
+      eraSummary: sanitizeGroundedShortText(data.eraSummary, 160) || fallbackBase.eraSummary,
       periodYear: analysis.periodYear,
       countryRegion: analysis.countryRegion,
-      architectureNotes: data.architectureNotes?.trim() || fallback.architectureNotes,
-      clothingNotes: data.clothingNotes?.trim() || fallback.clothingNotes,
-      vehicleNotes: data.vehicleNotes?.trim() || fallback.vehicleNotes,
-      propNotes: data.propNotes?.trim() || fallback.propNotes,
-      lightingWeatherNotes: data.lightingWeatherNotes?.trim() || fallback.lightingWeatherNotes,
+      architectureNotes:
+        sanitizeGroundedShortText(data.architectureNotes, MAX_VISUAL_NOTE_CHARS) || fallbackBase.architectureNotes,
+      clothingNotes:
+        sanitizeGroundedShortText(data.clothingNotes, MAX_VISUAL_NOTE_CHARS) || fallbackBase.clothingNotes,
+      vehicleNotes:
+        sanitizeGroundedShortText(data.vehicleNotes, MAX_VISUAL_NOTE_CHARS) || fallbackBase.vehicleNotes,
+      propNotes: sanitizeGroundedShortText(data.propNotes, MAX_VISUAL_NOTE_CHARS) || fallbackBase.propNotes,
+      lightingWeatherNotes:
+        sanitizeGroundedShortText(data.lightingWeatherNotes, MAX_VISUAL_NOTE_CHARS) ||
+        fallbackBase.lightingWeatherNotes,
       verifiedFacts:
         Array.isArray(data.verifiedFacts) && data.verifiedFacts.length
-          ? data.verifiedFacts.map(String)
-          : fallback.verifiedFacts,
+          ? data.verifiedFacts
+              .map((v) => sanitizeGroundedShortText(String(v), MAX_FACT_CLAIM_CHARS))
+              .filter(Boolean)
+          : fallbackBase.verifiedFacts,
       artisticInterpretations:
         Array.isArray(data.artisticInterpretations) && data.artisticInterpretations.length
-          ? data.artisticInterpretations.map(String)
-          : fallback.artisticInterpretations,
+          ? data.artisticInterpretations
+              .map((v) => sanitizeGroundedShortText(String(v), MAX_FACT_CLAIM_CHARS))
+              .filter(Boolean)
+          : fallbackBase.artisticInterpretations,
       groundingSources,
       characterReferences: mergedRefs,
+      factChecks,
+      visualReferencePack,
     };
+
+    if (parsed.data) {
+      await fs.mkdir(cacheDir, { recursive: true });
+      await fs.writeFile(cachePath, JSON.stringify(report, null, 2), 'utf8').catch(() => undefined);
+    }
 
     return { analysis, research: report };
   } catch (err) {
     const status = (err as { status?: number } | null)?.status;
     const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-    const is404 = status === 404 || msg.includes('404') || msg.includes('not_found') || msg.includes('no longer available');
-    if (!isAuthError(err) && !isRateLimitError(err) && !isZeroQuotaError(err) && !isTransientUnavailableError(err) && !is404) {
-      console.warn('[research] Grounded search fell back to procedural research:', err instanceof Error ? err.message : String(err));
+    const is404 =
+      status === 404 ||
+      msg.includes('404') ||
+      msg.includes('not_found') ||
+      msg.includes('no longer available');
+    if (
+      !isAuthError(err) &&
+      !isRateLimitError(err) &&
+      !isZeroQuotaError(err) &&
+      !isTransientUnavailableError(err) &&
+      !is404
+    ) {
+      console.warn(
+        '[research] Grounded search fell back to procedural research:',
+        err instanceof Error ? err.message : String(err)
+      );
     }
-    return { analysis, research: fallback };
+    return {
+      analysis,
+      research: withFallbackMeta({ budgetExceeded: false }),
+    };
   }
 }
 
 export async function analyzeAndPlanProject(
   project: Project,
-  options: { skipRemoteResearch?: boolean; forceResearch?: boolean } = {}
+  options: {
+    skipRemoteResearch?: boolean;
+    forceResearch?: boolean;
+    aiClient?: ResearchAiClient;
+    cacheDir?: string;
+    budgetLimit?: number;
+  } = {}
 ): Promise<Project> {
   const scriptText = (project.script || project.title || '').trim();
   const existingChars = project.shotPlan?.characters || [];
   const analysis = analyzeScriptEntities(scriptText, project.title, existingChars);
+  const currentHash = computeResearchPromptHash({
+    title: project.title || '',
+    script: scriptText || 'Cartoon short',
+    eraLabel: analysis.eraLabel,
+    countryRegion: analysis.countryRegion,
+  });
 
   let research: ResearchReport;
-  if (
+  const hasCompleteExistingResearch = Boolean(
     !options.forceResearch &&
-    project.research &&
-    project.analysis?.recommendedBiome === analysis.recommendedBiome &&
-    project.research.characterReferences.length > 0
-  ) {
-    research = project.research;
+      project.research &&
+      project.analysis?.recommendedBiome === analysis.recommendedBiome &&
+      project.research.characterReferences.length > 0 &&
+      project.research.promptHash === currentHash &&
+      Array.isArray(project.research.factChecks) &&
+      project.research.factChecks.length > 0 &&
+      project.research.visualReferencePack
+  );
+
+  if (hasCompleteExistingResearch) {
+    research = project.research!;
   } else {
     const res = await runScriptResearch({
       title: project.title,
       script: scriptText,
       existingCharacters: existingChars,
       skipRemote: options.skipRemoteResearch,
+      force: options.forceResearch,
+      aiClient: options.aiClient,
+      cacheDir: options.cacheDir,
+      project,
+      budgetLimit: options.budgetLimit,
     });
     research = res.research;
   }
+
+  const nextResearchBudgetLimit =
+    research.budgetLimit ?? project.geminiBudgets?.researchLimit ?? getResearchProjectBudgetLimit(project, options.budgetLimit);
+  const nextResearchCalls =
+    research.budgetUsed ?? project.geminiBudgets?.researchCalls ?? 0;
 
   const artLock: ArtDirectionLock = project.artDirectionLock?.locked
     ? project.artDirectionLock
@@ -287,6 +734,11 @@ export async function analyzeAndPlanProject(
     propSpecs,
     environmentBlueprints,
     characterBible,
+    geminiBudgets: {
+      ...(project.geminiBudgets || {}),
+      researchCalls: nextResearchCalls,
+      researchLimit: nextResearchBudgetLimit,
+    },
     updatedAt: new Date().toISOString(),
   };
 }

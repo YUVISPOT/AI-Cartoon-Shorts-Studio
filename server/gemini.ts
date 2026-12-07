@@ -15,11 +15,13 @@ import {
   repairShotWithVisualAnalysis,
   validateShotVisualCompleteness,
 } from '../src/engine/sceneValidation';
+import { buildVisualReferencePromptBlock } from '../src/engine/researchGrounding';
 import type {
   CharacterDef,
   CrowdFormationSpec,
   EnvironmentBiome,
   PhraseTiming,
+  ResearchReport,
   SceneObjectPlacement,
   SentenceVisualAnalysis,
   ShotActorPlacement,
@@ -28,6 +30,7 @@ import type {
   ShotSpec,
   StoryIdea,
   TimingSummary,
+  VisualReferencePack,
 } from '../src/shared/types';
 import { formatQaLessonsPromptBlock, getTopQaLessons } from './qaLessons';
 
@@ -1105,6 +1108,15 @@ const CHARACTER_ITEM_SCHEMA = {
   required: ['id', 'name', 'role', 'presetId', 'visualDescription', 'identityType'],
 };
 
+export function buildShotPlanVisualReferenceSection(params: {
+  visualReferencePack?: VisualReferencePack | null;
+  research?: ResearchReport | null;
+}): string {
+  const block = buildVisualReferencePromptBlock(params.visualReferencePack, params.research);
+  if (!block) return '';
+  return `\nVisual Reference Pack (MUST match era costumes, vehicles, landmarks, and props from this research):\n${block}\n`;
+}
+
 export async function generateShotPlan(params: {
   title: string;
   script: string;
@@ -1116,6 +1128,8 @@ export async function generateShotPlan(params: {
   targetDurationSec: number;
   musicMood: ShotPlan['musicMood'];
   agentDirectives?: string;
+  visualReferencePack?: VisualReferencePack | null;
+  research?: ResearchReport | null;
 }): Promise<ShotPlan> {
   const ai = getAiClient();
   const fps = 30;
@@ -1223,6 +1237,10 @@ export async function generateShotPlan(params: {
       ? `${batchWindows[0].index}..${batchWindows[batchWindows.length - 1].index}`
       : '0..0';
     const learnedLessonsBlock = await buildLearnedQaLessonsSection(8);
+    const visualRefSection = buildShotPlanVisualReferenceSection({
+      visualReferencePack: params.visualReferencePack,
+      research: params.research,
+    });
 
     return withGeminiRetry(
       `generateShotPlan[${rangeLabel}]`,
@@ -1240,7 +1258,7 @@ ${params.script}
 ${activeBiomePrompt}
 Total Frames: ${totalFrames} at ${fps} FPS.
 Cast Guidance: ${lockedCastPrompt}
-${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${learnedLessonsBlock}${repairBlock}
+${visualRefSection}${params.agentDirectives?.trim() ? `\nSpecialist Agent Focus Directives:\n${params.agentDirectives.trim()}\n` : ''}${options.includeCastAndMeta ? `Available Character Outfit Presets: ${catalogList}\n` : ''}${learnedLessonsBlock}${repairBlock}
 Phrase Windows & Sentence-Level Visual Requirements (produce EXACTLY 1 shot for EACH index listed below; keep each index number exact):
 ${formatSentenceRequirements(batchWindows, deterministicAnalyses)}
 

@@ -9,6 +9,7 @@ import {
   FileText,
   Film,
   History,
+  Image as ImageIcon,
   KeyRound,
   Laptop,
   Loader2,
@@ -83,6 +84,9 @@ export function StageExport({
   const [dirtyRegenBusy, setDirtyRegenBusy] = useState(false);
   const [bridgeStatus, setBridgeStatus] = useState<BlenderBridgeStatus | null>(null);
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
+  const [thumbTitleText, setThumbTitleText] = useState(project.title);
+  const [thumbBusy, setThumbBusy] = useState<'youtube_thumbnail' | 'title_card' | null>(null);
+  const [thumbError, setThumbError] = useState<string | null>(null);
   const [tokenBusy, setTokenBusy] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -869,6 +873,140 @@ export function StageExport({
             )}
           </div>
         </div>
+      </div>
+
+      {/* YouTube Thumbnail & Episode Title Card (Nano Banana 2.1) */}
+      <div className="rounded-lg border border-white/[0.08] bg-[#13161E] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+          <div>
+            <h3 className="font-display text-sm font-semibold text-white flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-amber-400" />
+              YouTube Thumbnail &amp; Title Card (Nano Banana 2.1)
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Locked to toon_short flat cel outlines; cached by prompt hash. Only supplied hook/title text is rendered.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono text-slate-400">
+            Image Budget: {project.geminiBudgets?.imageGenCalls ?? 0}/{project.geminiBudgets?.imageGenLimit ?? 24}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="text"
+            aria-label="Thumbnail or Title Card Text"
+            value={thumbTitleText}
+            onChange={(e) => setThumbTitleText(e.target.value)}
+            placeholder="Exact thumbnail / title card text..."
+            className="flex-1 min-w-[220px] rounded bg-[#0B0D12] border border-white/[0.12] px-3 py-1.5 text-xs text-white placeholder:text-slate-600"
+          />
+          <button
+            type="button"
+            disabled={thumbBusy !== null}
+            onClick={async () => {
+              setThumbBusy('youtube_thumbnail');
+              setThumbError(null);
+              try {
+                const res = await api.generateProjectThumbnail(project.id, {
+                  role: 'youtube_thumbnail',
+                  suppliedText: thumbTitleText.trim() || project.title,
+                });
+                onProjectUpdate(res.project);
+              } catch (err) {
+                setThumbError(err instanceof Error ? err.message : String(err));
+              } finally {
+                setThumbBusy(null);
+              }
+            }}
+            className="px-3.5 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-semibold text-xs flex items-center gap-1.5"
+          >
+            {thumbBusy === 'youtube_thumbnail' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />}
+            Generate Thumbnail (16:9)
+          </button>
+          <button
+            type="button"
+            disabled={thumbBusy !== null}
+            onClick={async () => {
+              setThumbBusy('title_card');
+              setThumbError(null);
+              try {
+                const res = await api.generateProjectThumbnail(project.id, {
+                  role: 'title_card',
+                  suppliedText: thumbTitleText.trim() || project.title,
+                });
+                onProjectUpdate(res.project);
+              } catch (err) {
+                setThumbError(err instanceof Error ? err.message : String(err));
+              } finally {
+                setThumbBusy(null);
+              }
+            }}
+            className="px-3.5 py-1.5 rounded border border-white/[0.14] bg-[#0B0D12] hover:border-amber-400/50 disabled:opacity-50 text-slate-200 font-semibold text-xs flex items-center gap-1.5"
+          >
+            {thumbBusy === 'title_card' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5 text-amber-400" />}
+            Generate Title Card (9:16)
+          </button>
+        </div>
+
+        {thumbError ? <div className="text-xs text-rose-400">{thumbError}</div> : null}
+
+        {(project.thumbnailAsset || project.titleCardAsset) ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+            {project.thumbnailAsset ? (
+              <div className="rounded border border-white/[0.08] bg-[#0B0D12] p-3 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-slate-200">YouTube Thumbnail (16:9)</span>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    {project.thumbnailAsset.cached
+                      ? 'cached'
+                      : project.thumbnailAsset.fallbackUsed
+                      ? 'procedural fallback'
+                      : project.thumbnailAsset.modelUsed}
+                  </span>
+                </div>
+                <img
+                  src={project.thumbnailAsset.imageUrl}
+                  alt="YouTube thumbnail"
+                  className="w-full aspect-video object-cover rounded border border-white/[0.1]"
+                />
+                <a
+                  href={project.thumbnailAsset.imageUrl}
+                  download={`${project.id}-thumbnail.png`}
+                  className="inline-flex items-center gap-1.5 text-[11px] text-amber-300 hover:text-amber-200"
+                >
+                  <Download className="w-3 h-3" /> Download Thumbnail PNG
+                </a>
+              </div>
+            ) : null}
+            {project.titleCardAsset ? (
+              <div className="rounded border border-white/[0.08] bg-[#0B0D12] p-3 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-slate-200">Episode Title Card (9:16)</span>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    {project.titleCardAsset.cached
+                      ? 'cached'
+                      : project.titleCardAsset.fallbackUsed
+                      ? 'procedural fallback'
+                      : project.titleCardAsset.modelUsed}
+                  </span>
+                </div>
+                <img
+                  src={project.titleCardAsset.imageUrl}
+                  alt="Episode title card"
+                  className="h-48 aspect-[9/16] mx-auto object-cover rounded border border-white/[0.1]"
+                />
+                <a
+                  href={project.titleCardAsset.imageUrl}
+                  download={`${project.id}-title-card.png`}
+                  className="inline-flex items-center gap-1.5 text-[11px] text-amber-300 hover:text-amber-200"
+                >
+                  <Download className="w-3 h-3" /> Download Title Card PNG
+                </a>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Changed-Scene Verification Contact Sheet */}
