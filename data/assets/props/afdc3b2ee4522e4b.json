@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "promptHash": "afdc3b2ee4522e4b",
+  "assetId": "genprop_warships_afdc3b2e",
+  "name": "warships",
+  "prompt": "Design a declarative 3D prop/landmark model in JSON for: \"warships\".\nRules: Return ONLY valid JSON matching the schema. Use 4 to 60 primitives using shapes: box, rounded_box, cylinder, cone, sphere, lathe (with latheProfile [radius, y] pairs), extrude (with extrudeShape [x, y] pairs), tube (with tubePoints [x, y, z] points), or torus.\nDo not emit any code, JavaScript, formulas, or executable strings. Ground the prop cleanly near y >= 0 centered near X=0, Z=0 with bounds within [-20, 20]. Include inkOutline: true for stylized cartoon silhouette readability.",
+  "modelUsed": "procedural-fallback",
+  "fallbackUsed": true,
+  "createdAt": "2026-12-07T14:27:45.223Z",
+  "modelSpec": {
+    "id": "genprop_warships_afdc3b2e",
+    "name": "warships",
+    "category": "prop",
+    "description": "warships",
+    "styleSignature": "default",
+    "boundsHalfW": 0.47,
+    "boundsHalfD": 0.47,
+    "boundsHeight": 1.28,
+    "interaction": "focal",
+    "parts": [
+      {
+        "id": "pedestal_base",
+        "role": "secondary",
+        "shape": "rounded_box",
+        "position": [
+          0,
+          0.16,
+          0
+        ],
+        "dims": [
+          0.95,
+          0.32,
+          0.95
+        ],
+        "bevel": 0.04,
+        "colorHex": "#8d5b3a",
+        "materialClass": "wood",
+        "roughness": 0.82,
+        "inkOutline": true
+      },
+      {
+        "id": "collar_trim",
+        "role": "secondary",
+        "shape": "cylinder",
+        "position": [
+          0,
+          0.38,
+          0
+        ],
+        "dims": [
+          0.36,
+          0.14,
+          0.42
+        ],
+        "colorHex": "#57534e",
+        "materialClass": "stone",
+        "roughness": 0.86,
+        "inkOutline": true
+      },
+      {
+        "id": "vessel_body",
+        "role": "primary",
+        "shape": "lathe",
+        "position": [
+          0,
+          0.44,
+          0
+        ],
+        "latheProfile": [
+          [
+            0.18,
+            0
+          ],
+          [
+            0.32,
+            0.24
+          ],
+          [
+            0.28,
+            0.52
+          ],
+          [
+            0.15,
+            0.72
+          ],
+          [
+            0.22,
+            0.84
+          ],
+          [
+            0,
+            0.84
+          ]
+        ],
+        "colorHex": "#d4af37",
+        "materialClass": "copper",
+        "roughness": 0.28,
+        "inkOutline": true
+      },
+      {
+        "id": "ring_handle",
+        "role": "accent",
+        "shape": "torus",
+        "position": [
+          0,
+          0.86,
+          0.26
+        ],
+        "dims": [
+          0.11,
+          0.025,
+          10
+        ],
+        "colorHex": "#e2e8f0",
+        "materialClass": "iron",
+        "roughness": 0.84,
+        "inkOutline": true
+      }
+    ],
+    "inkOutline": true,
+    "promptHash": "afdc3b2ee4522e4b",
+    "sourceModel": "procedural-fallback",
+    "fallbackUsed": true,
+    "generatedAt": "2026-12-07T14:27:45.223Z"
+  }
+}

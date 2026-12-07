@@ -676,62 +676,23 @@ async function tryGeminiTranscribeAlignment(
   voicePath: string,
   scriptText: string,
   durationSec: number,
-  fps: number
+  fps: number,
+  mono16k?: Float32Array
 ): Promise<TimingSummary | null> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
   try {
+    const { transcribeAudioBufferChunked } = await import('./transcribe');
     const audioBuf = await fs.readFile(voicePath);
-    if (audioBuf.byteLength > 12 * 1024 * 1024) return null;
-    const { GoogleGenAI, Type } = await import('@google/genai');
-    const ai = new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-      httpOptions: {
-        apiVersion: 'v1beta',
-        timeout: 22_000,
-        headers: { 'User-Agent': 'aistudio-build' },
-      },
-    });
     const ext = voicePath.toLowerCase().endsWith('.mp3') ? 'audio/mp3' : 'audio/wav';
-    const resp = await ai.models.generateContent({
-      model: 'gemini-3.5-transcribe',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { inlineData: { mimeType: ext, data: audioBuf.toString('base64') } },
-            {
-              text: `Align the spoken narration in this audio track with this exact script and return word-level start/end timestamps in seconds (total duration ${durationSec.toFixed(2)}s).\n\nSCRIPT:\n${scriptText}`,
-            },
-          ],
-        },
-      ],
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            words: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  word: { type: Type.STRING },
-                  start: { type: Type.NUMBER },
-                  end: { type: Type.NUMBER },
-                },
-                required: ['word', 'start', 'end'],
-              },
-            },
-          },
-          required: ['words'],
-        },
-      },
+    const res = await transcribeAudioBufferChunked({
+      task: 'align',
+      audioBuffer: audioBuf,
+      mimeType: ext,
+      mono16kHint: mono16k,
+      durationSecHint: durationSec,
+      scriptHint: scriptText,
     });
-    const parsed = JSON.parse(resp.text || '{}') as { words?: { word: string; start: number; end: number }[] };
-    if (Array.isArray(parsed.words) && parsed.words.length > 0) {
-      return mapWordsToTimingSummary(parsed.words, scriptText, durationSec, fps, 'gemini_transcribe');
+    if (!res.fallbackUsed && res.words.length > 0) {
+      return mapWordsToTimingSummary(res.words, scriptText, durationSec, fps, 'gemini_transcribe');
     }
   } catch {
     // Fall back silently to deterministic RMS+DP aligner
@@ -752,7 +713,7 @@ export async function alignVoiceWithBestEngine(params: {
     const whisperTiming = await tryWhisperWordAlignment(voicePath, safeScript, durationSec, fps);
     if (whisperTiming) return whisperTiming;
 
-    const geminiTiming = await tryGeminiTranscribeAlignment(voicePath, script, durationSec, fps);
+    const geminiTiming = await tryGeminiTranscribeAlignment(voicePath, script, durationSec, fps, mono16k);
     if (geminiTiming) return geminiTiming;
   }
   const { segments, thresholdDb } = detectSpeechSegments(mono16k);

@@ -4,8 +4,8 @@
   "genre": "Custom Script",
   "targetDurationSec": 57.6,
   "createdAt": "2026-12-06T09:35:57.953Z",
-  "updatedAt": "2026-12-07T14:10:53.133Z",
-  "stage": 6,
+  "updatedAt": "2026-12-07T14:30:11.644Z",
+  "stage": 5,
   "selectedIdea": null,
   "ideas": [],
   "script": "In 1925, a con man named Victor Lustig read a newspaper in Paris. It said the Eiffel Tower was rusting and costing a fortune to maintain. So he forged government papers and invited six scrap dealers to a fancy hotel. He told them the tower would be sold for scrap, in total secret. One dealer, Andre Poisson, badly wanted to impress the important people. Lustig hinted he needed a bribe, and Poisson happily paid it. Poisson then handed over the money for the tower itself. Lustig vanished by train to Vienna with a suitcase of cash. Poisson was too embarrassed to tell the police. Lustig read the papers, found nothing, and came back to try again. The second group of dealers smelled a rat and called the police, so he fled. Today he's famous as the man who sold the Eiffel Tower, twice.",
@@ -3662,7 +3662,9 @@
     "researchCalls": 0,
     "researchLimit": 12,
     "imageGenCalls": 0,
-    "imageGenLimit": 24
+    "imageGenLimit": 24,
+    "transcribeCalls": 1,
+    "transcribeLimit": 30
   },
   "generatedMedia": [
     {

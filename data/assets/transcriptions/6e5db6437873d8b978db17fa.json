@@ -1,0 +1,10 @@
+{
+  "hash": "6e5db6437873d8b978db17fa",
+  "task": "dictate",
+  "modelUsed": "gemini-3.5-transcribe",
+  "text": "",
+  "words": [],
+  "chunksProcessed": 1,
+  "audioByteLength": 16044,
+  "createdAt": "2026-12-07T14:30:11.641Z"
+}

@@ -53,7 +53,8 @@ export type PreviewQaCategory =
   | 'continuity'
   | 'crowd'
   | 'story'
-  | 'composition';
+  | 'composition'
+  | 'audio';
 
 export interface PreviewQaIssue {
   shotIndex: number;
@@ -64,7 +65,7 @@ export interface PreviewQaIssue {
   fixAction: QaFixAction;
   shotId?: string;
   category?: PreviewQaCategory;
-  source?: 'layer_a' | 'layer_b' | 'human';
+  source?: 'layer_a' | 'layer_b' | 'human' | 'audio_qa';
 }
 
 export type PreviewSampleLabel = 'start' | '25%' | '50%' | '75%' | 'end';

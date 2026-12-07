@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, Download, FileText, Loader2, Mic, Music2, Sliders, Upload, Volume2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Download,
+  FileText,
+  Loader2,
+  Mic,
+  Music2,
+  ShieldCheck,
+  Sliders,
+  Upload,
+  Volume2,
+} from 'lucide-react';
 import { api, type ElevenLabsVoiceOption } from '../lib/api';
 import type { Project, ShotPlan } from '../shared/types';
 
@@ -63,6 +76,8 @@ export function StageAudio({
   const [busyUpload, setBusyUpload] = useState(false);
   const [busyMix, setBusyMix] = useState(false);
   const [busyTimings, setBusyTimings] = useState(false);
+  const [busyAudioQa, setBusyAudioQa] = useState(false);
+  const [audioQaErr, setAudioQaErr] = useState<string | null>(null);
   const [timingsError, setTimingsError] = useState<string | null>(null);
   const [cacheBust, setCacheBust] = useState(0);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -158,8 +173,24 @@ export function StageAudio({
     }
   };
 
+  const handleRunAudioQa = async (force = false) => {
+    setBusyAudioQa(true);
+    setAudioQaErr(null);
+    try {
+      const res = await api.runAudioQa(project.id, force);
+      onProjectUpdate?.(res.project);
+    } catch (err) {
+      setAudioQaErr(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAudioQa(false);
+    }
+  };
+
   const rep = project.audio.mixReport;
   const alignmentLabel = project.timing?.alignmentEngine || 'rms_syllable_dp';
+  const audioQa = project.audioQa;
+  const transcribeCalls = project.geminiBudgets?.transcribeCalls ?? 0;
+  const transcribeLimit = project.geminiBudgets?.transcribeLimit ?? 30;
 
   return (
     <div className="space-y-6">
@@ -526,6 +557,115 @@ export function StageAudio({
           </div>
         )}
       </div>
+
+      {/* Audio QA Word-by-Word Check (Gemini 3.5 Transcribe) */}
+      <section
+        aria-label="Audio QA Voiceover Check"
+        className="rounded-lg border border-white/[0.08] bg-[#13161E] p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+              <h3 className="font-display text-sm font-semibold text-white">
+                Audio QA Word-by-Word Check (Gemini 3.5 Transcribe)
+              </h3>
+              {audioQa ? (
+                <span className="text-[11px] font-mono text-slate-400">
+                  {audioQa.modelUsed} · {audioQa.cached ? 'cached' : audioQa.fallbackUsed ? 'fallback' : 'live'}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-xs text-slate-400">
+              Transcribes synthesized or uploaded audio (chunked for any file size) and flags missing, mispronounced, or extra words in Preview QA without modifying script or timing.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+              Transcribe Budget: {transcribeCalls}/{transcribeLimit}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleRunAudioQa(true)}
+              disabled={!project.audio.hasVoiceAudio || busyAudioQa}
+              data-testid="run-audio-qa-btn"
+              className="px-3 py-1.5 rounded border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold text-amber-300 flex items-center gap-1.5 whitespace-nowrap"
+            >
+              {busyAudioQa ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+              {busyAudioQa ? 'Checking Audio...' : audioQa ? 'Re-check Audio QA' : 'Run Audio QA'}
+            </button>
+          </div>
+        </div>
+
+        {audioQaErr ? (
+          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            {audioQaErr}
+          </div>
+        ) : null}
+
+        {audioQa ? (
+          <div className="space-y-3">
+            {audioQa.fallbackUsed && audioQa.fallbackReason ? (
+              <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                Fallback mode active: {audioQa.fallbackReason}
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono bg-[#0B0D12] rounded p-3 border border-white/[0.06] tabular-nums">
+              <div>
+                <span className="text-slate-500 block text-[11px]">Word Accuracy</span>
+                <span className={audioQa.wordAccuracyPct >= 95 ? 'text-emerald-300 font-semibold' : 'text-amber-300 font-semibold'}>
+                  {audioQa.wordAccuracyPct}%
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block text-[11px]">Words Heard / Script</span>
+                <span className="text-slate-200">
+                  {audioQa.transcribedWordCount} / {audioQa.expectedWordCount}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block text-[11px]">Chunks Processed</span>
+                <span className="text-slate-200">{audioQa.chunksProcessed}</span>
+              </div>
+              <div>
+                <span className="text-slate-500 block text-[11px]">Flagged Issues</span>
+                <span className={audioQa.issues.length > 0 ? 'text-rose-300 font-semibold' : 'text-emerald-300'}>
+                  {audioQa.issues.length}
+                </span>
+              </div>
+            </div>
+
+            {audioQa.issues.length === 0 ? (
+              <div className="flex items-center gap-2 text-xs text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Every script word matched cleanly with zero missing, mispronounced, or extra words.</span>
+              </div>
+            ) : (
+              <ul className="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs">
+                {audioQa.issues.map((issue) => (
+                  <li
+                    key={issue.id}
+                    className="rounded border border-white/[0.08] bg-[#0B0D12] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className={issue.severity === 'error' ? 'text-rose-200' : 'text-amber-200'}>
+                      <span className="font-mono font-semibold mr-2">{issue.code}</span>
+                      {issue.evidence}
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-400">
+                      Shot #{issue.shotIndex + 1} · {issue.startSec.toFixed(2)}s
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div className="text-xs text-slate-500">
+            Generate or upload voiceover above to run automatic word-by-word Audio QA with <code className="font-mono">gemini-3.5-transcribe</code>.
+          </div>
+        )}
+      </section>
     </div>
   );
 }

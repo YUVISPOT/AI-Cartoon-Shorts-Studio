@@ -2,6 +2,7 @@ import type {
   AgentAssignment,
   AgentRoleId,
   ArtDirectionLock,
+  AudioQaReport,
   BlenderBridgeStatus,
   BlenderRenderConfig,
   BlenderResolution,
@@ -777,6 +778,46 @@ export const api = {
       extractedOutfit: Partial<CharacterOutfit>;
       visualDescription: string;
       characterRenderMode: 'vector';
+    };
+  },
+
+  runAudioQa: (id: string, force = false) =>
+    reqJson<{ project: Project; audioQa: AudioQaReport }>(
+      `/api/projects/${encodeURIComponent(id)}/audio/qa`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force }),
+      }
+    ),
+
+  dictatePreviewQaFeedback: async (id: string, audio: Blob | File) => {
+    const fd = new FormData();
+    const fileName = audio instanceof File ? audio.name : 'feedback.webm';
+    fd.append('audio', audio, fileName);
+    const res = await fetch(`/api/projects/${encodeURIComponent(id)}/preview-qa/dictate`, {
+      method: 'POST',
+      body: fd,
+    });
+    const text = await res.text();
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      parsed = {};
+    }
+    if (!res.ok) {
+      throw new Error(String(parsed.error || res.statusText || 'Voice feedback transcription failed'));
+    }
+    return parsed as unknown as {
+      project: Project;
+      text: string;
+      modelUsed: string;
+      cached: boolean;
+      fallbackUsed: boolean;
+      fallbackReason?: string;
+      budgetUsed: number;
+      budgetLimit: number;
     };
   },
 };

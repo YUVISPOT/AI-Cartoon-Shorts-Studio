@@ -1304,6 +1304,7 @@ export interface Project {
   qcOverrides?: QcApprovalOverride | null;
   autonomousQc?: AutonomousQcState | null;
   previewQa?: PreviewQaState | null;
+  audioQa?: AudioQaReport | null;
   sceneLocks?: SceneLockRecord[];
   renderHistory?: RenderHistoryEntry[];
   geminiBudgets?: {
@@ -1313,11 +1314,61 @@ export interface Project {
     researchLimit?: number;
     imageGenCalls?: number;
     imageGenLimit?: number;
+    transcribeCalls?: number;
+    transcribeLimit?: number;
   };
   generatedMedia?: GeneratedImageAssetMeta[];
   thumbnailAsset?: GeneratedImageAssetMeta | null;
   titleCardAsset?: GeneratedImageAssetMeta | null;
   isDemo?: boolean;
+}
+
+export type AudioQaWordDiffKind = 'ok' | 'mispronounced' | 'missing' | 'extra';
+
+export interface AudioQaWordDiff {
+  kind: AudioQaWordDiffKind;
+  expectedWord?: string;
+  actualWord?: string;
+  startSec?: number;
+  endSec?: number;
+  frame?: number;
+  shotIndex?: number;
+}
+
+export type AudioQaIssueCode =
+  | 'AUDIO_MISSING_WORD'
+  | 'AUDIO_MISPRONOUNCED_WORD'
+  | 'AUDIO_EXTRA_WORD';
+
+export interface AudioQaIssue {
+  id: string;
+  kind: 'missing' | 'mispronounced' | 'extra';
+  code: AudioQaIssueCode;
+  severity: 'error' | 'warning';
+  expectedWord?: string;
+  actualWord?: string;
+  startSec: number;
+  endSec: number;
+  frame: number;
+  shotIndex: number;
+  evidence: string;
+}
+
+export interface AudioQaReport {
+  checkedAt: string;
+  modelUsed: string;
+  cached: boolean;
+  fallbackUsed: boolean;
+  fallbackReason?: string;
+  chunksProcessed: number;
+  audioByteLength: number;
+  transcriptText: string;
+  transcribedWords: Array<{ word: string; start: number; end: number }>;
+  expectedWordCount: number;
+  transcribedWordCount: number;
+  wordAccuracyPct: number;
+  diffs: AudioQaWordDiff[];
+  issues: AudioQaIssue[];
 }
 
 export type GeneratedImageRole =

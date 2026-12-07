@@ -19,6 +19,7 @@ import type {
   QaIterationRecord,
   ShotStartEndPixelDiff,
 } from '../src/shared/previewQaTypes';
+import { audioQaIssuesToPreviewIssues } from '../src/shared/audioQa';
 import type { Project, ShotPlan } from '../src/shared/types';
 import { sampleProjectPreview } from './previewQa';
 import {
@@ -561,8 +562,10 @@ export async function runPreviewQaLoop(
     url: `/api/projects/${encodeURIComponent(project!.id)}/preview-qa/sheets/${cs.sheetIndex}?t=${Date.now()}`,
   }));
 
-  const openErrors = bestIssues.filter((x) => x.severity === 'error');
-  const openIssuesSummary = formatOpenIssuesSummary(bestIssues, finalPlan);
+  const audioQaIssues = audioQaIssuesToPreviewIssues(project.audioQa);
+  const finalOpenIssues = [...bestIssues, ...audioQaIssues];
+  const openErrors = finalOpenIssues.filter((x) => x.severity === 'error');
+  const openIssuesSummary = formatOpenIssuesSummary(finalOpenIssues, finalPlan);
   const affectedShotNumbers = Array.from(new Set(openErrors.map((x) => x.shotIndex + 1))).sort((a, b) => a - b);
   const nextStepPrompt =
     openErrors.length > 0
@@ -579,15 +582,15 @@ export async function runPreviewQaLoop(
     runAt: new Date().toISOString(),
     finalScore: bestScore,
     errorCount: openErrors.length,
-    warningCount: bestIssues.filter((x) => x.severity === 'warning').length,
-    passed: bestScore >= scoreThreshold && bestErrorCount === 0,
+    warningCount: finalOpenIssues.filter((x) => x.severity === 'warning').length,
+    passed: bestScore >= scoreThreshold && openErrors.length === 0,
     iterationsRun: iterationTable.length,
     stoppedReason,
     bestVersionId,
     contactSheets: contactSheetsMeta,
     iterationTable,
     fixedIssues,
-    openIssues: bestIssues,
+    openIssues: finalOpenIssues,
     ...(openIssuesSummary.length > 0 ? { openIssuesSummary } : {}),
     ...(nextStepPrompt ? { nextStepPrompt } : {}),
     humanNotes: cloneJson(options.existingHumanNotes || project.previewQa?.humanNotes || []),

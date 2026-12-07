@@ -78,6 +78,7 @@ import {
   getMediaAssetFilePath,
 } from './server/imageGen';
 import { analyzeAndPlanProject, buildDeterministicShotPlan, runScriptResearch } from './server/research';
+import { dictateFeedbackAudio, runProjectAudioQa } from './server/transcribe';
 import { analyzeStyleBibleFromUpload, createDefaultStyleBible } from './server/styleBible';
 import { createDefaultArtDirectionLock, deriveEnvironmentBlueprints } from './src/engine/scriptAnalysis';
 import {
@@ -750,6 +751,7 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         proj.shotPlan.totalFrames = mixResult.timing.frames;
         proj.render.totalFrames = mixResult.timing.frames;
       }
+      await runProjectAudioQa(proj).catch(() => undefined);
       await saveProject(proj);
       res.json(proj);
     } catch (err) {
@@ -786,10 +788,26 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         proj.shotPlan.totalFrames = timing.frames;
         proj.render.totalFrames = timing.frames;
       }
+      await runProjectAudioQa(proj, { force: true }).catch(() => undefined);
       await saveProject(proj);
       res.json(proj);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Stage 3d: Word-by-word Audio QA against script via Gemini 3.5 Transcribe
+  app.post('/api/projects/:id/audio/qa', async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+      const { force } = (req.body || {}) as { force?: boolean };
+      const { audioQa } = await runProjectAudioQa(proj, { force: Boolean(force) });
+      await saveProject(proj);
+      res.json({ project: proj, audioQa });
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -1850,6 +1868,39 @@ export function createStudioApp(options?: { port?: number; portRef?: { current: 
         noteRecord: result.noteRecord,
         fixturePath: result.fixturePath,
       });
+    } catch (err) {
+      res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Spoken Voice Feedback dictation for "Tell me what is wrong"
+  app.post('/api/projects/:id/preview-qa/dictate', upload.single('audio'), async (req, res) => {
+    try {
+      const id = paramId(req);
+      const proj = await getProject(id);
+      if (!proj) return res.status(404).json({ error: 'Project not found' });
+
+      let audioBuffer: Buffer | null = req.file?.buffer || null;
+      let mimeType = req.file?.mimetype || 'audio/webm';
+      if (!audioBuffer) {
+        const body = (req.body || {}) as { audioBase64?: string; mimeType?: string };
+        if (typeof body.audioBase64 === 'string' && body.audioBase64.trim()) {
+          const cleanB64 = body.audioBase64.replace(/^data:[^;]+;base64,/, '').trim();
+          audioBuffer = Buffer.from(cleanB64, 'base64');
+          if (body.mimeType) mimeType = body.mimeType;
+        }
+      }
+      if (!audioBuffer || audioBuffer.byteLength === 0) {
+        return res.status(400).json({ error: 'No recorded audio provided for voice dictation.' });
+      }
+
+      const result = await dictateFeedbackAudio({
+        audioBuffer,
+        mimeType,
+        project: proj,
+      });
+      await saveProject(proj);
+      res.json({ project: proj, ...result });
     } catch (err) {
       res.status(httpStatusForError(err)).json({ error: err instanceof Error ? err.message : String(err) });
     }
