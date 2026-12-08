@@ -4,8 +4,178 @@ import type {
   ProceduralPartRole,
   ProceduralPartShape,
   ProceduralPartSpec,
+  SceneObjectKind,
+  SceneObjectPlacement,
 } from '../shared/types';
 import { normalizeModelBottomCenter } from './procedural3d';
+
+export type PropSizeCategory = 'landmark' | 'building' | 'vehicle' | 'small_prop';
+export type BuiltinPreferredKind = 'eiffel_tower' | 'train' | 'hotel_facade';
+
+const LANDMARK_NAME_RE =
+  /\b(eiffel|tower|lighthouse|statue|monument|obelisk|arch|triomphe|cathedral|spire|windmill|clock\s*tower|water\s*tower|pyramid|pagoda|colossus|landmark|skyscraper|minaret)\b/i;
+
+const BUILTIN_LANDMARK_SET = new Set<SceneObjectKind>([
+  'eiffel_tower',
+  'historic_building',
+  'hotel_facade',
+  'gas_station',
+]);
+
+export function resolveBuiltinSceneObjectKind(
+  name: string,
+  description?: string
+): BuiltinPreferredKind | null {
+  const cleanName = String(name || '').replace(/_/g, ' ').trim();
+  const combined = `${cleanName} ${String(description || '').replace(/_/g, ' ')}`.trim();
+  if (!combined) return null;
+  if (/\beiffel(?:\s+tower)?\b/i.test(combined)) {
+    return 'eiffel_tower';
+  }
+  if (/\b(steam\s+locomotive|locomotive|steam\s+train|passenger\s+train|freight\s+train|train\s+engine|train\s+car|caboose|train)\b/i.test(cleanName || combined)) {
+    if (!/\b(toy|miniature|ticket|bench|platform|sign|bag|station)\b/i.test(cleanName)) {
+      return 'train';
+    }
+  }
+  if (/\b(hotel(?:\s+facade)?|grand\s+hotel)\b/i.test(cleanName || combined)) {
+    if (!/\b(key|bell|luggage|cart|sign|desk|bed|chair)\b/i.test(cleanName)) {
+      return 'hotel_facade';
+    }
+  }
+  return null;
+}
+
+export function classifyPropSizeCategory(
+  spec: Pick<ProceduralModelSpec, 'name' | 'category' | 'description'>
+): PropSizeCategory {
+  const text = `${spec.name || ''} ${spec.description || ''}`;
+  if (spec.category === 'vehicle') return 'vehicle';
+  if (spec.category === 'structure' || spec.category === 'foliage') {
+    return LANDMARK_NAME_RE.test(text) ? 'landmark' : 'building';
+  }
+  if (LANDMARK_NAME_RE.test(text) && !/\b(miniature|toy|model|keychain|figurine|souvenir)\b/i.test(text)) {
+    return 'landmark';
+  }
+  return 'small_prop';
+}
+
+export function isLandmarkSceneObject(
+  obj: Pick<SceneObjectPlacement, 'kind' | 'label' | 'modelSpec'>
+): boolean {
+  if (BUILTIN_LANDMARK_SET.has(obj.kind)) return true;
+  if ((obj.kind === 'generated_prop' || obj.kind === 'custom_3d') && obj.modelSpec) {
+    if ((obj.modelSpec.boundsHeight ?? 0) >= 10) return true;
+    return classifyPropSizeCategory(obj.modelSpec) === 'landmark';
+  }
+  if ((obj.kind === 'generated_prop' || obj.kind === 'custom_3d') && obj.label) {
+    return LANDMARK_NAME_RE.test(obj.label);
+  }
+  return false;
+}
+
+const CATEGORY_HEIGHT_BOUNDS: Record<
+  PropSizeCategory,
+  { minH: number; maxH: number; maxHalfXZ: number }
+> = {
+  landmark: { minH: 14.0, maxH: 22.0, maxHalfXZ: 5.5 },
+  building: { minH: 2.5, maxH: 7.5, maxHalfXZ: 4.5 },
+  vehicle: { minH: 1.4, maxH: 2.8, maxHalfXZ: 3.8 },
+  small_prop: { minH: 0.35, maxH: 1.35, maxHalfXZ: 1.2 },
+};
+
+export function normalizeGeneratedPropDimensions(
+  spec: ProceduralModelSpec,
+  opts?: { maxParts?: number; minParts?: number }
+): ProceduralModelSpec {
+  const maxParts = opts?.maxParts ?? ((spec.parts?.length ?? 0) > 12 ? 60 : 12);
+  const minParts = opts?.minParts ?? 1;
+  let current = normalizeModelBottomCenter(spec, { maxParts, minParts });
+
+  const sizeCat = classifyPropSizeCategory(current);
+  const bounds =
+    sizeCat === 'small_prop' && current.category === 'furniture'
+      ? { minH: 0.7, maxH: 1.8, maxHalfXZ: 1.6 }
+      : current.category === 'foliage' && sizeCat === 'building'
+        ? { minH: 1.8, maxH: 5.5, maxHalfXZ: 2.6 }
+        : CATEGORY_HEIGHT_BOUNDS[sizeCat];
+
+  const r3 = (v: number) => Number(v.toFixed(3));
+  const clampDim = (v: number) =>
+    Math.max(MIN_GENERATED_PROP_DIM, Math.min(MAX_GENERATED_PROP_DIM, r3(v)));
+
+  for (let iter = 0; iter < 5; iter++) {
+    const curH = Math.max(0.05, current.boundsHeight || 0.4);
+    let k = 1;
+    if (curH < bounds.minH) k = bounds.minH / curH;
+    else if (curH > bounds.maxH) k = bounds.maxH / curH;
+
+    const maxHalf = Math.max(current.boundsHalfW || 0.28, current.boundsHalfD || 0.28);
+    if (maxHalf * k > bounds.maxHalfXZ) {
+      k = Math.min(k, Math.max(0.05, bounds.maxHalfXZ / maxHalf));
+    }
+
+    if (Math.abs(k - 1) <= 0.005) {
+      return current;
+    }
+
+    const scaledParts: ProceduralPartSpec[] = current.parts.map((p) => {
+      const nextPos: [number, number, number] = [
+        r3(p.position[0] * k),
+        r3(p.position[1] * k),
+        r3(p.position[2] * k),
+      ];
+      let nextDims = p.dims;
+      if (p.dims) {
+        if (p.shape === 'torus') {
+          nextDims = [
+            clampDim(p.dims[0] * k),
+            clampDim(p.dims[1] * k),
+            p.dims[2],
+          ];
+        } else {
+          nextDims = [
+            clampDim(p.dims[0] * k),
+            clampDim(p.dims[1] * k),
+            clampDim(p.dims[2] * k),
+          ];
+        }
+      }
+      const nextLathe = p.latheProfile
+        ? p.latheProfile.map(([rad, yy]): [number, number] => [r3(rad * k), r3(yy * k)])
+        : undefined;
+      const nextExtrude = p.extrudeShape
+        ? p.extrudeShape.map(([ex, ey]): [number, number] => [r3(ex * k), r3(ey * k)])
+        : undefined;
+      const nextTube = p.tubePoints
+        ? p.tubePoints.map(([tx, ty, tz]): [number, number, number] => [r3(tx * k), r3(ty * k), r3(tz * k)])
+        : undefined;
+      const nextBevel =
+        p.bevel !== undefined
+          ? Math.max(0.002, Math.min(0.3, r3(p.bevel * k)))
+          : undefined;
+
+      return {
+        ...p,
+        position: nextPos,
+        ...(nextDims ? { dims: nextDims } : {}),
+        ...(nextLathe ? { latheProfile: nextLathe } : {}),
+        ...(nextExtrude ? { extrudeShape: nextExtrude } : {}),
+        ...(nextTube ? { tubePoints: nextTube } : {}),
+        ...(nextBevel !== undefined ? { bevel: nextBevel } : {}),
+      };
+    });
+
+    current = normalizeModelBottomCenter(
+      {
+        ...current,
+        parts: scaledParts,
+      },
+      { maxParts, minParts }
+    );
+  }
+
+  return current;
+}
 
 export const MAX_GENERATED_PROP_PRIMITIVES = 60;
 export const MAX_GENERATED_PROP_JSON_BYTES = 48 * 1024;
@@ -426,18 +596,56 @@ export function validateGeneratedPropJson(
 
     let dims: [number, number, number] | undefined;
     if (p.dims !== undefined) {
-      const d = parseFiniteVec3(
-        p.dims,
-        `${pLabel}.dims`,
-        [
-          [MIN_GENERATED_PROP_DIM, MAX_GENERATED_PROP_DIM],
-          [MIN_GENERATED_PROP_DIM, MAX_GENERATED_PROP_DIM],
-          [MIN_GENERATED_PROP_DIM, MAX_GENERATED_PROP_DIM],
-        ],
-        errors
-      );
-      if (!d) continue;
-      dims = d;
+      if ((shape === 'cone' || shape === 'cylinder') && Array.isArray(p.dims) && p.dims.length === 2) {
+        const [rRaw, hRaw] = p.dims;
+        if (
+          typeof rRaw !== 'number' ||
+          !Number.isFinite(rRaw) ||
+          typeof hRaw !== 'number' ||
+          !Number.isFinite(hRaw)
+        ) {
+          errors.push(`${pLabel}.dims: 2-number dims for ${shape} must be finite numbers [radius, height].`);
+          continue;
+        }
+        if (
+          rRaw < MIN_GENERATED_PROP_DIM ||
+          rRaw > MAX_GENERATED_PROP_DIM ||
+          hRaw < MIN_GENERATED_PROP_DIM ||
+          hRaw > MAX_GENERATED_PROP_DIM
+        ) {
+          errors.push(
+            `${pLabel}.dims: 2-number dims [${rRaw}, ${hRaw}] out of bounds [${MIN_GENERATED_PROP_DIM}, ${MAX_GENERATED_PROP_DIM}].`
+          );
+          continue;
+        }
+        dims = [rRaw, hRaw, rRaw];
+      } else if (shape === 'torus') {
+        const d = parseFiniteVec3(
+          p.dims,
+          `${pLabel}.dims`,
+          [
+            [MIN_GENERATED_PROP_DIM, MAX_GENERATED_PROP_DIM],
+            [MIN_GENERATED_PROP_DIM, MAX_GENERATED_PROP_DIM],
+            [4, 64],
+          ],
+          errors
+        );
+        if (!d) continue;
+        dims = d;
+      } else {
+        const d = parseFiniteVec3(
+          p.dims,
+          `${pLabel}.dims`,
+          [
+            [MIN_GENERATED_PROP_DIM, MAX_GENERATED_PROP_DIM],
+            [MIN_GENERATED_PROP_DIM, MAX_GENERATED_PROP_DIM],
+            [MIN_GENERATED_PROP_DIM, MAX_GENERATED_PROP_DIM],
+          ],
+          errors
+        );
+        if (!d) continue;
+        dims = d;
+      }
     } else if (shape !== 'lathe' && shape !== 'tube') {
       dims = [0.6, 0.6, 0.6];
     }
@@ -536,7 +744,7 @@ export function validateGeneratedPropJson(
     };
   }
 
-  const normalized = normalizeModelBottomCenter(
+  const normalized = normalizeGeneratedPropDimensions(
     {
       id,
       name: rawName,

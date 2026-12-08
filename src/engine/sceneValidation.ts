@@ -17,14 +17,16 @@ import {
   computeScreenBoxOverlapFraction,
   enforceShotCameraFraming,
   getActorWorldHeight,
+  measureShotHorizonAndWall,
   projectActorScreenBox,
   projectSceneObjectScreenBox,
   resolveStoryShotType,
   type Vec3,
 } from './cameraDirector';
 import { buildHistoricMarchCrowds } from './crowdSystem';
+import { isLandmarkSceneObject, resolveBuiltinSceneObjectKind } from './generatedPropSchema';
 import { getBiomeStageAnchor, sanitizeActorPosition, sanitizeShotSpec } from './sceneSanitizer';
-import { placeObjectCollisionFree } from './worldModules';
+import { extractSceneObjectObstacles, placeObjectCollisionFree } from './worldModules';
 import { groundAt } from './terrain';
 import { synthesizeProceduralModel } from './procedural3d';
 
@@ -980,89 +982,123 @@ export function resolveSceneObjectsForShotFraming(
     }
   }
 
-  // Item 5: Keep landmarks (eiffel_tower, historic_building, hotel_facade, gas_station) >= 2.5m sideways from primary actor's head line
-  if (primary) {
-    const sampleCamAt = (t: number): [number, number] => {
+  // Item 5: Keep landmarks (built-in or landmark generated_prop) >= 18m from camera and >= 3m sideways from primary actor's head line
+  if (primary || objs.some((o) => isLandmarkSceneObject(o))) {
+    const sampleCamAt = (t: number): Vec3 => {
       const s = shot.camStartPos || [0, 2, 16];
       const e = shot.camEndPos || s;
       if (shot.camVia) {
         const omt = 1 - t;
         return [
           omt * omt * s[0] + 2 * omt * t * shot.camVia[0] + t * t * e[0],
+          omt * omt * s[1] + 2 * omt * t * shot.camVia[1] + t * t * e[1],
           omt * omt * s[2] + 2 * omt * t * shot.camVia[2] + t * t * e[2],
         ];
       }
-      return [s[0] + (e[0] - s[0]) * t, s[2] + (e[2] - s[2]) * t];
+      return [
+        s[0] + (e[0] - s[0]) * t,
+        s[1] + (e[1] - s[1]) * t,
+        s[2] + (e[2] - s[2]) * t,
+      ];
     };
-    const sampleActorAt = (t: number): [number, number] => [
-      primary.x + ((primary.moveToX ?? primary.x) - primary.x) * t,
-      primary.z + ((primary.moveToZ ?? primary.z) - primary.z) * t,
-    ];
+    const sampleActorAt = (t: number): [number, number] =>
+      primary
+        ? [
+            primary.x + ((primary.moveToX ?? primary.x) - primary.x) * t,
+            primary.z + ((primary.moveToZ ?? primary.z) - primary.z) * t,
+          ]
+        : [shot.camStartLook?.[0] ?? 0, shot.camStartLook?.[2] ?? 0];
     const minSidewaysClearance = (lx: number, lz: number): number => {
+      if (!primary) return Infinity;
       let minSide = Infinity;
       for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-        const { along, sideways } = computeLandmarkHeadLineOffset([lx, lz], sampleActorAt(t), sampleCamAt(t));
+        const cam = sampleCamAt(t);
+        const { along, sideways } = computeLandmarkHeadLineOffset([lx, lz], sampleActorAt(t), [cam[0], cam[2]]);
         if (along > 0) {
           minSide = Math.min(minSide, Math.abs(sideways));
         }
       }
       return minSide;
     };
+    const minCameraDistance = (lx: number, lz: number): number => {
+      let minD = Infinity;
+      for (const t of [0, 0.5, 1]) {
+        const cam = sampleCamAt(t);
+        minD = Math.min(minD, Math.hypot(lx - cam[0], lz - cam[2]));
+      }
+      return minD;
+    };
+
+    const sCam = sampleCamAt(0.5);
+    const sLook = shot.camStartLook || [0, 1.2, 0];
+    const fdx = sLook[0] - sCam[0];
+    const fdz = sLook[2] - sCam[2];
+    const fLen = Math.hypot(fdx, fdz) || 1;
+    const fx = fdx / fLen;
+    const fz = fdz / fLen;
 
     for (const o of objs) {
-      if (!LANDMARK_OBJECT_KINDS.has(o.kind)) continue;
-      const curMin = minSidewaysClearance(o.x, o.z);
-      if (curMin >= 2.6) continue;
+      if (!isLandmarkSceneObject(o)) continue;
+      const curMinSide = minSidewaysClearance(o.x, o.z);
+      const curMinCam = minCameraDistance(o.x, o.z);
+      if (curMinSide >= 3.05 && curMinCam >= 18.0) continue;
 
       const corridorMaxX =
         o.kind === 'eiffel_tower' && biome === 'historic_street'
           ? 6.4
           : biome === 'historic_street'
-          ? 9.2
-          : 16.0;
-      const candidates: Array<{ x: number; z: number; minSide: number; penalty: number }> = [];
+            ? 8.5
+            : 16.0;
+      const zDepths =
+        curMinCam >= 18.0
+          ? [o.z]
+          : [
+              o.z,
+              Number((sCam[2] + fz * 20).toFixed(2)),
+              Number((sCam[2] + fz * 26).toFixed(2)),
+              Number((sCam[2] + fz * 34).toFixed(2)),
+              o.z - 12,
+              o.z - 22,
+            ];
+
+      const candidates: Array<{ x: number; z: number; minSide: number; minCam: number; penalty: number }> = [];
       const maxSteps = Math.floor(corridorMaxX * 2);
-      for (let step = 6; step <= maxSteps; step++) {
-        const mag = step * 0.5;
-        for (const sgn of [1, -1]) {
-          const cx = Number((sgn * mag).toFixed(2));
-          if (Math.abs(cx) > corridorMaxX) continue;
-          const minSide = minSidewaysClearance(cx, o.z);
-          candidates.push({
-            x: cx,
-            z: o.z,
-            minSide,
-            penalty: Math.abs(cx - o.x) * 0.15 + Math.abs(cx) * 0.05,
-          });
-        }
-      }
-      // Fallback: also allow shifting deeper in Z if horizontal corridor doesn't give >= 2.8m across sweeps
-      if (!candidates.some((c) => c.minSide >= 2.8)) {
-        for (const dz of [-12, -22, 10]) {
-          const cz = o.z + dz;
+      for (const cz of zDepths) {
+        for (let step = 6; step <= maxSteps; step++) {
+          const mag = step * 0.5;
           for (const sgn of [1, -1]) {
-            const cx = Number((sgn * corridorMaxX).toFixed(2));
+            const cx = Number((sgn * mag).toFixed(2));
+            if (Math.abs(cx) > corridorMaxX) continue;
             const minSide = minSidewaysClearance(cx, cz);
+            const minCam = minCameraDistance(cx, cz);
             candidates.push({
               x: cx,
               z: cz,
               minSide,
-              penalty: 5 + Math.abs(dz) * 0.1,
+              minCam,
+              penalty: Math.abs(cx - o.x) * 0.15 + Math.abs(cx) * 0.05 + Math.abs(cz - o.z) * 0.04,
             });
           }
         }
       }
 
-      const passing = candidates.filter((c) => c.minSide >= 2.8);
+      const passing = candidates.filter((c) => c.minSide >= 3.05 && c.minCam >= 18.0);
       if (passing.length > 0) {
         passing.sort((a, b) => a.penalty - b.penalty);
         o.x = passing[0].x;
         o.z = passing[0].z;
-      } else if (candidates.length > 0) {
-        candidates.sort((a, b) => b.minSide - a.minSide || a.penalty - b.penalty);
-        if (candidates[0].minSide > curMin) {
-          o.x = candidates[0].x;
-          o.z = candidates[0].z;
+      } else {
+        const sidePassing = candidates.filter((c) => c.minSide >= 3.05);
+        if (sidePassing.length > 0) {
+          sidePassing.sort((a, b) => b.minCam - a.minCam || a.penalty - b.penalty);
+          o.x = sidePassing[0].x;
+          o.z = sidePassing[0].z;
+        } else if (candidates.length > 0) {
+          candidates.sort((a, b) => b.minSide - a.minSide || b.minCam - a.minCam);
+          if (candidates[0].minSide > curMinSide || candidates[0].minCam > curMinCam) {
+            o.x = candidates[0].x;
+            o.z = candidates[0].z;
+          }
         }
       }
     }
@@ -1123,6 +1159,265 @@ export function resolveSceneObjectsForShotFraming(
     actors,
     sceneObjects: objs,
   };
+}
+
+/**
+ * Places a generated or built-in prop into a shot safely:
+ * - Landmarks are placed >= 18m from camera and >= 3m to the side of the primary actor's head line.
+ * - No placed prop may cause FACE_HIDDEN, OBJECT_OCCLUDES_ACTOR, or WALL_DOMINATES_FRAME.
+ */
+export function placePropInShotSafely(
+  candidate: SceneObjectPlacement,
+  shot: ShotSpec,
+  existingObjects: ReadonlyArray<SceneObjectPlacement>,
+  biome: EnvironmentBiome,
+  characters: ReadonlyArray<CharacterDef> = []
+): SceneObjectPlacement {
+  const terrP = shot.terrainProgress ?? 0;
+  const aspect = 9 / 16;
+  const charById = new Map(characters.map((c) => [c.id, c]));
+  const primary =
+    (shot.actors || []).find(
+      (a) => a.characterId === shot.speakerId || a.characterId === shot.followActorId
+    ) || shot.actors?.[0];
+
+  const isLandmark = isLandmarkSceneObject(candidate);
+  const obs = extractSceneObjectObstacles([candidate])[0];
+  const isLarge =
+    isLandmark ||
+    (obs ? obs.height >= 1.8 || Math.max(obs.halfW, obs.halfD) >= 1.0 : false);
+
+  const sampleCamAt = (t: number): { pos: Vec3; look: Vec3; fov: number } => {
+    const sPos = shot.camStartPos || [0, 1.5, 16];
+    const ePos = shot.camEndPos || sPos;
+    const sLook = shot.camStartLook || [0, 1.2, 0];
+    const eLook = shot.camEndLook || sLook;
+    const sFov = shot.fovStart || 40;
+    const eFov = shot.fovEnd || sFov;
+    return {
+      pos: [
+        sPos[0] + (ePos[0] - sPos[0]) * t,
+        sPos[1] + (ePos[1] - sPos[1]) * t,
+        sPos[2] + (ePos[2] - sPos[2]) * t,
+      ],
+      look: [
+        sLook[0] + (eLook[0] - sLook[0]) * t,
+        sLook[1] + (eLook[1] - sLook[1]) * t,
+        sLook[2] + (eLook[2] - sLook[2]) * t,
+      ],
+      fov: sFov + (eFov - sFov) * t,
+    };
+  };
+
+  const midCam = sampleCamAt(0.5);
+  const fdx = midCam.look[0] - midCam.pos[0];
+  const fdz = midCam.look[2] - midCam.pos[2];
+  const fLen = Math.hypot(fdx, fdz) || 1;
+  const fx = fdx / fLen;
+  const fz = fdz / fLen;
+  const rx = -fz;
+  const rz = fx;
+
+  const anchorX = primary?.x ?? midCam.look[0] ?? 0;
+  const anchorZ = primary?.z ?? midCam.look[2] ?? 0;
+
+  const actorBlockers: SceneObjectPlacement[] = (shot.actors || []).map((a, aIdx) => ({
+    id: `__actor_blocker_${aIdx}`,
+    kind: 'crate' as SceneObjectKind,
+    x: a.x,
+    z: a.z,
+  }));
+
+  const corridorMaxX = biome === 'historic_street' ? 8.2 : biome === 'supermarket' ? 4.2 : 16;
+
+  const evaluateCandidate = (rawX: number, rawZ: number) => {
+    const clampedX = Math.max(-corridorMaxX, Math.min(corridorMaxX, rawX));
+    const clampedZ = Math.max(-52, Math.min(40, rawZ));
+    const draft: SceneObjectPlacement = {
+      ...candidate,
+      x: Number(clampedX.toFixed(2)),
+      z: Number(clampedZ.toFixed(2)),
+    };
+    const placed = isLandmark
+      ? {
+          ...draft,
+          y: draft.y ?? Number(groundAt(draft.x, draft.z, terrP, biome).toFixed(3)),
+        }
+      : placeObjectCollisionFree(
+          draft,
+          [...existingObjects, ...actorBlockers],
+          biome,
+          terrP
+        );
+    // Keep historic_street landmarks/large props inside avenue bounds after collision adjustment
+    if (biome === 'historic_street' && Math.abs(placed.x) > corridorMaxX) {
+      placed.x = Number((Math.sign(placed.x) * corridorMaxX).toFixed(2));
+      placed.y = Number(groundAt(placed.x, placed.z, terrP, biome).toFixed(3));
+    }
+
+    let minCamDist = Infinity;
+    let minSideways = Infinity;
+    let minAlong = Infinity;
+    let maxWallCov = 0;
+    let occludesPrimary = false;
+    let outOfViewCount = 0;
+
+    for (const t of [0, 0.5, 1]) {
+      const cam = sampleCamAt(t);
+      const camDist = Math.hypot(placed.x - cam.pos[0], placed.z - cam.pos[2]);
+      if (camDist < minCamDist) minCamDist = camDist;
+
+      const actX = primary ? primary.x + ((primary.moveToX ?? primary.x) - primary.x) * t : cam.look[0];
+      const actZ = primary ? primary.z + ((primary.moveToZ ?? primary.z) - primary.z) * t : cam.look[2];
+      const hl = computeLandmarkHeadLineOffset([placed.x, placed.z], [actX, actZ], [cam.pos[0], cam.pos[2]]);
+      if (hl.along < minAlong) minAlong = hl.along;
+      if (hl.along > 0 && Math.abs(hl.sideways) < minSideways) {
+        minSideways = Math.abs(hl.sideways);
+      }
+
+      const ogy = groundAt(placed.x, placed.z, terrP, biome);
+      const objBox = projectSceneObjectScreenBox({
+        id: placed.id || candidate.kind,
+        obj: placed,
+        groundY: ogy,
+        camPos: cam.pos,
+        camLook: cam.look,
+        fovDeg: cam.fov,
+        aspect,
+        rollDeg: 0,
+      });
+      if (!objBox.inFrame) outOfViewCount++;
+
+      if (primary) {
+        const ch = charById.get(primary.characterId);
+        const species = ch?.outfit?.species || 'human';
+        const pGy = groundAt(actX, actZ, terrP, biome);
+        const pHeight = getActorWorldHeight(species, primary.mode, ch?.outfit?.build, 1);
+        const pBox = projectActorScreenBox({
+          id: primary.characterId,
+          x: actX,
+          groundY: pGy,
+          z: actZ,
+          height: pHeight,
+          camPos: cam.pos,
+          camLook: cam.look,
+          fovDeg: cam.fov,
+          aspect,
+          rollDeg: 0,
+        });
+        if (objBox.inFrame && objBox.minDepth <= pBox.depth + 0.35) {
+          const faceBox = {
+            x0: pBox.x0 + (pBox.x1 - pBox.x0) * 0.2,
+            x1: pBox.x1 - (pBox.x1 - pBox.x0) * 0.2,
+            y0: pBox.y0,
+            y1: pBox.y0 + (pBox.y1 - pBox.y0) * 0.34,
+            inFrame: pBox.inFrame,
+          };
+          const bodyOv = computeScreenBoxOverlapFraction(objBox, pBox);
+          const faceOv = computeScreenBoxOverlapFraction(objBox, faceBox);
+          const centralBand = Math.min(objBox.x1, 0.65) > Math.max(objBox.x0, 0.35);
+          const intersects =
+            Math.min(objBox.x1, pBox.x1) > Math.max(objBox.x0, pBox.x0) &&
+            Math.min(objBox.y1, pBox.y1) > Math.max(objBox.y0, pBox.y0);
+          if (bodyOv > 0.12 || faceOv > 0.02 || (centralBand && intersects)) {
+            occludesPrimary = true;
+          }
+        }
+      }
+
+      const focusGroundY = groundAt(actX, actZ, terrP, biome);
+      const hw = measureShotHorizonAndWall({
+        camPos: cam.pos,
+        camLook: cam.look,
+        fovDeg: cam.fov,
+        aspect,
+        biome,
+        terrP,
+        focusGroundY,
+        sceneObjects: [...existingObjects, placed],
+      });
+      if (hw.wallCoverageFraction > maxWallCov) {
+        maxWallCov = hw.wallCoverageFraction;
+      }
+    }
+
+    const landmarkOk = !isLandmark || (minCamDist >= 18.2 && minAlong > 0 && minSideways >= 3.15);
+    const framingOk = !occludesPrimary && maxWallCov <= 0.38;
+    return {
+      placed,
+      valid: landmarkOk && framingOk,
+      landmarkOk,
+      framingOk,
+      occludesPrimary,
+      maxWallCov,
+      minCamDist,
+      minSideways,
+      outOfViewCount,
+    };
+  };
+
+  const rawCandidates: Array<[number, number]> = [];
+  if (isLandmark) {
+    const camDists = [20, 24, 30, 38, 46];
+    const sides = [3.6, -3.6, 4.8, -4.8, 6.2, -6.2, 7.8, -7.8];
+    for (const d of camDists) {
+      for (const s of sides) {
+        rawCandidates.push([
+          midCam.pos[0] + fx * d + rx * s,
+          midCam.pos[2] + fz * d + rz * s,
+        ]);
+      }
+    }
+  } else if (isLarge) {
+    const backs = [3.0, 6.0, 10.0, 15.0, 22.0, 30.0];
+    const sides = [2.8, -2.8, 3.8, -3.8, 5.2, -5.2, 6.8, -6.8];
+    for (const b of backs) {
+      for (const s of sides) {
+        rawCandidates.push([
+          anchorX + fx * b + rx * s,
+          anchorZ + fz * b + rz * s,
+        ]);
+      }
+    }
+  } else {
+    const sides = [1.4, -1.4, 2.0, -2.0, 2.8, -2.8, 3.6, -3.6];
+    const backs = [0.3, 1.2, 2.4, 4.0];
+    for (const b of backs) {
+      for (const s of sides) {
+        rawCandidates.push([
+          anchorX + fx * b + rx * s,
+          anchorZ + fz * b + rz * s,
+        ]);
+      }
+    }
+  }
+
+  let bestValid: ReturnType<typeof evaluateCandidate> | null = null;
+  let bestFallback: ReturnType<typeof evaluateCandidate> | null = null;
+
+  for (const [cx, cz] of rawCandidates) {
+    const res = evaluateCandidate(cx, cz);
+    if (res.valid) {
+      if (
+        !bestValid ||
+        res.outOfViewCount < bestValid.outOfViewCount ||
+        (res.outOfViewCount === bestValid.outOfViewCount && res.maxWallCov < bestValid.maxWallCov)
+      ) {
+        bestValid = res;
+        if (res.outOfViewCount === 0 && res.maxWallCov <= 0.30) break;
+      }
+    } else if (
+      !bestFallback ||
+      (res.landmarkOk && !bestFallback.landmarkOk) ||
+      (res.framingOk && !bestFallback.framingOk) ||
+      (!res.occludesPrimary && bestFallback.occludesPrimary) ||
+      res.maxWallCov < bestFallback.maxWallCov
+    ) {
+      bestFallback = res;
+    }
+  }
+
+  return (bestValid || bestFallback)?.placed ?? candidate;
 }
 
 function defaultSoldierOutfitForFaction(faction?: 'american' | 'british' | 'german' | 'neutral') {
@@ -1537,22 +1832,42 @@ export function repairShotWithVisualAnalysis(
     );
     if (!has) {
       if (customLabel) {
-        const modelSpec = synthesizeProceduralModel({
-          name: customLabel,
-          description: `${customLabel} for scene "${analysis.narration.slice(0, 80)}"`,
-        });
-        const sideOffset = customIdx % 2 === 0 ? -1.65 : 1.75;
-        customIdx++;
-        sceneObjects.push({
-          id: `${modelSpec.id}_${shot.index}_${customIdx}`,
-          kind: 'custom_3d',
-          label: customLabel,
-          modelId: modelSpec.id,
-          modelSpec,
-          x: Number((objAnchorX + sideOffset).toFixed(2)),
-          z: Number((objAnchorZ - 1.25).toFixed(2)),
-          scale: 1.0,
-        });
+        const builtinKind = resolveBuiltinSceneObjectKind(customLabel, analysis.narration);
+        if (builtinKind) {
+          customIdx++;
+          const placedBuiltin = placePropInShotSafely(
+            {
+              id: `${builtinKind}_${shot.index}_${customIdx}`,
+              kind: builtinKind,
+              label: customLabel,
+              x: objAnchorX + 3.6,
+              z: builtinKind === 'eiffel_tower' ? -42 : objAnchorZ - 18,
+              scale: builtinKind === 'train' ? 0.85 : builtinKind === 'hotel_facade' ? 0.9 : 1.0,
+            },
+            shot,
+            sceneObjects,
+            biome,
+            characters
+          );
+          sceneObjects.push(placedBuiltin);
+        } else {
+          const modelSpec = synthesizeProceduralModel({
+            name: customLabel,
+            description: `${customLabel} for scene "${analysis.narration.slice(0, 80)}"`,
+          });
+          const sideOffset = customIdx % 2 === 0 ? -1.65 : 1.75;
+          customIdx++;
+          sceneObjects.push({
+            id: `${modelSpec.id}_${shot.index}_${customIdx}`,
+            kind: 'custom_3d',
+            label: customLabel,
+            modelId: modelSpec.id,
+            modelSpec,
+            x: Number((objAnchorX + sideOffset).toFixed(2)),
+            z: Number((objAnchorZ - 1.25).toFixed(2)),
+            scale: 1.0,
+          });
+        }
       } else if (st === 'tent' && analysis.requiredVisuals.includes('structure:two_military_camps')) {
         sceneObjects.push(
           { id: `tent_l1_${shot.index}`, kind: 'tent', x: anchorX - 3.4, z: anchorZ - 3.6, scale: 0.95, rotY: 0.25, faction: 'american' },

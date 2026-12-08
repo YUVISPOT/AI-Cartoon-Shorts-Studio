@@ -15,6 +15,7 @@ import type {
   SceneObjectPlacement,
   ScriptAnalysis,
 } from '../shared/types';
+import { resolveBuiltinSceneObjectKind } from './generatedPropSchema';
 import { recommendBiomeFromScript } from './sceneValidation';
 import { synthesizeCustomEnvironment, synthesizeProceduralModel } from './procedural3d';
 import { buildProceduralVisualReferencePack, extractScriptFactCandidates } from './researchGrounding';
@@ -474,21 +475,23 @@ export function derivePropSpecs(
   ]);
 
   for (const kind of analysis.vehicles) {
-    const isBuiltin = builtinKinds.has(kind);
+    const builtinPreferred = resolveBuiltinSceneObjectKind(kind);
+    const resolvedKind = builtinPreferred || kind;
+    const isBuiltin = builtinKinds.has(resolvedKind);
     const label =
-      kind === 'car_sedan'
+      resolvedKind === 'car_sedan'
         ? '1990s Old Parked Sedan'
-        : kind === 'police_car'
+        : resolvedKind === 'police_car'
           ? '1994 Sheriff Patrol Cruiser'
-          : kind === 'warship'
+          : resolvedKind === 'warship'
             ? 'Historical Vessel'
-            : kind;
-    const kindStr = String(kind || 'vehicle');
+            : resolvedKind;
+    const kindStr = String(resolvedKind || 'vehicle');
     pushProp({
       id: `prop_${kindStr.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
       name: label,
       representation: '3d_object',
-      objectKind: (isBuiltin ? kind : 'custom_3d') as PropSpec['objectKind'],
+      objectKind: (isBuiltin ? resolvedKind : 'custom_3d') as PropSpec['objectKind'],
       eraNotes: research.vehicleNotes,
       visualDescription: `${analysis.eraLabel} 3D vehicle asset (${label}) rendered with crisp toon shading`,
       modelSpec: !isBuiltin
@@ -503,19 +506,21 @@ export function derivePropSpecs(
     });
   }
   for (const b of [...analysis.buildings, ...(analysis.structures || [])]) {
-    const isBuiltin = builtinKinds.has(b);
+    const builtinPreferred = resolveBuiltinSceneObjectKind(b);
+    const resolvedB = builtinPreferred || b;
+    const isBuiltin = builtinKinds.has(resolvedB);
     const label =
-      b === 'gas_station'
+      resolvedB === 'gas_station'
         ? '1994 Roadside Gas Station & Canopy'
-        : b === 'historic_building'
+        : resolvedB === 'historic_building'
           ? 'Historic Multi-Story Facade'
-          : b;
-    const bStr = String(b || 'building');
+          : resolvedB;
+    const bStr = String(resolvedB || 'building');
     pushProp({
       id: `prop_${bStr.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
       name: label,
       representation: '3d_object',
-      objectKind: (isBuiltin ? b : 'custom_3d') as PropSpec['objectKind'],
+      objectKind: (isBuiltin ? resolvedB : 'custom_3d') as PropSpec['objectKind'],
       eraNotes: research.architectureNotes,
       visualDescription: `${analysis.eraLabel} 3D architectural centerpiece (${label})`,
       modelSpec: !isBuiltin
@@ -555,21 +560,26 @@ export function derivePropSpecs(
   }
   for (const item of analysis.importantObjects || []) {
     const itemStr = String(item || 'prop');
-    const slug = itemStr.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'object';
+    const builtinPreferred = resolveBuiltinSceneObjectKind(itemStr);
+    const slug = (builtinPreferred || itemStr).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'object';
     pushProp({
       id: `prop_${slug}`,
-      name: itemStr,
+      name: builtinPreferred ? builtinPreferred : itemStr,
       representation: '3d_object',
-      objectKind: 'custom_3d',
+      objectKind: builtinPreferred || 'custom_3d',
       eraNotes: `${analysis.eraLabel} hero story prop`,
-      visualDescription: `${itemStr} composite 3D model harmonized to ${artLock?.artStyle || '2d_cartoon_storybook'} style`,
-      modelSpec: synthesizeProceduralModel({
-        id: `model_${slug}`,
-        name: itemStr,
-        description: `${itemStr} crafted in ${analysis.eraLabel} style`,
-        eraNotes: analysis.eraLabel,
-        artLock,
-      }),
+      visualDescription: builtinPreferred
+        ? `${analysis.eraLabel} built-in 3D asset (${builtinPreferred})`
+        : `${itemStr} composite 3D model harmonized to ${artLock?.artStyle || '2d_cartoon_storybook'} style`,
+      modelSpec: builtinPreferred
+        ? undefined
+        : synthesizeProceduralModel({
+            id: `model_${slug}`,
+            name: itemStr,
+            description: `${itemStr} crafted in ${analysis.eraLabel} style`,
+            eraNotes: analysis.eraLabel,
+            artLock,
+          }),
     });
   }
   return out;

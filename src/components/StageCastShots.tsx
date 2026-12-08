@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Box, Check, Eye, Image as ImageIcon, Loader2, Plus, RefreshCw, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
 import { CHARACTER_CATALOG } from '../engine/cast';
 import { resolveConsistentCharacterOutfit } from '../engine/characterAppearance';
+import { normalizeGeneratedPropDimensions } from '../engine/generatedPropSchema';
+import { placePropInShotSafely } from '../engine/sceneValidation';
 import { placeObjectCollisionFree } from '../engine/worldModules';
 import { api } from '../lib/api';
 import type {
@@ -982,28 +984,27 @@ export function StageCastShots({
                         onClick={() => {
                           const existing = activeShot.sceneObjects || [];
                           const anchor = activeShot.actors[0];
+                          const normalizedSpec = normalizeGeneratedPropDimensions(item.spec, {
+                            maxParts: item.spec.parts.length > 12 ? 60 : 12,
+                            minParts: 1,
+                          });
                           const candidate = {
-                            id: `${item.spec.id}_s${activeShot.index}_${existing.length}`,
+                            id: `${normalizedSpec.id}_s${activeShot.index}_${existing.length}`,
                             kind: 'generated_prop' as SceneObjectKind,
-                            label: item.spec.name,
-                            assetId: item.spec.id,
-                            modelId: item.spec.id,
-                            modelSpec: item.spec,
+                            label: normalizedSpec.name,
+                            assetId: normalizedSpec.id,
+                            modelId: normalizedSpec.id,
+                            modelSpec: normalizedSpec,
                             x: (anchor?.x ?? activeShot.camStartLook[0]) + 1.8,
                             z: (anchor?.z ?? activeShot.camStartLook[2]) - 1.2,
                             scale: 1,
                           };
-                          const actorBlockers = activeShot.actors.map((a, aIdx) => ({
-                            id: `__actor_blocker_${aIdx}`,
-                            kind: 'crate' as SceneObjectKind,
-                            x: a.x,
-                            z: a.z,
-                          }));
-                          const placed = placeObjectCollisionFree(
+                          const placed = placePropInShotSafely(
                             candidate,
-                            [...existing, ...actorBlockers],
-                            activeShot.environment,
-                            activeShot.terrainProgress ?? 0
+                            activeShot,
+                            existing,
+                            plan?.biome || activeShot.environment,
+                            plan?.characters || []
                           );
                           patchShot(selectedShotIdx, { sceneObjects: [...existing, placed] });
                         }}

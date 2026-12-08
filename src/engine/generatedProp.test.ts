@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fsSync from 'node:fs';
 import { describe, it } from 'node:test';
 import * as THREE from 'three';
 import { buildMyPlan } from '../../scripts/my-plan';
@@ -6,12 +7,15 @@ import type { ShotPlan } from '../shared/types';
 import { globalAssetLibrary } from './assetLibrary';
 import {
   buildDeclarativeEiffelTowerJson,
+  classifyPropSizeCategory,
   MAX_GENERATED_PROP_JSON_BYTES,
   MAX_GENERATED_PROP_PRIMITIVES,
+  resolveBuiltinSceneObjectKind,
   validateGeneratedPropJson,
 } from './generatedPropSchema';
 import { runLayerADeterministicChecks } from './previewQaLayerA';
 import { buildGeneratedPropGroup } from './propBuilder3d';
+import { placePropInShotSafely } from './sceneValidation';
 
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -224,6 +228,215 @@ describe('Declarative 3D Prop Schema, Three.js Builder & Preview QA Layer A', ()
       storyObjectIssues.length,
       0,
       `Expected zero MISSING_STORY_OBJECT / STORY_OBJECT_OUT_OF_FRAME issues for generated_prop Eiffel Tower, got: ${JSON.stringify(storyObjectIssues)}`
+    );
+  });
+
+  it('pads 2-number dims [radius, height] for cone and cylinder to [radius, height, radius]', () => {
+    const res = validateGeneratedPropJson({
+      name: 'Brass Bell',
+      category: 'prop',
+      description: 'Two-part bell using 2-number dims for cylinder and cone',
+      parts: [
+        { id: 'handle', role: 'secondary', shape: 'cylinder', position: [0, 0.45, 0], dims: [0.05, 0.3], colorHex: '#6b4226', materialClass: 'wood' },
+        { id: 'body', role: 'primary', shape: 'cone', position: [0, 0.2, 0], dims: [0.22, 0.4], colorHex: '#d4af37', materialClass: 'copper' },
+      ],
+    });
+    assert.equal(res.ok, true, res.errors.join('; '));
+    assert.ok(res.spec);
+    assert.equal(res.spec!.parts[0].dims?.length, 3);
+    assert.equal(res.spec!.parts[1].dims?.length, 3);
+    // Padded 3rd element equals first radius (proportionally scaled if category-normalized)
+    assert.equal(res.spec!.parts[0].dims![0], res.spec!.parts[0].dims![2]);
+    assert.equal(res.spec!.parts[1].dims![0], res.spec!.parts[1].dims![2]);
+
+    const group = buildGeneratedPropGroup(res.spec!, { addCreaseOutlines: true });
+    const box = new THREE.Box3().setFromObject(group);
+    assert.ok(box.max.y - box.min.y > 0.25);
+  });
+
+  it('normalizes generated prop bounding boxes to category-based heights (landmark, building, vehicle, small_prop)', () => {
+    const tinyLighthouse = validateGeneratedPropJson({
+      name: 'Coastal Lighthouse',
+      category: 'structure',
+      description: 'Harbor stone lighthouse monument',
+      parts: [
+        { id: 'shaft', role: 'primary', shape: 'cylinder', position: [0, 0.5, 0], dims: [0.2, 1.0, 0.25], colorHex: '#f1f5f9', materialClass: 'stone' },
+        { id: 'roof', role: 'secondary', shape: 'cone', position: [0, 1.1, 0], dims: [0.22, 0.2, 0.22], colorHex: '#b91c1c', materialClass: 'copper' },
+      ],
+    });
+    assert.equal(tinyLighthouse.ok, true, tinyLighthouse.errors.join('; '));
+    assert.equal(classifyPropSizeCategory(tinyLighthouse.spec!), 'landmark');
+    assert.ok(tinyLighthouse.spec!.boundsHeight >= 14 && tinyLighthouse.spec!.boundsHeight <= 22);
+
+    const giantStall = validateGeneratedPropJson({
+      name: 'Market Stall',
+      category: 'structure',
+      description: 'Wooden street stall',
+      parts: [
+        { id: 'base', role: 'primary', shape: 'box', position: [0, 7, 0], dims: [4, 14, 2], colorHex: '#7c5032', materialClass: 'wood' },
+        { id: 'roof', role: 'secondary', shape: 'box', position: [0, 14.5, 0], dims: [4.5, 1, 2.5], colorHex: '#b45309', materialClass: 'fabric' },
+      ],
+    });
+    assert.equal(giantStall.ok, true, giantStall.errors.join('; '));
+    assert.equal(classifyPropSizeCategory(giantStall.spec!), 'building');
+    assert.ok(giantStall.spec!.boundsHeight >= 2.5 && giantStall.spec!.boundsHeight <= 7.5);
+
+    const tinyCar = validateGeneratedPropJson({
+      name: 'Vintage Coupe',
+      category: 'vehicle',
+      description: 'Classic sedan',
+      parts: [
+        { id: 'body', role: 'primary', shape: 'box', position: [0, 0.1, 0], dims: [0.2, 0.15, 0.4], colorHex: '#1e3a8a', materialClass: 'iron' },
+        { id: 'cabin', role: 'secondary', shape: 'box', position: [0, 0.2, 0], dims: [0.16, 0.12, 0.2], colorHex: '#334155', materialClass: 'iron' },
+      ],
+    });
+    assert.equal(tinyCar.ok, true, tinyCar.errors.join('; '));
+    assert.equal(classifyPropSizeCategory(tinyCar.spec!), 'vehicle');
+    assert.ok(tinyCar.spec!.boundsHeight >= 1.4 && tinyCar.spec!.boundsHeight <= 2.8);
+
+    const giantKey = validateGeneratedPropJson({
+      name: 'Telegraph Key',
+      category: 'prop',
+      description: 'Handheld brass key',
+      parts: [
+        { id: 'plinth', role: 'primary', shape: 'box', position: [0, 3, 0], dims: [4, 6, 4], colorHex: '#6b4226', materialClass: 'wood' },
+        { id: 'arm', role: 'secondary', shape: 'box', position: [0, 7, 0], dims: [1, 2, 3], colorHex: '#d4af37', materialClass: 'copper' },
+      ],
+    });
+    assert.equal(giantKey.ok, true, giantKey.errors.join('; '));
+    assert.equal(classifyPropSizeCategory(giantKey.spec!), 'small_prop');
+    assert.ok(giantKey.spec!.boundsHeight >= 0.35 && giantKey.spec!.boundsHeight <= 1.35);
+
+    const keyGroup = buildGeneratedPropGroup(giantKey.spec!, { addCreaseOutlines: false });
+    const keyBox = new THREE.Box3().setFromObject(keyGroup);
+    const keyH = keyBox.max.y - keyBox.min.y;
+    assert.ok(keyH >= 0.34 && keyH <= 1.4, `Expected small_prop Three.js height in [0.35, 1.35], got ${keyH}`);
+  });
+
+  it('prefers built-in kinds (eiffel_tower, train, hotel_facade) before custom prop generation', () => {
+    assert.equal(resolveBuiltinSceneObjectKind('Eiffel Tower'), 'eiffel_tower');
+    assert.equal(resolveBuiltinSceneObjectKind('Steam Locomotive', '1920s train'), 'train');
+    assert.equal(resolveBuiltinSceneObjectKind('hotel_facade'), 'hotel_facade');
+    assert.equal(resolveBuiltinSceneObjectKind('Grand Hotel'), 'hotel_facade');
+    assert.equal(resolveBuiltinSceneObjectKind('Coastal Lighthouse'), null);
+    assert.equal(resolveBuiltinSceneObjectKind('Market Stall'), null);
+  });
+
+  it('regression: realEiffelPlan baseline matches score 0 / 25 errors / 21 warnings and clean shot 1 framing', () => {
+    const fixtureRaw = fsSync.readFileSync(
+      new URL('./fixtures/realEiffelPlan.json', import.meta.url),
+      'utf8'
+    );
+    const realPlan = JSON.parse(fixtureRaw) as ShotPlan;
+    assert.equal(realPlan.shots.length, 21);
+
+    const baselineReport = runLayerADeterministicChecks(realPlan);
+    assert.equal(baselineReport.score, 0);
+    assert.equal(baselineReport.errorCount, 25);
+    assert.equal(baselineReport.warningCount, 21);
+
+    const shot1BaselineIssues = baselineReport.issues.filter(
+      (i) => i.shotIndex === 0 && (i.code === 'FACE_HIDDEN' || i.code === 'WALL_DOMINATES_FRAME')
+    );
+    assert.equal(shot1BaselineIssues.length, 0);
+  });
+
+  it('regression: realEiffelPlan shot 1 has no FACE_HIDDEN or WALL_DOMINATES_FRAME after attaching normalized generated props', () => {
+    const fixtureRaw = fsSync.readFileSync(
+      new URL('./fixtures/realEiffelPlan.json', import.meta.url),
+      'utf8'
+    );
+    const realPlan = JSON.parse(fixtureRaw) as ShotPlan;
+
+    const lighthouseRes = validateGeneratedPropJson({
+      name: 'Harbor Lighthouse',
+      category: 'structure',
+      description: 'Tall beacon tower',
+      parts: [
+        { id: 'base', role: 'primary', shape: 'cylinder', position: [0, 1, 0], dims: [2, 2, 2.4], colorHex: '#7c7f85', materialClass: 'stone' },
+        { id: 'shaft', role: 'primary', shape: 'cylinder', position: [0, 8, 0], dims: [1.1, 12, 1.8], colorHex: '#f8fafc', materialClass: 'plaster' },
+        { id: 'roof', role: 'secondary', shape: 'cone', position: [0, 15, 0], dims: [1.3, 2], colorHex: '#b91c1c', materialClass: 'copper' },
+      ],
+    });
+    assert.equal(lighthouseRes.ok, true);
+    const lighthouseSpec = lighthouseRes.spec!;
+
+    const stallRes = validateGeneratedPropJson({
+      name: 'Street Newspaper Kiosk',
+      category: 'structure',
+      description: 'Wooden Parisian newsstand',
+      parts: [
+        { id: 'counter', role: 'primary', shape: 'box', position: [0, 0.5, 0], dims: [2.2, 1.0, 1.1], colorHex: '#6b4226', materialClass: 'wood' },
+        { id: 'canopy', role: 'secondary', shape: 'box', position: [0, 2.3, 0], dims: [2.4, 0.2, 1.3], colorHex: '#1e3a8a', materialClass: 'fabric' },
+      ],
+    });
+    assert.equal(stallRes.ok, true);
+    const stallSpec = stallRes.spec!;
+
+    const modifiedPlan = cloneJson(realPlan);
+    const shot1 = modifiedPlan.shots[0];
+    const placedLandmark = placePropInShotSafely(
+      {
+        id: 'genprop_lighthouse_s0',
+        kind: 'generated_prop',
+        label: 'Harbor Lighthouse',
+        assetId: lighthouseSpec.id,
+        modelId: lighthouseSpec.id,
+        modelSpec: lighthouseSpec,
+        x: 0,
+        z: 0,
+        scale: 1,
+      },
+      shot1,
+      shot1.sceneObjects || [],
+      modifiedPlan.biome,
+      modifiedPlan.characters || []
+    );
+
+    const cam0 = shot1.camStartPos;
+    const primary0 = shot1.actors[0];
+    const distFromCam = Math.hypot(placedLandmark.x - cam0[0], placedLandmark.z - cam0[2]);
+    assert.ok(distFromCam >= 18, `Expected landmark >= 18m from camera, got ${distFromCam.toFixed(2)}m`);
+    const sideDist = Math.abs(placedLandmark.x - primary0.x);
+    assert.ok(sideDist >= 3, `Expected landmark >= 3m sideways from primary actor, got ${sideDist.toFixed(2)}m`);
+
+    const placedStall = placePropInShotSafely(
+      {
+        id: 'genprop_kiosk_s0',
+        kind: 'generated_prop',
+        label: 'Street Newspaper Kiosk',
+        assetId: stallSpec.id,
+        modelId: stallSpec.id,
+        modelSpec: stallSpec,
+        x: 0,
+        z: 0,
+        scale: 1,
+      },
+      shot1,
+      [...(shot1.sceneObjects || []), placedLandmark],
+      modifiedPlan.biome,
+      modifiedPlan.characters || []
+    );
+
+    shot1.sceneObjects = [...(shot1.sceneObjects || []), placedLandmark, placedStall];
+    modifiedPlan.proceduralModels = [
+      ...(modifiedPlan.proceduralModels || []),
+      lighthouseSpec,
+      stallSpec,
+    ];
+
+    const postReport = runLayerADeterministicChecks(modifiedPlan);
+    const shot1PostBad = postReport.issues.filter(
+      (i) =>
+        i.shotIndex === 0 &&
+        (i.code === 'FACE_HIDDEN' ||
+          i.code === 'WALL_DOMINATES_FRAME' ||
+          i.code === 'LANDMARK_BLOCKS_ACTOR_HEAD')
+    );
+    assert.equal(
+      shot1PostBad.length,
+      0,
+      `Expected zero FACE_HIDDEN / WALL_DOMINATES_FRAME / LANDMARK_BLOCKS_ACTOR_HEAD in shot 1, got: ${JSON.stringify(shot1PostBad)}`
     );
   });
 });

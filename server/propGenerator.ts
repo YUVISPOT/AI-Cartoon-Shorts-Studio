@@ -11,11 +11,14 @@ import {
 import { globalAssetLibrary } from '../src/engine/assetLibrary';
 import {
   buildDeclarativeEiffelTowerJson,
+  type BuiltinPreferredKind,
   MAX_GENERATED_PROP_PRIMITIVES,
+  normalizeGeneratedPropDimensions,
+  resolveBuiltinSceneObjectKind,
   validateGeneratedPropJson,
 } from '../src/engine/generatedPropSchema';
 import { harmonizeProceduralModel, styleSignatureFromLock, synthesizeProceduralModel } from '../src/engine/procedural3d';
-import { placeObjectCollisionFree } from '../src/engine/worldModules';
+import { placePropInShotSafely } from '../src/engine/sceneValidation';
 import type {
   ArtDirectionLock,
   ProceduralModelSpec,
@@ -51,7 +54,8 @@ export interface GeneratePropRequest {
 export interface GeneratePropResult {
   assetId: string;
   propSpec: PropSpec;
-  modelSpec: ProceduralModelSpec;
+  modelSpec?: ProceduralModelSpec;
+  builtinKind?: BuiltinPreferredKind;
   promptHash: string;
   cached: boolean;
   fallbackUsed: boolean;
@@ -149,6 +153,44 @@ export function buildDeclarativePropPrompt(params: {
     params.variantSeed && params.variantSeed > 0
       ? `Variation seed #${params.variantSeed}: create a distinct silhouette proportions/detail arrangement.`
       : '';
+
+  const lighthouseExample = JSON.stringify({
+    name: 'Coastal Lighthouse',
+    category: 'structure',
+    description: 'Tapered stone lighthouse tower with red gallery deck, glass lantern room, glowing beacon, and copper cupola.',
+    inkOutline: true,
+    interaction: 'focal',
+    parts: [
+      { id: 'plinth', role: 'primary', shape: 'cylinder', position: [0, 0.7, 0], dims: [2.6, 1.4, 3.0], colorHex: '#7c7f85', materialClass: 'stone' },
+      { id: 'tower_shaft', role: 'primary', shape: 'cylinder', position: [0, 7.2, 0], dims: [1.45, 11.6, 2.2], colorHex: '#f1f5f9', materialClass: 'plaster' },
+      { id: 'doorway', role: 'secondary', shape: 'rounded_box', position: [0, 1.05, 2.45], dims: [1.0, 2.1, 0.6], colorHex: '#5c3a21', materialClass: 'wood' },
+      { id: 'gallery_deck', role: 'secondary', shape: 'cylinder', position: [0, 13.22, 0], dims: [1.95, 0.44, 1.85], colorHex: '#b91c1c', materialClass: 'iron' },
+      { id: 'gallery_rail', role: 'accent', shape: 'torus', position: [0, 13.85, 0], rotation: [1.5708, 0, 0], dims: [1.85, 0.08, 16], colorHex: '#1f2937', materialClass: 'iron' },
+      { id: 'lantern_glass', role: 'secondary', shape: 'cylinder', position: [0, 14.24, 0], dims: [1.15, 1.6, 1.15], colorHex: '#bae6fd', materialClass: 'plaster' },
+      { id: 'beacon', role: 'accent', shape: 'sphere', position: [0, 14.24, 0], dims: [0.62, 0.62, 0.62], colorHex: '#fde047', materialClass: 'copper' },
+      { id: 'cupola_roof', role: 'secondary', shape: 'cone', position: [0, 15.94, 0], dims: [1.45, 1.8, 1.45], colorHex: '#b91c1c', materialClass: 'copper' },
+    ],
+  });
+
+  const marketStallExample = JSON.stringify({
+    name: 'Canvas Market Stall',
+    category: 'structure',
+    description: 'Wooden street market stall with counter, corner posts, sloped canvas awning, and produce crates.',
+    inkOutline: true,
+    interaction: 'none',
+    parts: [
+      { id: 'counter_base', role: 'primary', shape: 'rounded_box', position: [0, 0.45, 0], dims: [2.6, 0.9, 1.1], colorHex: '#7c5032', materialClass: 'wood' },
+      { id: 'counter_top', role: 'secondary', shape: 'box', position: [0, 0.95, 0], dims: [2.8, 0.1, 1.25], colorHex: '#9a6b48', materialClass: 'wood' },
+      { id: 'post_fl', role: 'secondary', shape: 'cylinder', position: [-1.25, 1.15, 0.48], dims: [0.06, 2.3, 0.06], colorHex: '#5c3a21', materialClass: 'wood' },
+      { id: 'post_fr', role: 'secondary', shape: 'cylinder', position: [1.25, 1.15, 0.48], dims: [0.06, 2.3, 0.06], colorHex: '#5c3a21', materialClass: 'wood' },
+      { id: 'post_bl', role: 'secondary', shape: 'cylinder', position: [-1.25, 1.15, -0.48], dims: [0.06, 2.3, 0.06], colorHex: '#5c3a21', materialClass: 'wood' },
+      { id: 'post_br', role: 'secondary', shape: 'cylinder', position: [1.25, 1.15, -0.48], dims: [0.06, 2.3, 0.06], colorHex: '#5c3a21', materialClass: 'wood' },
+      { id: 'awning', role: 'primary', shape: 'box', position: [0, 2.28, 0.08], rotation: [0.22, 0, 0], dims: [2.95, 0.08, 1.6], colorHex: '#c2410c', materialClass: 'fabric' },
+      { id: 'crate_left', role: 'accent', shape: 'rounded_box', position: [-0.65, 1.14, 0.1], dims: [0.55, 0.28, 0.45], colorHex: '#a16207', materialClass: 'wood' },
+      { id: 'produce_apples', role: 'accent', shape: 'sphere', position: [-0.65, 1.31, 0.1], dims: [0.16, 0.16, 0.16], colorHex: '#dc2626', materialClass: 'foliage' },
+    ],
+  });
+
   return [
     `Design a declarative 3D prop/landmark model in JSON for: "${params.name}".`,
     params.description ? `Description: ${params.description}.` : '',
@@ -157,8 +199,25 @@ export function buildDeclarativePropPrompt(params: {
     params.instruction ? `User direction: ${params.instruction}.` : '',
     paletteHint,
     variationHint,
-    `Rules: Return ONLY valid JSON matching the schema. Use 4 to ${MAX_GENERATED_PROP_PRIMITIVES} primitives using shapes: box, rounded_box, cylinder, cone, sphere, lathe (with latheProfile [radius, y] pairs), extrude (with extrudeShape [x, y] pairs), tube (with tubePoints [x, y, z] points), or torus.`,
-    'Do not emit any code, JavaScript, formulas, or executable strings. Ground the prop cleanly near y >= 0 centered near X=0, Z=0 with bounds within [-20, 20]. Include inkOutline: true for stylized cartoon silhouette readability.',
+    'Coordinate system and placement rules:',
+    '- position: [x, y, z] is the centre of the primitive (for example, a box with height H resting on the ground has position[1] = H / 2).',
+    '- y is up (+Y vertical axis).',
+    '- rotation: [rx, ry, rz] is in radians.',
+    '- The ground is y = 0. Ground the prop cleanly so its lowest point rests at y = 0 and it is centered near X = 0, Z = 0 within [-20, 20].',
+    '- Include inkOutline: true for stylized cartoon silhouette readability.',
+    'Shape dims specification (all dims arrays have 3 numbers):',
+    '- box / rounded_box: [width, height, depth]',
+    '- cylinder: [topRadius, height, bottomRadius]',
+    '- cone: [radius, height, radius]',
+    '- sphere: [radius, radius, radius]',
+    '- torus: [radius, tubeRadius, segments] (segments is an integer count such as 16)',
+    '- lathe: latheProfile of [radius, y] pairs; extrude: extrudeShape of [x, y] pairs with dims [depth, bevel, 1]; tube: tubePoints of [x, y, z] points with dims [radius, radialSegments, 0].',
+    `Rules: Return ONLY valid JSON matching the schema. Use 4 to ${MAX_GENERATED_PROP_PRIMITIVES} primitives.`,
+    'Do not emit any code, JavaScript, formulas, or executable strings.',
+    'Worked example 1 (landmark lighthouse):',
+    lighthouseExample,
+    'Worked example 2 (market stall):',
+    marketStallExample,
   ]
     .filter(Boolean)
     .join('\n');
@@ -224,8 +283,12 @@ function buildProceduralFallbackSpec(params: {
     });
     if (validated.ok && validated.spec) {
       const harmonized = params.artLock ? harmonizeProceduralModel(validated.spec, params.artLock) : validated.spec;
+      const normalized = normalizeGeneratedPropDimensions(harmonized, {
+        maxParts: harmonized.parts.length > 12 ? 60 : 12,
+        minParts: 1,
+      });
       return {
-        ...harmonized,
+        ...normalized,
         id: params.assetId,
         inkOutline: true,
         promptHash: params.promptHash,
@@ -244,8 +307,17 @@ function buildProceduralFallbackSpec(params: {
     eraNotes: params.eraNotes,
     artLock: params.artLock,
   });
+  const normalized = normalizeGeneratedPropDimensions(
+    {
+      ...synth,
+      id: params.assetId,
+      inkOutline: true,
+      parts: synth.parts.map((p) => ({ ...p, inkOutline: true })),
+    },
+    { maxParts: synth.parts.length > 12 ? 60 : 12, minParts: 1 }
+  );
   return {
-    ...synth,
+    ...normalized,
     id: params.assetId,
     inkOutline: true,
     promptHash: params.promptHash,
@@ -253,7 +325,6 @@ function buildProceduralFallbackSpec(params: {
     fallbackUsed: true,
     generatedAt: new Date().toISOString(),
     variantSeed: params.variantSeed,
-    parts: synth.parts.map((p) => ({ ...p, inkOutline: true })),
   };
 }
 
@@ -328,6 +399,44 @@ export async function generateDeclarativeProp(req: GeneratePropRequest): Promise
     styleSignature: styleSig,
     instruction: req.instruction,
   });
+
+  const budgetLimit = getProjectPropBudgetLimit(req.project, req.budgetLimit);
+  const currentUsed = Math.max(0, req.project?.geminiBudgets?.propGenCalls ?? 0);
+
+  // Item 2: Always prefer built-in scene object kinds (eiffel_tower, train, hotel_facade) before generating
+  const builtinKind = resolveBuiltinSceneObjectKind(cleanName, req.description);
+  if (builtinKind) {
+    const builtinAssetId = `builtin_${builtinKind}`;
+    const nowIso = new Date().toISOString();
+    const builtinPropSpec: PropSpec = {
+      id: builtinAssetId,
+      name: cleanName,
+      representation: '3d_object',
+      objectKind: builtinKind,
+      eraNotes: req.eraNotes || 'Built-in procedural 3D asset',
+      visualDescription: req.description || cleanName,
+      assetId: builtinAssetId,
+      accepted: true,
+      promptHash,
+      fallbackUsed: false,
+      sourceModel: 'builtin',
+      generatedAt: nowIso,
+    };
+    return {
+      assetId: builtinAssetId,
+      propSpec: builtinPropSpec,
+      builtinKind,
+      promptHash,
+      cached: false,
+      fallbackUsed: false,
+      budgetExceeded: false,
+      modelUsed: 'builtin',
+      budgetUsed: currentUsed,
+      budgetLimit,
+      reason: `Resolved to built-in 3D asset kind '${builtinKind}'.`,
+    };
+  }
+
   const assetId = `genprop_${slugifyName(cleanName)}_${promptHash.slice(0, 8)}`;
   const cacheDir = getPropsCacheDir(req.cacheDir);
   const cacheFile = path.join(cacheDir, `${promptHash}.json`);
@@ -335,8 +444,6 @@ export async function generateDeclarativeProp(req: GeneratePropRequest): Promise
   const hasApiKey = Boolean(sanitizeApiKey(process.env.GEMINI_API_KEY));
   const hasCallableClient = Boolean(req.aiClient || hasApiKey);
   const modelId = getPropModelId();
-  const budgetLimit = getProjectPropBudgetLimit(req.project, req.budgetLimit);
-  const currentUsed = Math.max(0, req.project?.geminiBudgets?.propGenCalls ?? 0);
 
   if (!req.forceRegenerate) {
     const cachedEntry = await readDiskCache(cacheFile);
@@ -480,39 +587,73 @@ export async function generateDeclarativeProp(req: GeneratePropRequest): Promise
     };
   }
 
-  const budgetUsedAfter = currentUsed + 1;
+  let callsMade = 0;
 
   try {
     const client: PropGeneratorAiClient = req.aiClient || getAiClient();
-    const response = await client.models.generateContent({
-      model: modelId,
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: DECLARATIVE_PROP_SCHEMA,
-      },
-    });
-    const parsed = parseJsonFromGeminiResponse<Record<string, unknown>>(response);
-    if (!parsed.data) {
-      throw new Error(`Model ${modelId} returned empty or unparseable JSON for prop "${cleanName}".`);
+    let validatedSpec: ProceduralModelSpec | null = null;
+    let lastValidationErrors: string[] = [];
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const attemptPrompt =
+        attempt === 0
+          ? prompt
+          : [
+              prompt,
+              '',
+              'Your previous JSON attempt failed validation with these errors:',
+              ...lastValidationErrors.map((e) => `- ${e}`),
+              'Fix every validation error listed above and return ONLY valid JSON matching the schema.',
+            ].join('\n');
+
+      callsMade++;
+      const response = await client.models.generateContent({
+        model: modelId,
+        contents: attemptPrompt,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: DECLARATIVE_PROP_SCHEMA,
+        },
+      });
+      const parsed = parseJsonFromGeminiResponse<Record<string, unknown>>(response);
+      if (!parsed.data) {
+        lastValidationErrors = [
+          `Model ${modelId} returned empty or unparseable JSON for prop "${cleanName}".`,
+        ];
+        continue;
+      }
+
+      const validated = validateGeneratedPropJson(parsed.data, {
+        idHint: assetId,
+        nameHint: cleanName,
+        eraNotesHint: req.eraNotes,
+      });
+      if (!validated.ok || !validated.spec) {
+        lastValidationErrors = validated.errors.length
+          ? validated.errors
+          : ['Unknown prop schema validation failure'];
+        continue;
+      }
+
+      validatedSpec = validated.spec;
+      break;
     }
 
-    const validated = validateGeneratedPropJson(parsed.data, {
-      idHint: assetId,
-      nameHint: cleanName,
-      eraNotesHint: req.eraNotes,
-    });
-    if (!validated.ok || !validated.spec) {
-      throw new Error(`Prop JSON validation failed: ${validated.errors.join('; ')}`);
+    if (!validatedSpec) {
+      throw new Error(`Prop JSON validation failed: ${lastValidationErrors.join('; ')}`);
     }
 
     const harmonized = req.artLock
-      ? harmonizeProceduralModel(validated.spec, req.artLock)
-      : validated.spec;
+      ? harmonizeProceduralModel(validatedSpec, req.artLock)
+      : validatedSpec;
+    const normalized = normalizeGeneratedPropDimensions(harmonized, {
+      maxParts: harmonized.parts.length > 12 ? 60 : 12,
+      minParts: 1,
+    });
     const nowIso = new Date().toISOString();
     const finalSpec: ProceduralModelSpec = {
-      ...harmonized,
+      ...normalized,
       id: assetId,
       promptHash,
       sourceModel: modelId,
@@ -561,10 +702,11 @@ export async function generateDeclarativeProp(req: GeneratePropRequest): Promise
       fallbackUsed: false,
       budgetExceeded: false,
       modelUsed: modelId,
-      budgetUsed: budgetUsedAfter,
+      budgetUsed: currentUsed + callsMade,
       budgetLimit,
     };
   } catch (err) {
+    const budgetUsedAfter = currentUsed + Math.max(1, callsMade);
     const reason = err instanceof Error ? err.message : String(err);
     const fallbackSpec = buildProceduralFallbackSpec({
       assetId,
@@ -629,12 +771,20 @@ export function applyGeneratedPropToProject(
   }
 ): Project {
   const existingProps = [...(project.propSpecs || [])];
+  const resolvedKind: SceneObjectKind = result.builtinKind || result.propSpec.objectKind || 'generated_prop';
+  const normalizedModelSpec = result.modelSpec
+    ? normalizeGeneratedPropDimensions(result.modelSpec, {
+        maxParts: result.modelSpec.parts.length > 12 ? 60 : 12,
+        minParts: 1,
+      })
+    : undefined;
+
   const targetId = opts?.existingPropId || result.propSpec.id;
   const matchIdx = existingProps.findIndex(
     (p) =>
       p.id === targetId ||
       p.assetId === result.assetId ||
-      p.modelSpec?.id === result.modelSpec.id ||
+      (normalizedModelSpec && p.modelSpec?.id === normalizedModelSpec.id) ||
       p.name.toLowerCase() === result.propSpec.name.toLowerCase()
   );
 
@@ -642,10 +792,13 @@ export function applyGeneratedPropToProject(
     ...(matchIdx >= 0 ? existingProps[matchIdx] : {}),
     ...result.propSpec,
     id: matchIdx >= 0 ? existingProps[matchIdx].id : result.propSpec.id,
-    objectKind: 'generated_prop',
+    objectKind: resolvedKind,
     assetId: result.assetId,
-    modelSpec: result.modelSpec,
+    ...(normalizedModelSpec ? { modelSpec: normalizedModelSpec } : {}),
   };
+  if (result.builtinKind) {
+    delete nextPropSpec.modelSpec;
+  }
   if (opts?.instruction?.trim()) {
     nextPropSpec.visualDescription = opts.instruction.trim();
   }
@@ -660,24 +813,36 @@ export function applyGeneratedPropToProject(
     const modelMap = new Map<string, ProceduralModelSpec>(
       (nextShotPlan.proceduralModels || []).map((m) => [m.id, m])
     );
-    modelMap.set(result.modelSpec.id, result.modelSpec);
+    if (normalizedModelSpec && resolvedKind === 'generated_prop') {
+      modelMap.set(normalizedModelSpec.id, normalizedModelSpec);
+    }
 
     const nameLower = nextPropSpec.name.toLowerCase();
     const shots = nextShotPlan.shots.map((shot, sIdx) => {
       let updatedObjects = (shot.sceneObjects || []).map((o) => {
         const matches =
           o.assetId === result.assetId ||
-          o.modelId === result.modelSpec.id ||
+          (normalizedModelSpec && o.modelId === normalizedModelSpec.id) ||
           o.modelSpec?.id === targetId ||
           o.modelId === targetId ||
+          (result.builtinKind && o.kind === result.builtinKind) ||
           (o.label && o.label.toLowerCase() === nameLower);
         if (!matches) return o;
+        if (result.builtinKind) {
+          const { modelId: _mId, modelSpec: _mSpec, ...rest } = o;
+          return {
+            ...rest,
+            kind: result.builtinKind as SceneObjectKind,
+            assetId: result.assetId,
+            label: nextPropSpec.name,
+          };
+        }
         return {
           ...o,
-          kind: 'generated_prop' as SceneObjectKind,
+          kind: resolvedKind,
           assetId: result.assetId,
-          modelId: result.modelSpec.id,
-          modelSpec: result.modelSpec,
+          modelId: normalizedModelSpec?.id,
+          modelSpec: normalizedModelSpec,
           label: nextPropSpec.name,
         };
       });
@@ -686,33 +851,39 @@ export function applyGeneratedPropToProject(
         const alreadyInShot = updatedObjects.some(
           (o) =>
             o.assetId === result.assetId ||
-            o.modelId === result.modelSpec.id ||
+            (normalizedModelSpec && o.modelId === normalizedModelSpec.id) ||
+            (result.builtinKind && o.kind === result.builtinKind) ||
             (o.label && o.label.toLowerCase() === nameLower)
         );
         if (!alreadyInShot) {
           const anchor = shot.actors[0];
-          const rawCandidate: SceneObjectPlacement = {
-            id: `${result.assetId}_s${shot.index}`,
-            kind: 'generated_prop',
-            label: nextPropSpec.name,
-            assetId: result.assetId,
-            modelId: result.modelSpec.id,
-            modelSpec: result.modelSpec,
-            x: (anchor?.x ?? shot.camStartLook[0]) + 1.8,
-            z: (anchor?.z ?? shot.camStartLook[2]) - 1.2,
-            scale: 1,
-          };
-          const actorBlockers = shot.actors.map((a, aIdx) => ({
-            id: `__actor_blocker_${aIdx}`,
-            kind: 'crate' as SceneObjectKind,
-            x: a.x,
-            z: a.z,
-          }));
-          const placed = placeObjectCollisionFree(
+          const rawCandidate: SceneObjectPlacement = result.builtinKind
+            ? {
+                id: `${result.assetId}_s${shot.index}`,
+                kind: result.builtinKind,
+                label: nextPropSpec.name,
+                assetId: result.assetId,
+                x: (anchor?.x ?? shot.camStartLook[0]) + 3.5,
+                z: (anchor?.z ?? shot.camStartLook[2]) - 14,
+                scale: 1,
+              }
+            : {
+                id: `${result.assetId}_s${shot.index}`,
+                kind: resolvedKind,
+                label: nextPropSpec.name,
+                assetId: result.assetId,
+                modelId: normalizedModelSpec?.id,
+                modelSpec: normalizedModelSpec,
+                x: (anchor?.x ?? shot.camStartLook[0]) + 1.8,
+                z: (anchor?.z ?? shot.camStartLook[2]) - 1.2,
+                scale: 1,
+              };
+          const placed = placePropInShotSafely(
             rawCandidate,
-            [...updatedObjects, ...actorBlockers],
-            shot.environment,
-            shot.terrainProgress ?? 0
+            shot,
+            updatedObjects,
+            nextShotPlan!.biome,
+            nextShotPlan!.characters || []
           );
           updatedObjects = [...updatedObjects, placed];
         }
