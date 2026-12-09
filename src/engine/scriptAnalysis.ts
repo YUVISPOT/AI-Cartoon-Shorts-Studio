@@ -195,6 +195,41 @@ export function analyzeScriptEntities(
     });
   }
 
+  // Extract explicit named Two-Word capitalized people when cast isn't already seeded
+  const PLACE_OR_THING_EXCLUDE = new Set([
+    'eiffel tower', 'united states', 'united kingdom', 'pig war', 'new york', 'san juan',
+    'auto produced', 'custom script', 'world war', 'grand hotel', 'scrap dealers',
+  ]);
+  const namedPersonRx = /\b([A-Z][a-z]{2,14}\s+[A-Z][a-z]{2,15})\b/g;
+  let nm: RegExpExecArray | null;
+  while ((nm = namedPersonRx.exec(script)) !== null && characters.length < 6) {
+    const fullName = nm[1].trim();
+    const normFull = fullName.toLowerCase();
+    if (PLACE_OR_THING_EXCLUDE.has(normFull)) continue;
+    if (/^(In|On|At|The|One|For|But|And|Then|When|While|Today|After|Before)\s/.test(fullName)) continue;
+    const slug = normFull.replace(/[^a-z0-9]+/g, '_');
+    const isConMan = /\bcon\s*man\b/i.test(lower) && characters.length === 0;
+    const isDealer = /\b(dealer|buyer|merchant|investor|victim)\b/i.test(lower);
+    const roleDesc = isConMan
+      ? 'Charismatic Con Man'
+      : isDealer
+        ? 'Scrap Dealer / Buyer'
+        : 'Key Character';
+    const wardrobeHint =
+      periodYear && periodYear < 1945
+        ? isConMan
+          ? `${periodYear} tailored grey wool suit, thin moustache, tan fedora hat`
+          : `${periodYear} period wool overcoat and brimmed hat`
+        : `${eraLabel} period attire`;
+    pushChar({
+      id: slug,
+      name: fullName,
+      role: roleDesc,
+      identityType: 'named',
+      eraDetails: `${fullName} — ${wardrobeHint}.`,
+    });
+  }
+
   // Crowd requirements (explicitly supporting 60-250+ coordinated 2D crowds)
   const crowdRequirements: CrowdRequirement[] = [];
   const hasSoldiersArmy = /\b(thousands of soldiers|soldiers marched|army|regiments?|battalions?|troops)\b/i.test(lower);
@@ -240,7 +275,8 @@ export function analyzeScriptEntities(
   if (/\b(streetlight|street lamp|flickering)\b/i.test(lower)) keyProps.push('streetlight');
   if (/\b(banner|flag)\b/i.test(lower) || hasSoldiersArmy) keyProps.push('banner', 'barricade');
   if (/\b(rifle|musket|gun|pistol)\b/i.test(lower)) keyProps.push('rifle');
-  if (/\b(treaty|sign|document)\b/i.test(lower)) keyProps.push('desk', 'document');
+  if (/\b(treaty|sign|document|forged)\b/i.test(lower)) keyProps.push('desk', 'document');
+  if (/\b(newspaper|read\s+(?:the\s+)?papers?)\b/i.test(lower)) keyProps.push('newspaper');
 
   const CUSTOM_ITEM_PATTERNS: Array<{ rx: RegExp; label: string; kind?: 'prop' | 'vehicle' | 'structure' }> = [
     { rx: /\b(forge|smithy|hearth)\b/i, label: 'Blacksmith Forge Hearth', kind: 'structure' },
@@ -268,13 +304,13 @@ export function analyzeScriptEntities(
   const structures: string[] = [];
   const vehicles: string[] = [];
   if (/\bold car\b|\bcar parked\b|\bsedan\b/i.test(lower)) vehicles.push('car_sedan');
-  if (/\bsheriff\b/i.test(lower)) vehicles.push('police_car');
+  if (/\bsheriff|police\b/i.test(lower)) vehicles.push('police_car');
   if (/\b(warship|ship|fleet)\b/i.test(lower)) vehicles.push('warship');
   if (/\bby\s+train\b|\btrain\s+(?:to|station|car)\b|\blocomo/i.test(lower)) vehicles.push('train');
 
   const buildings: string[] = [];
   if (/\bgas station\b/i.test(lower)) buildings.push('gas_station');
-  if (/\bhistoric city|streets|buildings\b/i.test(lower)) buildings.push('historic_building');
+  if (/\bhistoric city|streets|buildings|paris\b/i.test(lower)) buildings.push('historic_building');
   if (/\beiffel\s+tower\b/i.test(lower)) buildings.push('eiffel_tower');
   if (/\bhotel\b/i.test(lower)) buildings.push('hotel_facade');
 

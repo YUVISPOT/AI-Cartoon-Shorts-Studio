@@ -856,14 +856,11 @@ export function computeShotCameraPose(params: {
     shot.shotType === 'high_angle' ||
     mv === 'aerial_reveal' ||
     shot.camStartPos[1] > shot.camStartLook[1] + 0.15;
-  const pitchMarginBefore = cam.look[1] - cam.pos[1];
   const terrainLift = Math.max(0, camGround + minGroundClear - (cam.pos[1] + breathY));
   const nextCamY = cam.pos[1] + breathY + terrainLift;
-  const nextLookY =
-    !isIntentionalHighAngle && mv !== 'static' && terrainLift > 0 && pitchMarginBefore > 0
-      ? Math.max(cam.look[1], nextCamY + Math.min(0.14, Math.max(0.035, pitchMarginBefore * 0.72)))
-      : cam.look[1];
   cam.pos = [cam.pos[0], nextCamY, cam.pos[2]];
-  cam.look = [cam.look[0], nextLookY, cam.look[2]];
+  if (!isIntentionalHighAngle && terrainLift > 0 && cam.look[1] < nextCamY + 0.04) {
+    cam.look = [cam.look[0], nextCamY + 0.04, cam.look[2]];
+  }
   return cam;
 }

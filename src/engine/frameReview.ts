@@ -458,10 +458,28 @@ export function autoRepairPlanIssues(
       if (!shot) continue;
       const biome = shot.environment || currentPlan.biome || 'town_square';
       const terrP = shot.terrainProgress ?? 0;
+      const hasWarshipsOrBoats = (shot.sceneObjects || []).some(
+        (o) => o.kind === 'warship' || o.kind === 'boat'
+      );
+      const isElevatedWarship = hasWarshipsOrBoats && shot.camStartPos[1] > 9.5;
       const isAerialOrHigh =
         shot.cameraMovement === 'aerial_reveal' ||
         shot.shotType === 'high_angle' ||
-        (shot.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
+        isElevatedWarship;
+
+      if (
+        !currentPlan.usesMountainManDemo &&
+        isElevatedWarship &&
+        shot.shotType !== 'high_angle' &&
+        (issue.code === 'SUBJECT_TOO_SMALL' || issue.code === 'HORIZON_OUT_OF_LOWER_HALF')
+      ) {
+        shot.shotType = 'high_angle';
+        if (!/\b(high[- ]?angle|aerial|overhead)\b/i.test(shot.cameraAngle || '')) {
+          shot.cameraAngle = 'High-angle coastal fleet view';
+        }
+        passChanged = true;
+        continue;
+      }
 
       if (!currentPlan.usesMountainManDemo && issue.code === 'TERRAIN_CLIPPING') {
         const g0 = groundAt(shot.camStartPos[0], shot.camStartPos[2], terrP, biome);
@@ -620,6 +638,54 @@ export function autoRepairPlanIssues(
             }
           }
 
+          if (shotCodes.has('SUBJECT_TOO_SMALL') && !isAerialOrHigh) {
+            delete shot.camVia;
+            if (shot.cameraMovement === 'pull_back') {
+              shot.cameraMovement = 'push_in';
+            }
+            const zoomCloser = (
+              pos: [number, number, number],
+              look: [number, number, number],
+              mult: number
+            ): [number, number, number] => {
+              const nx = look[0] + (pos[0] - look[0]) * mult;
+              const nz = look[2] + (pos[2] - look[2]) * mult;
+              const g = groundAt(nx, nz, terrP, biome);
+              const ny = Math.max(g + 0.78, Math.min(pos[1], g + 1.85));
+              return [Number(nx.toFixed(2)), Number(ny.toFixed(2)), Number(nz.toFixed(2))];
+            };
+            shot.camStartPos = zoomCloser(shot.camStartPos, shot.camStartLook, 0.72);
+            shot.camEndPos = zoomCloser(shot.camEndPos, shot.camEndLook, 0.7);
+            shot.fovStart = Math.max(26, (shot.fovStart || 40) - 4);
+            shot.fovEnd = Math.max(26, (shot.fovEnd || 38) - 4);
+            shot.camStartLook = [
+              shot.camStartLook[0],
+              Number(Math.max(shot.camStartLook[1], shot.camStartPos[1] + 0.16).toFixed(2)),
+              shot.camStartLook[2],
+            ];
+            shot.camEndLook = [
+              shot.camEndLook[0],
+              Number(Math.max(shot.camEndLook[1], shot.camEndPos[1] + 0.16).toFixed(2)),
+              shot.camEndLook[2],
+            ];
+            const reEnforced = enforceShotCameraFraming({
+              shot,
+              characters: currentPlan.characters || [],
+              biome,
+              terrP,
+              dialogue: currentPlan.dialogue,
+              fps: currentPlan.fps || 30,
+              forceReframe: true,
+            });
+            shot.camStartPos = reEnforced.camStartPos;
+            shot.camStartLook = reEnforced.camStartLook;
+            shot.camEndPos = reEnforced.camEndPos;
+            shot.camEndLook = reEnforced.camEndLook;
+            shot.fovStart = reEnforced.fovStart;
+            shot.fovEnd = reEnforced.fovEnd;
+            if (reEnforced.camVia) shot.camVia = reEnforced.camVia;
+          }
+
           if (shotCodes.has('HORIZON_OUT_OF_LOWER_HALF') && !isAerialOrHigh) {
             const tempPlan: ShotPlan = { ...currentPlan, shots };
             const sF = Math.max(0, shot.startFrame);
@@ -649,14 +715,30 @@ export function autoRepairPlanIssues(
             }
             if (maxDeficit > 0) {
               delete shot.camVia;
+              const gStartCam = groundAt(shot.camStartPos[0], shot.camStartPos[2], terrP, biome);
+              const gEndCam = groundAt(shot.camEndPos[0], shot.camEndPos[2], terrP, biome);
+              if (shot.camStartPos[1] > gStartCam + 2.4) {
+                shot.camStartPos = [
+                  shot.camStartPos[0],
+                  Number((gStartCam + 1.05).toFixed(2)),
+                  shot.camStartPos[2],
+                ];
+              }
+              if (shot.camEndPos[1] > gEndCam + 2.4) {
+                shot.camEndPos = [
+                  shot.camEndPos[0],
+                  Number((gEndCam + 1.05).toFixed(2)),
+                  shot.camEndPos[2],
+                ];
+              }
               shot.camStartLook = [
                 shot.camStartLook[0],
-                Number((shot.camStartLook[1] + maxDeficit).toFixed(2)),
+                Number(Math.max(shot.camStartPos[1] + 0.22, shot.camStartLook[1] + (shot.camStartPos[1] > gStartCam + 2.4 ? 0 : maxDeficit)).toFixed(2)),
                 shot.camStartLook[2],
               ];
               shot.camEndLook = [
                 shot.camEndLook[0],
-                Number((shot.camEndLook[1] + maxDeficit).toFixed(2)),
+                Number(Math.max(shot.camEndPos[1] + 0.22, shot.camEndLook[1] + (shot.camEndPos[1] > gEndCam + 2.4 ? 0 : maxDeficit)).toFixed(2)),
                 shot.camEndLook[2],
               ];
             }

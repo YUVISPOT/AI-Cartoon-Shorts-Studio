@@ -24,9 +24,11 @@ import {
   createPigWarDemoProject,
   PIG_WAR_SCRIPT,
 } from '../shared/demoProject.ts';
+import { sanitizeShotSpec } from './sceneSanitizer.ts';
 import { reconcileShotPlanResult } from '../../server/gemini.ts';
+import { analyzeAndPlanProject, buildDeterministicShotPlan } from '../../server/research.ts';
 import { generateOrReuseSpriteAsset } from '../../server/spriteGen.ts';
-import type { ShotPlan } from '../shared/types.ts';
+import type { Project, ShotPlan } from '../shared/types.ts';
 
 const PIG_WAR_SENTENCES = PIG_WAR_SCRIPT.split(/(?<=[.!?])\s+/)
   .map((s) => s.trim())
@@ -686,4 +688,215 @@ test('Stages landmark scene objects (eiffel_tower, train, hotel_facade) and caps
   assert.ok(whipFrames > 0 && whipFrames <= 6, `Expected 1..6 whip blur frames, got ${whipFrames}`);
   assert.equal(resolveTransitionAtFrame(whipPlan, 100), null, 'Frame 0 of close-up must never be blurred by whip transition');
 });
+
+test('Pasted civilian historic script auto-detects historic_street without fake soldiers, synthesizes title/summary, stages period props/crowds/SFX, and frames cameras at comfortable eye height', async () => {
+  const EIFFEL_PASTED =
+    'In 1925, a smooth con man named Victor Lustig read a Paris newspaper saying the Eiffel Tower needed expensive repairs. ' +
+    'Armed with forged government papers, he invited six scrap dealers to a luxury hotel meeting. ' +
+    'A greedy dealer named Andre Poisson handed over a huge cash bribe to buy the landmark. ' +
+    'Lustig fled by train to Vienna before anyone alerted the police.';
+
+  assert.equal(recommendBiomeFromScript(EIFFEL_PASTED), 'historic_street');
+
+  const baseProj: Project = {
+    id: 'pasted-eiffel-test',
+    title: 'Auto-Produced Short',
+    genre: 'Custom Script',
+    targetDurationSec: 25,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    stage: 2,
+    selectedIdea: null,
+    ideas: [],
+    script: EIFFEL_PASTED,
+    scriptApproved: true,
+    visualPlanSummary: '',
+    audio: {
+      mode: 'tts',
+      voiceName: 'Charon',
+      voiceStyle: 'Cinematic narrator',
+      musicEnabled: true,
+      sfxEnabled: true,
+      musicMood: 'mystery_box',
+      hasVoiceAudio: false,
+      hasMixedAudio: false,
+    },
+    timing: null,
+    shotPlan: null,
+    render: {
+      state: 'idle',
+      stageLabel: 'Idle',
+      progress: 0,
+      renderedFrames: 0,
+      totalFrames: 0,
+      etaSeconds: null,
+      resolution: '1080x1920',
+      hasContactSheet: false,
+      hasVideo: false,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  };
+
+  const analyzed = await analyzeAndPlanProject(baseProj, { skipRemoteResearch: true });
+  assert.equal(analyzed.analysis?.recommendedBiome, 'historic_street');
+  assert.notEqual(analyzed.title, 'Auto-Produced Short');
+  assert.ok(analyzed.visualPlanSummary.trim().length > 30, 'Expected synthesized visualPlanSummary for pasted script');
+  assert.ok(analyzed.analysis?.characters.some((c) => /victor lustig/i.test(c.name)));
+  assert.ok(analyzed.analysis?.characters.some((c) => /andre poisson/i.test(c.name)));
+
+  const detPlan = buildDeterministicShotPlan({ project: analyzed, biome: 'auto' });
+  assert.equal(detPlan.biome, 'historic_street');
+  // Non-military historic_street story must NOT inject 120 marching soldiers or lead rifles
+  const hasSoldierCrowds = detPlan.shots.some((s) => (s.crowds || []).some((c) => c.role === 'soldier'));
+  assert.equal(hasSoldierCrowds, false, 'Civilian Paris story must not receive marching army crowds');
+  assert.equal(
+    detPlan.shots.some((s) => s.actors.some((a) => a.prop === 'rifle' || a.mode === 'march')),
+    false,
+    'Civilian lead must not march with a rifle'
+  );
+
+  // Sparse AI plan with missing crowds/props/SFX/monochrome lighting gets repaired & diversified cleanly
+  const sparseReconciled = reconcileShotPlanResult({
+    raw: {
+      recommendedBiome: 'historic_street',
+      twistFrame: 220,
+      characters: [
+        { id: 'victor_lustig', name: 'Victor Lustig', role: 'Con Man', presetId: 'mysterious_stranger' },
+        { id: 'andre_poisson', name: 'Andre Poisson', role: 'Scrap Dealer', presetId: 'townsfolk_m' },
+      ],
+      shots: [
+        {
+          index: 0,
+          title: 'Paris Newspaper',
+          sceneDescription: 'Lustig reads the Paris newspaper near the Eiffel Tower.',
+          lighting: 'day',
+          cameraAngle: 'Medium',
+          cameraMovement: 'push_in',
+          camStartPos: [2.2, 0.85, 8],
+          camStartLook: [0, 0.9, 3],
+          camEndPos: [2.0, 0.85, 7],
+          camEndLook: [0, 0.9, 3],
+          fovStart: 42,
+          fovEnd: 40,
+          actors: [{ characterId: 'victor_lustig', view: 'front', x: 0, z: 3, mode: 'stand', expression: 'calm' }],
+          sfxCues: [],
+        },
+        {
+          index: 1,
+          title: 'Six Scrap Dealers',
+          sceneDescription: 'With forged government papers, he greets six scrap dealers at a hotel.',
+          lighting: 'day',
+          cameraAngle: 'Medium',
+          cameraMovement: 'push_in',
+          camStartPos: [2.2, 0.85, 8],
+          camStartLook: [0, 0.9, 3],
+          camEndPos: [2.0, 0.85, 7],
+          camEndLook: [0, 0.9, 3],
+          fovStart: 42,
+          fovEnd: 40,
+          actors: [{ characterId: 'victor_lustig', view: 'front', x: 0, z: 3, mode: 'stand', expression: 'smile' }],
+          sfxCues: [],
+        },
+        {
+          index: 2,
+          title: 'Secret Bribe',
+          sceneDescription: 'Poisson pays a cash bribe.',
+          lighting: 'day',
+          cameraAngle: 'Medium',
+          cameraMovement: 'push_in',
+          camStartPos: [2.2, 0.85, 8],
+          camStartLook: [0, 0.9, 3],
+          camEndPos: [2.0, 0.85, 7],
+          camEndLook: [0, 0.9, 3],
+          fovStart: 42,
+          fovEnd: 40,
+          actors: [
+            { characterId: 'victor_lustig', view: 'front', x: -0.9, z: 3, mode: 'stand', expression: 'smile' },
+            { characterId: 'andre_poisson', view: 'front', x: 0.9, z: 3.1, mode: 'stand', expression: 'worried' },
+          ],
+          sfxCues: [],
+        },
+        {
+          index: 3,
+          title: 'Train Escape',
+          sceneDescription: 'He escaped by train to Vienna as police checked the papers.',
+          lighting: 'day',
+          cameraAngle: 'Medium',
+          cameraMovement: 'push_in',
+          camStartPos: [2.2, 0.85, 8],
+          camStartLook: [0, 0.9, 3],
+          camEndPos: [2.0, 0.85, 7],
+          camEndLook: [0, 0.9, 3],
+          fovStart: 42,
+          fovEnd: 40,
+          actors: [{ characterId: 'victor_lustig', view: 'front', x: 0, z: 3, mode: 'walk', expression: 'grin' }],
+          sfxCues: [],
+        },
+      ],
+    },
+    existingCharacters: [],
+    preserveExistingCharacters: false,
+    phraseWindows: [
+      { index: 0, text: 'In 1925, Victor Lustig read a Paris newspaper by the Eiffel Tower.', startFrame: 0, endFrame: 90 },
+      { index: 1, text: 'With forged papers, he invited six scrap dealers to a luxury hotel.', startFrame: 90, endFrame: 180 },
+      { index: 2, text: 'Andre Poisson paid a cash bribe to buy the tower.', startFrame: 180, endFrame: 270 },
+      { index: 3, text: 'Lustig fled by train to Vienna before police arrived.', startFrame: 270, endFrame: 360 },
+    ],
+    chosenBiome: 'historic_street',
+    musicMood: 'mystery_box',
+  });
+
+  // Props, crowds, and SFX synthesized reliably
+  assert.ok(sparseReconciled.shots[0].sceneObjects?.some((o) => o.kind === 'newspaper'));
+  assert.ok(sparseReconciled.shots[0].sceneObjects?.some((o) => o.kind === 'eiffel_tower'));
+  assert.ok(sparseReconciled.shots[1].crowds?.some((c) => c.role === 'civilian' && c.count >= 6));
+  assert.ok(sparseReconciled.shots[1].sceneObjects?.some((o) => o.kind === 'desk' || o.kind === 'hotel_facade'));
+  assert.ok(sparseReconciled.shots[2].sceneObjects?.some((o) => o.kind === 'crate'));
+  assert.ok(sparseReconciled.shots[3].sceneObjects?.some((o) => o.kind === 'train'));
+  assert.ok(sparseReconciled.shots[3].sceneObjects?.some((o) => o.kind === 'train_track'));
+  for (const sh of sparseReconciled.shots) {
+    assert.ok(sh.sfxCues.length >= 1, `Expected motivated sfxCue on shot ${sh.id}`);
+    const minCamY = sh.actors[0]?.mode === 'sit' ? 0.9 : 1.0;
+    assert.ok(sh.camStartPos[1] >= minCamY, `Expected human eye/chest camera height >= ${minCamY}m, got ${sh.camStartPos[1]} on ${sh.id}`);
+  }
+  const uniqueLighting = new Set(sparseReconciled.shots.map((s) => s.lighting));
+  assert.ok(uniqueLighting.size >= 2, 'Expected monochrome all-day plan to gain mood lighting variety');
+});
+
+test('sanitizeShotSpec keeps non-wide conversation actors cohesive on same plaza side clear of town_square fountain', () => {
+  const chars = createPigWarDemoProject().shotPlan!.characters.slice(0, 2);
+  const splitShot = sanitizeShotSpec(
+    {
+      id: 'plaza_chat',
+      index: 0,
+      title: 'Plaza Chat',
+      startFrame: 0,
+      endFrame: 90,
+      narration: 'Two characters talk in the square.',
+      sceneDescription: 'Two characters talk near the fountain.',
+      environment: 'town_square',
+      lighting: 'day',
+      shotType: 'two_shot',
+      cameraAngle: 'Two Shot',
+      cameraMovement: 'push_in',
+      camStartPos: [2.4, 2.0, 18],
+      camStartLook: [0, 1.3, 12],
+      camEndPos: [2.0, 1.9, 17],
+      camEndLook: [0, 1.3, 12],
+      fovStart: 40,
+      fovEnd: 38,
+      actors: [
+        { characterId: chars[0].id, view: 'front', x: 0, z: 12.6, mode: 'stand', expression: 'calm' },
+        { characterId: chars[1].id, view: 'front', x: 1.2, z: 4.5, mode: 'stand', expression: 'neutral' },
+      ],
+      sfxCues: [],
+    },
+    chars,
+    'town_square'
+  );
+  const sep = Math.hypot(splitShot.actors[1].x - splitShot.actors[0].x, splitShot.actors[1].z - splitShot.actors[0].z);
+  assert.ok(sep <= 4.5, `Expected town_square actors grouped on same plaza side (<=4.5m), got ${sep.toFixed(2)}m`);
+  assert.ok(splitShot.camStartPos[1] <= 8.6, `Expected bounded camera height without catapult, got ${splitShot.camStartPos[1]}`);
+});
+
 

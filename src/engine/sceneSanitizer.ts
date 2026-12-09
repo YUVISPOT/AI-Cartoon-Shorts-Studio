@@ -190,8 +190,8 @@ function ensureClearSightline(
     if (biome === 'town_square') {
       const fd = Math.hypot(px, pz - 8);
       if (fd < 3.85 && py < 2.75) {
-        const liftNeeded = (2.85 - py) / Math.max(0.25, 1 - t);
-        nextY = Math.min(18, Math.max(nextY, nextY + liftNeeded));
+        const directCamY = (2.85 - ly * t) / Math.max(0.28, 1 - t);
+        nextY = Math.min(8.5, Math.max(nextY, directCamY));
       }
     }
 
@@ -522,6 +522,34 @@ export function sanitizeShotSpec(
       angleStr.includes('panorama') ||
       crowdTotal >= 20 ||
       (shot.sceneObjects || []).some((o) => o.kind === 'warship'));
+
+  // Keep conversational / intimate multi-actor pairs cohesive on the same open plaza side
+  // so obstacle pushout (like the town_square fountain at (0, 8)) doesn't split them across 8m+
+  if (actors.length >= 2 && !isWide && crowdTotal < 20) {
+    const a0 = actors[0];
+    for (let i = 1; i < actors.length; i++) {
+      const ai = actors[i];
+      if (ai.moveToX !== undefined || ai.moveToZ !== undefined) continue;
+      const pairDist = Math.hypot(ai.x - a0.x, ai.z - a0.z);
+      let crossesFountain = false;
+      if (biome === 'town_square') {
+        for (const t of [0.25, 0.5, 0.75]) {
+          const sx = a0.x + (ai.x - a0.x) * t;
+          const sz = a0.z + (ai.z - a0.z) * t;
+          if (Math.hypot(sx, sz - 8) < 3.95) {
+            crossesFountain = true;
+            break;
+          }
+        }
+      }
+      if (crossesFountain || pairDist > 6.5) {
+        const offsetDir = a0.x >= 0 ? -1 : 1;
+        const [cx, cz] = sanitizeActorPosition(a0.x + offsetDir * 1.9 * i, a0.z + 0.15, biome);
+        ai.x = cx;
+        ai.z = cz;
+      }
+    }
+  }
 
   // Lower eye-level aim target for short quadrupeds; lift slightly for human close-ups and subtitle safe zone
   const LOW_SPECIES = new Set(['pig', 'frog', 'duck']);

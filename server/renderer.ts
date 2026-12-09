@@ -1576,11 +1576,6 @@ export async function startAutoProduceJob(
       project.stage = 6;
       await saveProject(project);
 
-      // Re-mix SFX stem cleanly now that shotPlan.shots has exact Gemini SFX cues
-      const remixed = await buildProjectAudio(project, { skipVoiceAlignment: true });
-      project = await requireActiveProject();
-      project.audio.mixReport = remixed.mixReport;
-      await saveProject(project);
       await updateRenderStatus(projectId, { totalFrames: shotPlan.totalFrames });
 
       await requireActiveProject();
@@ -1620,7 +1615,12 @@ export async function startAutoProduceJob(
         );
       }
 
-      await requireActiveProject();
+      project = await requireActiveProject();
+      // Re-mix SFX stem cleanly after both Shot Planning and Preview QA repairs finalize shot cues
+      const remixed = await buildProjectAudio(project, { skipVoiceAlignment: true });
+      project = await requireActiveProject();
+      project.audio.mixReport = remixed.mixReport;
+      await saveProject(project);
 
       // Step 3: Dispatch to Primary Blender Bridge when available/requested, or Built-in WebGL MP4 Engine in Auto mode
       const serverBridgeReady = await canDispatchToServerLocalBridge();

@@ -55,6 +55,7 @@ import type {
   VisualReferenceNote,
   VisualReferencePack,
 } from '../src/shared/types';
+import { coalescePhraseWindowsForShots } from '../src/shared/timing';
 import { getAssetsRoot } from './desktopConfig';
 import {
   getAiClient,
@@ -672,9 +673,13 @@ export async function analyzeAndPlanProject(
       : dp;
   });
 
+  const MILITARY_MARCH_RE =
+    /\b(thousands\s+of\s+soldiers|soldiers?\s+march|marched\s+through|regiments?|battalions?|army|armies|parade|troops)\b/i;
+  const isMilitaryMarch = MILITARY_MARCH_RE.test(scriptText);
+
   // Derive crowds for EnvironmentBlueprint
   const blueprintCrowds =
-    analysis.recommendedBiome === 'historic_street'
+    analysis.recommendedBiome === 'historic_street' && isMilitaryMarch
       ? buildHistoricMarchCrowds(0)
       : analysis.crowdRequirements.map((req, idx) => ({
           id: `${req.id}_${idx}`,
@@ -725,8 +730,43 @@ export async function analyzeAndPlanProject(
     };
   });
 
+  // Synthesize rich visual treatment & specific title when user pasted a raw script directly
+  const existingSummary = (project.visualPlanSummary || '').trim();
+  const inferredSummary =
+    existingSummary ||
+    [
+      `${analysis.eraLabel} visual treatment set in ${analysis.setting} (${analysis.countryRegion}, ${analysis.timeOfDay}).`,
+      analysis.visualActionBeats.length
+        ? `Key visual beats: ${analysis.visualActionBeats.slice(0, 5).join(' -> ')}.`
+        : '',
+      research.architectureNotes ? `Environment: ${research.architectureNotes}.` : '',
+      research.clothingNotes ? `Costume palette: ${research.clothingNotes}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+  const rawTitle = (project.title || '').trim();
+  const isGenericTitle =
+    !rawTitle || /^(auto-produced short|untitled(\s+(short|video|project))?|custom script|new project)$/i.test(rawTitle);
+  let inferredTitle = rawTitle || 'Untitled Short';
+  if (isGenericTitle && scriptText) {
+    const leadName = bibleSourceChars[0]?.name;
+    if (/eiffel tower/i.test(scriptText) && leadName) {
+      inferredTitle = `${leadName} & The Eiffel Tower`;
+    } else if (leadName && analysis.periodYear) {
+      inferredTitle = `${leadName} (${analysis.periodYear})`;
+    } else if (analysis.setting && analysis.setting !== 'Dramatic narrative setting') {
+      inferredTitle = analysis.setting;
+    } else {
+      const firstWords = scriptText.replace(/[^a-zA-Z0-9\s'-]/g, ' ').trim().split(/\s+/).slice(0, 6).join(' ');
+      if (firstWords) inferredTitle = firstWords;
+    }
+  }
+
   return {
     ...project,
+    title: inferredTitle,
+    visualPlanSummary: inferredSummary,
     analysis,
     research,
     blueprint,
@@ -751,11 +791,18 @@ function buildCastFromAnalysis(analysis: ScriptAnalysis, research?: ResearchRepo
     seen.add(ch.id);
     chars.push(ch);
   };
+  const isPre1945 =
+    ((analysis.periodYear ?? 1900) < 1945) ||
+    /\b(18\d\d|19[0-3]\d|19th|early 20th|historic|victorian|belles? epoque)\b/i.test(analysis.eraLabel);
 
   for (let i = 0; i < analysis.characters.length; i++) {
     const c = analysis.characters[i];
     const idLower = String(c?.id || '').toLowerCase();
     const nameLower = String(c?.name || '').toLowerCase();
+    const roleLower = String(c?.role || '').toLowerCase();
+    const detailsLower = String(c?.eraDetails || '').toLowerCase();
+    const combined = `${idLower} ${nameLower} ${roleLower} ${detailsLower}`;
+
     if (idLower.includes('sheriff') || nameLower.includes('sheriff')) {
       add(
         hydrateCharacterFromAi(
@@ -770,7 +817,14 @@ function buildCastFromAnalysis(analysis: ScriptAnalysis, research?: ResearchRepo
           i
         )
       );
-    } else if (idLower.includes('stranger') || nameLower.includes('mysterious') || nameLower.includes('stranger')) {
+    } else if (
+      idLower.includes('stranger') ||
+      nameLower.includes('mysterious') ||
+      nameLower.includes('stranger') ||
+      roleLower.includes('con man') ||
+      idLower.includes('lustig') ||
+      detailsLower.includes('fedora')
+    ) {
       add(
         hydrateCharacterFromAi(
           {
@@ -779,7 +833,7 @@ function buildCastFromAnalysis(analysis: ScriptAnalysis, research?: ResearchRepo
             role: c.role,
             presetId: 'mysterious_stranger',
             visualDescription: c.eraDetails,
-            identityType: 'unnamed',
+            identityType: c.identityType === 'named' ? 'named' : 'unnamed',
           },
           i
         )
@@ -805,13 +859,22 @@ function buildCastFromAnalysis(analysis: ScriptAnalysis, research?: ResearchRepo
         )
       );
     } else {
+      const periodPresets = ['townsfolk_m', 'elder_statesman', 'historic_civilian_m', 'historical_statesman'];
+      const chosenPreset =
+        /\b(woman|lady|girl|mother|wife|queen)\b/.test(combined)
+          ? isPre1945
+            ? 'townsfolk_f'
+            : 'modern_woman'
+          : isPre1945 || /\b(dealer|merchant|buyer|investor|banker|statesman|gentleman)\b/.test(combined)
+            ? periodPresets[i % periodPresets.length]
+            : 'modern_man';
       add(
         hydrateCharacterFromAi(
           {
             id: c.id,
             name: c.name,
             role: c.role,
-            presetId: 'modern_man',
+            presetId: chosenPreset,
             visualDescription: c.eraDetails,
             identityType: c.identityType === 'named' || c.identityType === 'historical_figure' ? 'named' : 'unnamed',
           },
@@ -821,33 +884,50 @@ function buildCastFromAnalysis(analysis: ScriptAnalysis, research?: ResearchRepo
     }
   }
 
+  const hasSoldierReq = analysis.crowdRequirements.some((r) => r.role === 'soldier');
   if (analysis.recommendedBiome === 'historic_street' && chars.length === 0) {
-    add(
-      hydrateCharacterFromAi(
-        {
-          id: 'regiment_officer',
-          name: 'Marching Officer',
-          role: 'Lead Column Commander',
-          presetId: 'soldier_march',
-          visualDescription: 'Historic uniformed infantry officer marching at the head of the column',
-          identityType: 'unnamed',
-        },
-        0
-      )
-    );
-    add(
-      hydrateCharacterFromAi(
-        {
-          id: 'sidewalk_spectator',
-          name: 'City Resident',
-          role: 'Sidewalk Onlooker',
-          presetId: 'historic_civilian_m',
-          visualDescription: 'Period-dressed civilian watching from the raised stone sidewalk',
-          identityType: 'unnamed',
-        },
-        1
-      )
-    );
+    if (hasSoldierReq) {
+      add(
+        hydrateCharacterFromAi(
+          {
+            id: 'regiment_officer',
+            name: 'Marching Officer',
+            role: 'Lead Column Commander',
+            presetId: 'soldier_march',
+            visualDescription: 'Historic uniformed infantry officer marching at the head of the column',
+            identityType: 'unnamed',
+          },
+          0
+        )
+      );
+      add(
+        hydrateCharacterFromAi(
+          {
+            id: 'sidewalk_spectator',
+            name: 'City Resident',
+            role: 'Sidewalk Onlooker',
+            presetId: 'historic_civilian_m',
+            visualDescription: 'Period-dressed civilian watching from the raised stone sidewalk',
+            identityType: 'unnamed',
+          },
+          1
+        )
+      );
+    } else {
+      add(
+        hydrateCharacterFromAi(
+          {
+            id: 'street_gentleman',
+            name: 'City Gentleman',
+            role: 'Protagonist',
+            presetId: isPre1945 ? 'townsfolk_m' : 'historic_civilian_m',
+            visualDescription: 'Period-dressed urban gentleman on a European boulevard',
+            identityType: 'unnamed',
+          },
+          0
+        )
+      );
+    }
   }
 
   if (chars.length === 0) {
@@ -858,7 +938,7 @@ function buildCastFromAnalysis(analysis: ScriptAnalysis, research?: ResearchRepo
           id: firstRef?.characterId || 'lead_character',
           name: firstRef?.name || 'Lead Character',
           role: 'Protagonist',
-          presetId: 'modern_man',
+          presetId: isPre1945 ? 'townsfolk_m' : 'modern_man',
           visualDescription: firstRef?.clothingAndAccessories || 'Expressive 2D cartoon protagonist',
           identityType: 'unnamed',
         },
@@ -900,7 +980,7 @@ export function buildDeterministicShotPlan(params: {
     !existingChars.every((c) => c.id === 'hero' || c.id === 'companion');
   const characters = useExisting ? existingChars : buildCastFromAnalysis(analysis, research);
 
-  // Build synchronized phrase windows
+  // Build synchronized phrase windows (coalescing micro-comma fragments into playable shot beats)
   let windows: { index: number; text: string; startFrame: number; endFrame: number }[] = [];
   if (project.timing?.phrases?.length) {
     const raw = project.timing.phrases;
@@ -908,17 +988,7 @@ export function buildDeterministicShotPlan(params: {
       raw[raw.length - 1]?.f1 || 0,
       Math.round((project.timing.duration || 0) * fps)
     );
-    const bounds: number[] = [0];
-    for (let i = 1; i < raw.length; i++) {
-      bounds.push(Math.max(bounds[i - 1] + 1, Math.round((raw[i - 1].f1 + raw[i].f0) * 0.5)));
-    }
-    bounds.push(Math.max(raw[raw.length - 1].f1, totalVoiceFrames));
-    windows = raw.map((p: PhraseTiming, idx: number) => ({
-      index: idx,
-      text: p.text,
-      startFrame: bounds[idx],
-      endFrame: bounds[idx + 1],
-    }));
+    windows = coalescePhraseWindowsForShots(raw, totalVoiceFrames, fps);
   } else {
     const sentences = scriptText
       .split(/(?<=[.!?])\s+/)
@@ -945,6 +1015,10 @@ export function buildDeterministicShotPlan(params: {
   );
   const defaultLighting: LightPresetId = analysis.timeOfDay || (chosenBiome === 'highway_gas_station' ? 'night' : 'day');
   const movements: ShotSpec['cameraMovement'][] = ['push_in', 'track_side', 'pan_orbit', 'crane_down', 'dolly_smooth'];
+
+  const MILITARY_MARCH_RE =
+    /\b(thousands\s+of\s+soldiers|soldiers?\s+march|marched\s+through|regiments?|battalions?|army|armies|parade|troops)\b/i;
+  const isMilitaryMarchStory = MILITARY_MARCH_RE.test(scriptText);
 
   const shots: ShotSpec[] = windows.map((w, idx) => {
     const sa = sentenceAnalyses[idx];
@@ -989,7 +1063,7 @@ export function buildDeterministicShotPlan(params: {
           armR: stranger.outfit?.coat ? 'hip' : 'hang',
         });
       }
-    } else if (chosenBiome === 'historic_street') {
+    } else if (chosenBiome === 'historic_street' && isMilitaryMarchStory) {
       const lead = characters[0];
       if (lead) {
         actors.push({
@@ -1009,24 +1083,30 @@ export function buildDeterministicShotPlan(params: {
       }
     } else {
       const a0 = characters[0];
+      const act0 = sa.actions[0];
+      const isSecondCharShot =
+        characters[1] &&
+        (sa.minActorCount >= 2 ||
+          /\b(poisson|buyer|dealer|victim|bribe|gave|hand|check|convinced|signed|bought)\b/i.test(w.text));
       if (a0) {
         actors.push({
           characterId: a0.id,
-          view: 'front',
-          x: -0.8,
-          z: 6,
-          mode: sa.actions[0]?.action === 'walk' ? 'walk' : 'stand',
-          expression: 'calm',
+          view: act0?.action === 'walk' ? 'side' : 'front',
+          x: isSecondCharShot ? -0.9 : idx % 2 === 0 ? -0.4 : 0.4,
+          z: chosenBiome === 'historic_street' ? 3.5 : 6,
+          mode: act0?.action === 'walk' ? 'walk' : 'stand',
+          action: (act0?.action as any) || 'talk',
+          expression: idx % 3 === 1 ? 'smile' : 'calm',
         });
       }
-      if (characters[1]) {
+      if (isSecondCharShot && characters[1]) {
         actors.push({
           characterId: characters[1].id,
           view: 'front',
-          x: 1.2,
-          z: 6.2,
+          x: 1.1,
+          z: chosenBiome === 'historic_street' ? 3.7 : 6.2,
           mode: 'stand',
-          expression: 'neutral',
+          expression: /\bembarrassed\b/i.test(w.text) ? 'sad' : 'worried',
           lookAtTargetId: a0?.id,
         });
       }
@@ -1051,9 +1131,11 @@ export function buildDeterministicShotPlan(params: {
         ? 'Tight mystery close-up under streetlight'
         : isGasCarBeat
           ? 'Medium 3/4 view toward parked car'
-          : chosenBiome === 'historic_street'
+          : chosenBiome === 'historic_street' && isMilitaryMarchStory
             ? 'Elevated wide boulevard 3/4 view'
-            : '3/4 medium atmospheric shot',
+            : idx % 2 === 1
+              ? 'Reverse-angle medium shot'
+              : '3/4 medium atmospheric shot',
       shotType: idx === 0 ? 'establishing' : isGasStrangerBeat ? 'closeup' : isGasCarBeat ? 'two_shot' : 'medium',
       cameraMovement: movements[idx % movements.length],
       camStartPos:
@@ -1063,9 +1145,9 @@ export function buildDeterministicShotPlan(params: {
             : isGasCarBeat
               ? [3.2, 2.05, 9.4]
               : [3.6, 2.3, 13.5]
-          : chosenBiome === 'historic_street'
+          : chosenBiome === 'historic_street' && isMilitaryMarchStory
             ? [1.5, 4.4, 18.0 - idx * 2.0]
-            : [2.4, 2.1, 14],
+            : [idx % 2 === 0 ? 2.2 : -2.2, 2.0, chosenBiome === 'historic_street' ? 10.5 : 13.0],
       camStartLook:
         chosenBiome === 'highway_gas_station'
           ? isGasStrangerBeat
@@ -1073,9 +1155,9 @@ export function buildDeterministicShotPlan(params: {
             : isGasCarBeat
               ? [-2.4, 1.15, 0.6]
               : [0.2, 1.3, 0.4]
-          : chosenBiome === 'historic_street'
+          : chosenBiome === 'historic_street' && isMilitaryMarchStory
             ? [0, 1.35, -5]
-            : [0, 1.2, 6],
+            : [0, 1.3, chosenBiome === 'historic_street' ? 3.5 : 6],
       camEndPos:
         chosenBiome === 'highway_gas_station'
           ? isGasStrangerBeat
@@ -1083,9 +1165,9 @@ export function buildDeterministicShotPlan(params: {
             : isGasCarBeat
               ? [1.8, 1.9, 7.6]
               : [2.2, 2.1, 11.4]
-          : chosenBiome === 'historic_street'
+          : chosenBiome === 'historic_street' && isMilitaryMarchStory
             ? [-1.1, 3.5, 12.8 - idx * 1.5]
-            : [1.6, 1.9, 11.8],
+            : [idx % 2 === 0 ? 1.4 : -1.4, 1.85, chosenBiome === 'historic_street' ? 8.8 : 11.2],
       camEndLook:
         chosenBiome === 'highway_gas_station'
           ? isGasStrangerBeat
@@ -1093,23 +1175,23 @@ export function buildDeterministicShotPlan(params: {
             : isGasCarBeat
               ? [-2.6, 1.15, 0.5]
               : [0.2, 1.3, 0.4]
-          : chosenBiome === 'historic_street'
+          : chosenBiome === 'historic_street' && isMilitaryMarchStory
             ? [0, 1.35, -8]
-            : [0, 1.2, 6],
+            : [0, 1.3, chosenBiome === 'historic_street' ? 3.5 : 6],
       fovStart: isGasStrangerBeat ? 36 : 42,
       fovEnd: isGasStrangerBeat ? 33 : 38,
       transition: idx === 0 ? 'cut' : 'glide',
       energy: chosenBiome === 'highway_gas_station' ? 'calm' : 'balanced',
       isTwist: idx === Math.floor(windows.length * 0.6),
       actors,
-      crowds: chosenBiome === 'historic_street' ? buildHistoricMarchCrowds(idx) : undefined,
+      crowds: chosenBiome === 'historic_street' && isMilitaryMarchStory ? buildHistoricMarchCrowds(idx) : undefined,
       sceneObjects: undefined,
       visualAnalysis: sa,
       sfxCues: chosenBiome === 'highway_gas_station'
         ? [{ kind: 'crickets', offsetSec: 0.1 }]
         : chosenBiome === 'historic_street'
           ? [{ kind: 'step_soft', offsetSec: 0.15 }]
-          : [],
+          : [{ kind: 'whoosh', offsetSec: 0.1 }],
     };
     return baseShot;
   });

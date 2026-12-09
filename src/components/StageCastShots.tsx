@@ -3,7 +3,7 @@ import { ArrowRight, Box, Check, Eye, Image as ImageIcon, Loader2, Plus, Refresh
 import { CHARACTER_CATALOG } from '../engine/cast';
 import { resolveConsistentCharacterOutfit } from '../engine/characterAppearance';
 import { normalizeGeneratedPropDimensions } from '../engine/generatedPropSchema';
-import { placePropInShotSafely } from '../engine/sceneValidation';
+import { placePropInShotSafely, recommendBiomeFromScript } from '../engine/sceneValidation';
 import { placeObjectCollisionFree } from '../engine/worldModules';
 import { api } from '../lib/api';
 import type {
@@ -190,9 +190,13 @@ export function StageCastShots({
   onAdvanceToPreview,
 }: StageCastShotsProps) {
   const plan = project.shotPlan;
+  const inferredScriptBiome = project.script?.trim()
+    ? recommendBiomeFromScript(project.script)
+    : undefined;
   const resolvedBiome: EnvironmentBiome =
     (plan?.shots?.length ? plan.biome : undefined) ||
     project.analysis?.recommendedBiome ||
+    inferredScriptBiome ||
     plan?.biome ||
     'town_square';
   const [biome, setBiome] = useState<EnvironmentBiome>(resolvedBiome);
@@ -323,13 +327,15 @@ export function StageCastShots({
   };
 
   useEffect(() => {
+    const scriptBiome = project.script?.trim() ? recommendBiomeFromScript(project.script) : undefined;
     setBiome(
       (plan?.shots?.length ? plan.biome : undefined) ||
         project.analysis?.recommendedBiome ||
+        scriptBiome ||
         plan?.biome ||
         'town_square'
     );
-  }, [project.id, plan?.biome, plan?.shots?.length, project.analysis?.recommendedBiome]);
+  }, [project.id, project.script, plan?.biome, plan?.shots?.length, project.analysis?.recommendedBiome]);
 
   useEffect(() => {
     setDraftArt(plan?.artDirection);

@@ -556,7 +556,13 @@ export async function decodeAudioWithFfmpeg(filePath: string): Promise<{ stereo4
   };
 }
 
-function mapWordsToTimingSummary(
+function normalizeAlignToken(t: string): string {
+  return String(t || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+export function mapWordsToTimingSummary(
   alignedWords: { word: string; start: number; end: number }[],
   scriptText: string,
   durationSec: number,
@@ -570,20 +576,136 @@ function mapWordsToTimingSummary(
     .filter(Boolean);
   if (!scriptTokens.length) return null;
 
-  // Map sequential aligned words onto exact script tokens preserving exact timing anchors
+  const n = scriptTokens.length;
+  const m = alignedWords.length;
+  const sNorm = scriptTokens.map(normalizeAlignToken);
+  const aNorm = alignedWords.map((w) => normalizeAlignToken(w.word));
+
+  const scorePair = (i: number, j: number): number => {
+    const a = sNorm[i];
+    const b = aNorm[j];
+    if (!a || !b) return -0.8;
+    if (a === b) return 4.0;
+    if (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a))) return 2.2;
+    return -1.5;
+  };
+
+  // Needleman-Wunsch sequence alignment between exact script tokens and Whisper/Gemini words
+  const W = m + 1;
+  const dp = new Float64Array((n + 1) * W);
+  const move = new Uint8Array((n + 1) * W); // 1=match, 2=skip script, 3=skip aligned
+  for (let i = 1; i <= n; i++) {
+    dp[i * W] = dp[(i - 1) * W] - 0.6;
+    move[i * W] = 2;
+  }
+  for (let j = 1; j <= m; j++) {
+    dp[j] = dp[j - 1] - 0.5;
+    move[j] = 3;
+  }
+  for (let i = 1; i <= n; i++) {
+    const hasDigit = /\d/.test(scriptTokens[i - 1]);
+    const skipAlignedPen = hasDigit ? 0.15 : 0.55;
+    for (let j = 1; j <= m; j++) {
+      const sDiag = dp[(i - 1) * W + (j - 1)] + scorePair(i - 1, j - 1);
+      const sUp = dp[(i - 1) * W + j] - 0.6;
+      const sLeft = dp[i * W + (j - 1)] - skipAlignedPen;
+      const idx = i * W + j;
+      if (sDiag >= sUp && sDiag >= sLeft) {
+        dp[idx] = sDiag;
+        move[idx] = 1;
+      } else if (sUp >= sLeft) {
+        dp[idx] = sUp;
+        move[idx] = 2;
+      } else {
+        dp[idx] = sLeft;
+        move[idx] = 3;
+      }
+    }
+  }
+
+  const matchedIdx = new Int32Array(n).fill(-1);
+  let bi = n;
+  let bj = m;
+  while (bi > 0 || bj > 0) {
+    const step = move[bi * W + bj];
+    if (step === 1 && bi > 0 && bj > 0) {
+      if (scorePair(bi - 1, bj - 1) > 0) {
+        matchedIdx[bi - 1] = bj - 1;
+      }
+      bi--;
+      bj--;
+    } else if (step === 2 && bi > 0) {
+      bi--;
+    } else if (bj > 0) {
+      bj--;
+    } else {
+      break;
+    }
+  }
+
+  const lastAlignedEnd = Math.max(0.2, Number(alignedWords[m - 1]?.end) || durationSec);
+  const safeMaxDur = Math.max(durationSec, lastAlignedEnd);
+  const rawStarts = new Array<number>(n);
+  const rawEnds = new Array<number>(n);
+
+  for (let i = 0; i < n; i++) {
+    const j = matchedIdx[i];
+    if (j >= 0) {
+      const ref = alignedWords[j];
+      const st = Math.max(0, Number(ref.start) || 0);
+      const en = Math.max(st + 0.06, Number(ref.end) || st + 0.22);
+      rawStarts[i] = st;
+      rawEnds[i] = en;
+    }
+  }
+
+  // Smoothly interpolate any unaligned gaps (e.g., numeric strings like "1925" or elided contractions)
+  let iCursor = 0;
+  while (iCursor < n) {
+    if (matchedIdx[iCursor] >= 0) {
+      iCursor++;
+      continue;
+    }
+    const gapStart = iCursor;
+    while (iCursor < n && matchedIdx[iCursor] < 0) iCursor++;
+    const gapEnd = iCursor; // exclusive
+
+    const prevEnd =
+      gapStart > 0
+        ? rawEnds[gapStart - 1]
+        : Math.max(0, Math.min(safeMaxDur * 0.02, Number(alignedWords[0]?.start) || 0));
+    const nextStart =
+      gapEnd < n
+        ? Math.max(prevEnd + 0.06 * (gapEnd - gapStart), rawStarts[gapEnd])
+        : Math.max(prevEnd + 0.06 * (gapEnd - gapStart), safeMaxDur);
+
+    const gapWeights = scriptTokens
+      .slice(gapStart, gapEnd)
+      .map((tok) => Math.max(1, tok.replace(/[^aeiouy0-9]/gi, '').length));
+    const totW = gapWeights.reduce((a, b) => a + b, 0) || 1;
+    const span = Math.max(0.06 * (gapEnd - gapStart), nextStart - prevEnd);
+    let t = prevEnd;
+    for (let k = gapStart; k < gapEnd; k++) {
+      const wDur = (gapWeights[k - gapStart] / totW) * span;
+      rawStarts[k] = t;
+      rawEnds[k] = k === gapEnd - 1 ? prevEnd + span : t + wDur;
+      t = rawEnds[k];
+    }
+  }
+
   const words: TimingSummary['words'] = [];
-  const totalAligned = alignedWords.length;
   let totalSyl = 0;
-  for (let i = 0; i < scriptTokens.length; i++) {
-    const srcIdx = Math.min(totalAligned - 1, Math.floor((i / scriptTokens.length) * totalAligned));
-    const ref = alignedWords[srcIdx];
-    const start = Math.max(0, Number(ref.start) || 0);
+  let prevStart = 0;
+  for (let i = 0; i < n; i++) {
+    const start = Math.max(prevStart, Number(rawStarts[i]) || 0);
+    const end = Math.max(start + 0.06, Number(rawEnds[i]) || start + 0.22);
+    prevStart = start;
     const wordText = String(scriptTokens[i] || '');
     totalSyl += Math.max(1, wordText.replace(/[^aeiouy]/gi, '').length);
     words.push({
       word: wordText,
       start: Number(start.toFixed(3)),
-      end: Number(Math.max(start + 0.08, Number(ref.end) || start + 0.25).toFixed(3)),
+      end: Number(end.toFixed(3)),
       f: Math.max(0, Math.round(start * fps)),
     });
   }

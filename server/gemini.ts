@@ -16,6 +16,7 @@ import {
   validateShotVisualCompleteness,
 } from '../src/engine/sceneValidation';
 import { buildVisualReferencePromptBlock } from '../src/engine/researchGrounding';
+import { coalescePhraseWindowsForShots } from '../src/shared/timing';
 import type {
   CharacterDef,
   CrowdFormationSpec,
@@ -1141,18 +1142,7 @@ export async function generateShotPlan(params: {
       rawPhrases[rawPhrases.length - 1]?.f1 || 0,
       Math.round((params.timing.duration || 0) * fps)
     );
-    const boundaries: number[] = [0];
-    for (let i = 1; i < rawPhrases.length; i++) {
-      const mid = Math.round((rawPhrases[i - 1].f1 + rawPhrases[i].f0) * 0.5);
-      boundaries.push(Math.max(boundaries[i - 1] + 1, mid));
-    }
-    boundaries.push(Math.max(boundaries[rawPhrases.length - 1] + 1, totalVoiceFrames));
-    phraseWindows = rawPhrases.map((p: PhraseTiming, idx: number) => ({
-      index: idx,
-      text: p.text,
-      startFrame: boundaries[idx],
-      endFrame: boundaries[idx + 1],
-    }));
+    phraseWindows = coalescePhraseWindowsForShots(rawPhrases, totalVoiceFrames, fps);
   } else {
     const rawSentences = (params.script || '')
       .split(/(?<=[.!?])\s+/)
@@ -1250,7 +1240,11 @@ export async function generateShotPlan(params: {
           contents: `You are the 3D Cartoon Director converting a narrated story into a tightly synchronized, visually complete ShotPlan for our Three.js billboard-toon animation engine. Keep descriptions concise and crisp.
 
 Story Title: ${params.title}
-${params.visualPlanSummary ? `Visual Arc Note: ${params.visualPlanSummary}\n` : ''}Full Narration Script:
+${
+  params.visualPlanSummary?.trim()
+    ? `Visual Arc Note: ${params.visualPlanSummary.trim()}\n`
+    : `Visual Arc Note (derived for custom script): Open with an environmental establishing hook matching the era (${params.research?.clothingNotes ? params.research.clothingNotes.slice(0, 120) : recommendedFallbackBiome}), alternate intimate close-ups/reactions with dynamic medium two-shots and tracking movement through rising tension, shift lighting across time-of-day beats (morning -> day -> golden -> night), and land on an expressive closeup/reveal twist payoff.\n`
+}Full Narration Script:
 """
 ${params.script}
 """
@@ -1265,27 +1259,24 @@ ${formatSentenceRequirements(batchWindows, deterministicAnalyses)}
 Strict Visual Completeness & Framing Rules:
 1. FIDELITY TO SCRIPT: Every shot MUST visually stage every subject, animal, prop, vehicle, structure, and action required by its sentence. Never omit mentioned characters or invent unrelated idle filler. Use the complete locked cast; refer to a specific named person by that person's exact character ID, not by a generic replacement.
 2. SCRIPT-DRIVEN ACTING & LOCOMOTION: Give characters authentic physical performance!
-   - When narration says walking/entering/approaching/running, set moveToX/moveToZ across 2m-5m, set view:'side', mode:'walk' or 'run', and action:'walk' or 'run' (or set followActorId so the camera tracks them!).
+   - When narration says walking/entering/approaching/running/fled/vanished, set moveToX/moveToZ across 2m-5m, set view:'side', mode:'walk' or 'run', and action:'walk' or 'run' (or set followActorId so the camera tracks them!).
    - Never use walk/run mode without moveToX/moveToZ travel distance.
    - Use sit, wave, point, react, shock, laugh, celebrate, glare, sign, shoot, and look (with lookAtTargetId!) so silent actors interact visually instead of staring blankly.
    - NARRATOR vs DIALOGUE: Only populate shot.dialogue and shot.speakerId when a character actually speaks quoted dialogue aloud in the story; leave them blank for third-person narrator voiceover.
 3. ANIMAL & SPECIES ACCURACY: If a character is an animal (pig, rabbit, monkey, cat, dog, bear, fox, frog, duck, lion), set appearance.species and presetId to that animal. Quadrupeds walk on all fours — prefer view:'side'.
 4. ACTION, AIMING & WEAPONS: When a sentence describes shooting or firearms (e.g. "he shot it"), equip the shooter with prop ('rifle', 'musket', 'shotgun', or 'pistol'), set action:'shoot', view:'side', targetCharacterId pointing to the target actor, flashAtStart:true, and sfxCue 'crack_sharp'. Place shooter & target ~2.5m-4m apart facing each other!
-5. SIGNING & AUTHORITY SCENES: When a sentence describes an emperor/king/ruler signing a document or treaty, include the royal character (hat:'crown'), set prop:'document' and action:'sign', AND add a 'desk' object in sceneObjects right in front of them.
-6. QUANTITIES, CROWDS & ARMIES: NEVER represent plural soldiers or armies with 1-2 actors! Use shot.crowds[] (CrowdFormationSpec with count: 5..8 per army, rows: 3, distinct faction 'american'|'british'|'german') whenever narration says soldiers, troops, or armies. For "two armies", emit TWO separate CrowdFormationSpec entries on opposite sides compactly within 9:16 bounds (originX ~ -3.1 facing +1, and originX ~ +3.1 facing -1, spacingX: 1.0) plus tents behind them (x ~ ±3.5..±4.8, z ~ 4.4..5.8) in sceneObjects!
-7. SHIPS, LANDMARKS, STRUCTURES & MENTIONED OBJECTS: When narration mentions warships/boats, add >=2 'warship' or 'boat' entries in sceneObjects placed in open deep water (staggered >=15m apart around x=-9.5..9.0, z=-34..-56, scale ~0.95) with angled broadside rotation (rotY: 0.85 or -0.92) so full hulls, masts, and sails show cleanly without overlapping in vertical 9:16! When stories feature famous landmarks or transit (e.g., Eiffel Tower, trains, fancy hotels), include 'eiffel_tower' (placed far down-avenue in background at x~0, z~-44), 'train' (with 'train_track'), or 'hotel_facade' (flanking background sidewalk) in sceneObjects, plus any mentioned potato_patch, crops, flags, tents, trees, crates, lanterns, boulders, newspaper, bench, or tables.
-8. CINEMATIC 9:16 CAMERA, SHOT RHYTHM & VISUAL STORYTELLING: Produce real film directing rather than repetitive static slides!
-   - SHOT-SCALE ALTERNATION: Alternate shot scales rhythmically across consecutive shots — e.g. Wide Establishing -> 3/4 Medium Two-Shot -> Intimate Close-Up / Prop Insert -> Over-Shoulder / Low-Angle -> Pull-Back Reveal. Never place 3 shots in a row at the exact same camera distance and angle.
-   - CAMERA ARCS & TRACKING: Mix push_in, pan_orbit, track_side, crane_down, crane_up, pull_back, dolly_smooth, and whip_dramatic. Supply camVia [x,y,z] mid-arc waypoints on curved orbits/cranes, and set followActorId whenever cameraMovement tracks a walking/running actor.
-   - 3-PLANE DEPTH FRAMING: Stage foreground depth (trees, lanterns, crates, boulders, tables slightly off-center in front/side), clear midground action, and background landmarks/crowds/structures behind subjects for rich parallax.
+5. SIGNING & AUTHORITY SCENES: When a sentence describes an emperor/king/ruler/con man/official signing or forging papers/documents/treaty, set prop:'document' or 'quill' and action:'sign', AND add a 'desk' and 'document' in sceneObjects right in front of them. When characters read newspapers/papers, add 'newspaper' in sceneObjects with a short shot-specific 2-4 word ALL-CAPS headline label (never "BREAKING NEWS").
+6. QUANTITIES, CROWDS & ARMIES: NEVER represent plural crowds with 1 actor! Use shot.crowds[] with role:'soldier' ONLY for military soldiers/armies; use role:'civilian', faction:'neutral', scaleCategory:'small_group'|'crowd' for civilian groups (dealers, merchants, reporters, crowds, police, onlookers) — e.g. "six scrap dealers" -> count:6 civilian crowd! For "two armies", emit TWO separate soldier CrowdFormationSpec entries on opposite sides compactly within 9:16 bounds plus tents behind them in sceneObjects.
+7. SHIPS, LANDMARKS, STRUCTURES & MENTIONED OBJECTS: When narration mentions warships/boats, add >=2 'warship' or 'boat' entries in sceneObjects in open deep water with angled broadside rotation. When stories feature landmarks or transit (e.g., Eiffel Tower / Paris, trains, fancy hotels, police, benches), include 'eiffel_tower' (placed far down-avenue around x~3.8, z~-42), 'train' paired with 'train_track', 'hotel_facade', 'police_car', 'bench', 'lantern', 'crate', etc. in sceneObjects!
+8. MOTIVATED FOLEY / SFX PER SHOT: Populate shot.sfxCues on EVERY shot with 1-2 motivated sound effects timed to the action (e.g. 'step_soft', 'whoosh', 'clink', 'tap', 'crack_sharp', 'crickets', 'breeze', 'bird_chirps', 'hammer_hit', 'ting'). Never leave sfxCues empty across a whole plan!
+9. CINEMATIC 9:16 CAMERA, SHOT RHYTHM & VISUAL STORYTELLING: Produce real film directing rather than repetitive static slides!
+   - SHOT-SCALE ALTERNATION: Alternate shot scales rhythmically across consecutive shots — e.g. Wide Establishing -> Intimate Close-Up / Prop Insert -> 3/4 Medium Two-Shot -> Over-Shoulder / Low-Angle -> Tracking / Pull-Back Reveal. Populate shot.shotType explicitly ('establishing'|'wide'|'medium'|'two_shot'|'ots'|'closeup'|'reaction'|'low_angle'). Never place 2+ identical [0, y, z] camera angles in a row!
+   - CAMERA ARCS & TRACKING: Mix push_in, pan_orbit, track_side, crane_down, crane_up, pull_back, dolly_smooth, and whip_dramatic. Supply camVia [x,y,z] mid-arc waypoints on curved orbits/cranes, vary left/right camera X angles, and set followActorId whenever cameraMovement tracks a walking/running actor.
+   - 3-PLANE DEPTH FRAMING: Stage foreground depth (trees, lanterns, crates, benches slightly off-center in front/side), clear midground action, and background landmarks/crowds/structures behind subjects for rich parallax. Keep camera eye Y comfortable (typically ~1.2m–2.6m) looking cleanly across ground level unless an elevated aerial overlook is required.
    - EYE-LINE & REACTION BEATS: Give non-speaking actors lookAtTargetId pointing at the speaker or focal object, plus expressive reactions (shock, worried, mock, squint, grin, relief, strain) instead of deadpan neutral stares.
-   - ACT LIGHTING & MOTIVATED TRANSITIONS: Progress lighting across story beats when time or mood shifts (morning -> day -> golden -> night, or memory for flashbacks). Set transition ('dissolve' for time/memory/lighting shifts, 'whip' for sharp twists/impacts, 'glide' for smooth spatial continuation, 'cut' for snappy dialogue cuts) and energy ('calm'|'balanced'|'dynamic').
-   - VIRAL SHORTS VISUAL PUNCH: Use Dutch-angle rollDeg (±5..12) on dramatic/shock/climax beats, 'whip' transitions for rapid location jumps, actor faceTint ('purple'|'red') + steamEars:true for extreme anger/rage, sweatDrop:true for tension/worry, readable 'newspaper'/'sign' sceneObjects with bold label text when headlines or signs appear, and fxHints 'explosion' or 'heat' for fiery/thermal climaxes.
-   - Wide fleet/army/camp scenes: elevated 3/4 crane/overlook (distance 26m..45m, camera height 9m..13.5m, fov 44..48) looking slightly down across shore troops toward separated broadside warships in open sea.
-   - Medium action/shooting/confrontation scenes: 3/4 diagonal angle (cam X offset ±0.8m..±1.5m, distance 10m..14m, fov 40..42, look Y ~1.05m for humans, ~0.62m for low animals) keeping shooter + target + props framed above the bottom 15% caption band.
-   - Signing/closeup beats: intimate front 3/4 push-in from the +Z front side of any desk or face (distance 3.2m..5m, fov 34..38) showing expression, crown/hat, and props clearly.`,
+   - ACT LIGHTING & MOTIVATED TRANSITIONS: Progress lighting across story beats when time or mood shifts (morning -> day -> golden -> night, or memory for flashbacks). Set transition ('dissolve' for time/memory/lighting shifts, 'whip' for sharp twists/impacts, 'glide' for smooth spatial continuation, 'cut' for snappy dialogue cuts) and energy ('calm'|'balanced'|'dynamic').`,
           config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
             responseMimeType: 'application/json',
             responseSchema: options.includeCastAndMeta
               ? {
@@ -1384,8 +1375,8 @@ Strict Visual Completeness & Framing Rules:
     }
   };
 
-  // Single-pass up to 24 phrases minimizes RPM usage; remaining chunks run sequentially (never parallel bursts)
-  const MAX_BATCH = 24;
+  // Split into focused batches of up to 12 shots so Gemini gives full cinematic attention to each shot
+  const MAX_BATCH = 12;
   const firstSlice = phraseWindows.slice(0, MAX_BATCH);
   const firstRes = await runBatchWithSplit(firstSlice, { includeCastAndMeta: true });
 

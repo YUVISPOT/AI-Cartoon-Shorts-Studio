@@ -296,3 +296,65 @@ test('autoRepairPlanIssues resolves CAPTION_OVERLAPS_CHARACTER on narrated tight
   assert.equal(repaired.shots[0].startFrame, 0);
   assert.equal(repaired.shots[0].endFrame, 90);
 });
+
+test('autoRepairPlanIssues resolves SUBJECT_TOO_SMALL + HORIZON_OUT_OF_LOWER_HALF on unmarked warship vistas and elevated pull_back shots', () => {
+  const pigWar = createPigWarDemoProject();
+  const basePlan = structuredClone(pigWar.shotPlan!);
+  const baseChar = basePlan.characters[0];
+
+  const brokenPlan = {
+    ...basePlan,
+    usesMountainManDemo: false,
+    biome: 'island_coast' as const,
+    shots: [
+      {
+        ...structuredClone(basePlan.shots[3]),
+        id: 'warship_unmarked_wide',
+        index: 0,
+        startFrame: 0,
+        endFrame: 90,
+        shotType: 'wide' as const,
+        cameraMovement: 'pan_smooth' as const,
+        cameraAngle: 'Wide fleet view',
+        camStartPos: [3.2, 13.5, 36.5] as [number, number, number],
+        camStartLook: [0, 1.5, -16.0] as [number, number, number],
+        camEndPos: [-1.6, 12.2, 34.5] as [number, number, number],
+        camEndLook: [0, 1.4, -14.0] as [number, number, number],
+        visualAnalysis: undefined,
+      },
+      {
+        ...structuredClone(basePlan.shots[0]),
+        id: 'pullback_high_camvia',
+        index: 1,
+        startFrame: 90,
+        endFrame: 210,
+        environment: 'town_square' as const,
+        shotType: 'medium' as const,
+        cameraMovement: 'pull_back' as const,
+        cameraAngle: 'Medium shot',
+        camStartPos: [0, 4.2, 26] as [number, number, number],
+        camStartLook: [0, 1.0, 14] as [number, number, number],
+        camVia: [1.5, 5.5, 30] as [number, number, number],
+        camEndPos: [0, 4.8, 32] as [number, number, number],
+        camEndLook: [0, 0.9, 14] as [number, number, number],
+        fovStart: 42,
+        fovEnd: 46,
+        crowds: undefined,
+        sceneObjects: undefined,
+        visualAnalysis: undefined,
+        actors: [{ characterId: baseChar.id, view: 'front' as const, x: 0, z: 14, mode: 'stand' as const, expression: 'calm' as const }],
+      },
+    ],
+  };
+
+  const before = reviewShotPlanFrames(brokenPlan, null);
+  assert.ok(before.issues.some((i) => i.code === 'SUBJECT_TOO_SMALL'));
+  assert.ok(before.issues.some((i) => i.code === 'HORIZON_OUT_OF_LOWER_HALF'));
+
+  const repaired = autoRepairPlanIssues(brokenPlan, before, null);
+  const after = reviewShotPlanFrames(repaired, null);
+  const afterErrors = after.issues.filter((i) => i.severity === 'error');
+  assert.equal(afterErrors.length, 0, afterErrors.map((i) => `shot ${i.shotIndex}:${i.code}:${i.message}`).join(' | '));
+  assert.equal(repaired.shots[0].shotType, 'high_angle');
+});
+

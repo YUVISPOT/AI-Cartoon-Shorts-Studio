@@ -1039,12 +1039,13 @@ function enforceKeyframeFraming(params: {
 
   const solveAtAzimuthAndDist = (testAz: number, targetDist: number, tryFov: number): KeyframePose => {
     const dist = clamp(targetDist, 1.85, maxBiomeDist);
-    // Keep camera eye height comfortably below lookY so horizon always sits safely in the lower half (>= 0.52)
+    // Keep camera eye height comfortably below lookY so horizon always sits safely in the lower half (>= 0.52),
+    // while raising human eye/target heights to natural chest/face level rather than hip/knee height.
     const idealLookY = bounds.isCloseupClass
-      ? gy + actorHeight * 0.68
+      ? gy + actorHeight * 0.78
       : bounds.isWideClass
-      ? gy + actorHeight * 0.52
-      : gy + actorHeight * 0.55;
+      ? gy + actorHeight * 0.56
+      : gy + actorHeight * 0.68;
     const rawCamX = lookX + Math.sin(testAz) * dist;
     const rawCamZ = lookZ + Math.cos(testAz) * dist;
     const camG = Math.max(
@@ -1055,14 +1056,17 @@ function enforceKeyframeFraming(params: {
       groundAt(rawCamX, rawCamZ - 0.65, terrP, biome)
     );
 
-    const minEyeClearance = bounds.isCloseupClass
-      ? Math.min(0.74, Math.max(0.44, actorHeight * 0.5))
-      : Math.max(0.74, Math.min(0.85, actorHeight * 0.44));
+    const isSmallCritter = actorHeight < 1.25;
+    const minEyeClearance = isSmallCritter
+      ? Math.max(0.74, Math.min(0.85, actorHeight * 0.44))
+      : bounds.isCloseupClass
+      ? Math.min(1.08, Math.max(0.62, actorHeight * 0.62))
+      : Math.max(0.95, Math.min(1.12, actorHeight * 0.62));
     const minPitchY = Math.max(0.14, dist * 0.025);
     let eyeY = clamp(
-      shotType === 'low_angle' ? gy + actorHeight * 0.46 : idealLookY - Math.max(0.10, dist * 0.02),
+      shotType === 'low_angle' ? gy + actorHeight * 0.48 : idealLookY - Math.max(0.08, dist * 0.015),
       camG + minEyeClearance,
-      Math.max(camG + minEyeClearance, gy + actorHeight * 0.82)
+      Math.max(camG + minEyeClearance, gy + actorHeight * 0.90)
     );
     let candPos = clampCamToBiomeBounds([rawCamX, eyeY, rawCamZ], biome, terrP);
     let targetY = Math.max(idealLookY, candPos[1] + minPitchY);
@@ -1120,7 +1124,8 @@ function enforceKeyframeFraming(params: {
     const curD = Math.hypot(best.camPos[0] - best.camLook[0], best.camPos[2] - best.camLook[2]);
     const headTooHigh = box.y0 < (bounds.isCloseupClass ? 0.025 : 0.045);
 
-    if (box.heightFraction < bounds.minHeight + 0.015) {
+    const targetMinHeight = forceSolve ? bounds.minHeight + 0.028 : bounds.minHeight + 0.015;
+    if (box.heightFraction < targetMinHeight) {
       // Too small -> zoom closer or narrow FOV
       const nextDist = curD * 0.8;
       if (nextDist >= 1.9) {
@@ -1217,7 +1222,7 @@ function enforceKeyframeFraming(params: {
           capPen +
           obsPen +
           midThirdPen +
-          (m.horizonScreenY < 0.515 ? 2.0 + (0.515 - m.horizonScreenY) : 0) +
+          (m.horizonScreenY < 0.50 ? 2.0 + (0.50 - m.horizonScreenY) : 0) +
           Math.abs(da) * 0.02;
         if (penalty < bestScore) {
           bestScore = penalty;
@@ -1225,8 +1230,8 @@ function enforceKeyframeFraming(params: {
           metrics = m;
         }
         const midThirdOk =
-          !bounds.requireMiddleThird || (box.centerScreenY >= 0.38 && box.centerScreenY <= 0.62);
-        if (m.wallCoverageFraction <= 0.34 && m.horizonScreenY >= 0.515 && capPen === 0 && obsPen === 0 && midThirdOk) {
+          !bounds.requireMiddleThird || (box.centerScreenY >= 0.35 && box.centerScreenY <= 0.65);
+        if (m.wallCoverageFraction <= 0.36 && m.horizonScreenY >= 0.50 && capPen === 0 && obsPen === 0 && midThirdOk) {
           return {
             camPos: best.camPos.map((v) => Number(v.toFixed(2))) as Vec3,
             camLook: best.camLook.map((v) => Number(v.toFixed(2))) as Vec3,
@@ -1755,8 +1760,9 @@ export function enforceShotCameraFraming(params: {
               const rawCamX = lx + Math.sin(testAz) * d;
               const rawCamZ = lz + Math.cos(testAz) * d;
               const camG = groundAt(rawCamX, rawCamZ, terrP, biome);
-              const lookY = pGy + actorHeight * 0.56;
-              const eyeY = clamp(lookY - 0.08, camG + minEyeClear, pGy + actorHeight * 0.76);
+              const lookY = pGy + actorHeight * 0.68;
+              const otsMinEye = actorHeight < 1.25 ? minEyeClear : Math.max(0.96, Math.min(1.12, actorHeight * 0.60));
+              const eyeY = clamp(lookY - 0.08, camG + otsMinEye, Math.max(camG + otsMinEye, pGy + actorHeight * 0.88));
               const candPos = clampCamToBiomeBounds([rawCamX, eyeY, rawCamZ], biome, terrP);
               const candLook: Vec3 = [lx, Math.max(lookY, candPos[1] + 0.06), lz];
               const pose: KeyframePose = {
@@ -1859,25 +1865,27 @@ export function enforceShotCameraFraming(params: {
       if (otsEnd) {
         finalEnd = otsEnd.pose;
       } else {
-        const fbPos = clampCamToBiomeBounds(
-          [
+        finalEnd = enforceKeyframeFraming({
+          camPos: [
             otsStart.pose.camPos[0] * 0.94 + endP[0] * 0.06,
             otsStart.pose.camPos[1],
             otsStart.pose.camPos[2] - 0.35,
           ],
+          camLook: [endP[0], otsStart.pose.camLook[1], endP[1]],
+          fov: Math.max(38, otsStart.pose.fov - 2),
+          primaryPos: endP,
+          secondaryPos: endS,
+          actorHeight,
+          secondaryHeight: secHeight,
+          shotType: 'ots',
           biome,
-          terrP
-        );
-        const fbLook: Vec3 = [
-          endP[0],
-          Math.max(otsStart.pose.camLook[1], fbPos[1] + 0.14),
-          endP[1],
-        ];
-        finalEnd = {
-          camPos: fbPos.map((v) => Number(v.toFixed(2))) as Vec3,
-          camLook: fbLook.map((v) => Number(v.toFixed(2))) as Vec3,
-          fov: Math.max(40, otsStart.pose.fov - 2),
-        };
+          terrP,
+          sceneObjects: shot.sceneObjects,
+          aspect,
+          isAerial: false,
+          hasSpokenOrNarration,
+          forceSolve: true,
+        });
       }
       return {
         shotType: 'ots',
@@ -1930,7 +1938,7 @@ export function enforceShotCameraFraming(params: {
   });
 
   // Guard against chord-through-actor / high-ridge mid-shot horizon dips by building/validating an arc-safe camVia
-  let safeCamVia: Vec3 | undefined = shot.camVia ? ([...shot.camVia] as Vec3) : undefined;
+  let safeCamVia: Vec3 | undefined = !forceReframe && shot.camVia ? ([...shot.camVia] as Vec3) : undefined;
   if (!isAerial) {
     const startAz = Math.atan2(
       startRes.camPos[0] - startRes.camLook[0],

@@ -119,7 +119,7 @@ export function recommendBiomeFromScript(script: string): EnvironmentBiome {
   if (/\b(gas\s*station|fuel\s*pump|filling\s*station|petrol\s*station|motel|sheriff.*roadside|isolated.*station|1994.*sheriff)\b/i.test(text)) {
     return 'highway_gas_station';
   }
-  if (/\b(historic\s*city|thousands\s+of\s+soldiers|soldiers\s+marched|marched\s+through\s+the\s+streets|both\s+sides\s+of\s+the\s+road|boulevard|parade)\b/i.test(text)) {
+  if (/\b(historic\s*city|thousands\s+of\s+soldiers|soldiers\s+marched|marched\s+through\s+the\s+streets|both\s+sides\s+of\s+the\s+road|boulevard|parade|eiffel\s+tower|in\s+paris|paris|champs-?elysees|vienna)\b/i.test(text)) {
     return 'historic_street';
   }
   if (/\b(island|warships?|fleet|navy|naval|coast|ocean|harbor|sea)\b/i.test(text)) {
@@ -1449,6 +1449,7 @@ export function repairShotWithVisualAnalysis(
   const sfxCues = [...(shot.sfxCues || [])];
   const fxHints = [...(shot.fxHints || [])];
   let flashAtStart = Boolean(shot.flashAtStart);
+  const narrationText = `${analysis.narration || ''} ${shot.sceneDescription || ''}`;
 
   // 1. Add missing animals
   for (const sp of analysis.animals) {
@@ -1542,20 +1543,27 @@ export function repairShotWithVisualAnalysis(
     }
   }
 
-  // 4. Repair signing / document action
+  // 4. Repair signing / document action (including forging government papers)
   const signAction = analysis.actions.find((a) => a.action === 'sign');
-  if (signAction) {
+  const forgedPapersCue = /\bforged(?:\s+\w+){0,2}\s+(?:papers?|documents?)\b/i.test(narrationText);
+  if ((signAction || forgedPapersCue) && actors.length > 0) {
     let signer = actors.find((a) => {
       const ch = charById.get(a.characterId);
       return ch && (RULER_RE.test(ch.name) || RULER_RE.test(ch.role) || ch.outfit?.hat === 'crown');
     });
     if (!signer) signer = actors[0];
     if (signer) {
-      signer.prop = 'document';
+      signer.prop = signer.prop || 'document';
       signer.action = 'sign';
-      signer.view = 'front';
-      signer.mode = 'stand';
-      signer.expression = 'calm';
+      if (forgedPapersCue) {
+        signer.mode = 'sit';
+        signer.prop = 'quill';
+        signer.expression = signer.expression === 'neutral' ? 'grin' : signer.expression;
+      } else {
+        signer.view = 'front';
+        signer.mode = 'stand';
+        signer.expression = 'calm';
+      }
       if (!sceneObjects.some((o) => o.kind === 'desk')) {
         sceneObjects.push({
           id: `desk_${shot.index}`,
@@ -1563,13 +1571,67 @@ export function repairShotWithVisualAnalysis(
           x: signer.x,
           z: signer.z + 1.05,
           scale: 1.0,
-          label: 'Signing Desk & Treaty',
+          label: forgedPapersCue ? 'Forging Desk & Papers' : 'Signing Desk & Treaty',
+        });
+      }
+      if (!sceneObjects.some((o) => o.kind === 'document')) {
+        sceneObjects.push({
+          id: `doc_${shot.index}`,
+          kind: 'document',
+          x: signer.x,
+          z: signer.z + 0.45,
+          scale: 1.0,
         });
       }
       if (!sfxCues.some((c) => c.kind === 'tap')) {
         sfxCues.push({ kind: 'tap', offsetSec: 0.6 });
       }
     }
+  }
+
+  // 4b. Story-specific props from narration: newspaper, bench, suitcase/bribe, police_car, embarrassed sit
+  if (/\b(newspapers?|read(?:s|ing)?\s+(?:the\s+|a\s+)?papers?)\b/i.test(narrationText) && !sceneObjects.some((o) => o.kind === 'newspaper')) {
+    sceneObjects.push({
+      id: `newspaper_${shot.index}`,
+      kind: 'newspaper',
+      x: Number(((actors[0]?.x ?? anchorX) + 0.5).toFixed(2)),
+      z: Number((actors[0]?.z ?? anchorZ).toFixed(2)),
+      label: deriveNewspaperHeadline(shot),
+    });
+  }
+  if (/\bpolice\b/i.test(narrationText) && !sceneObjects.some((o) => o.kind === 'police_car')) {
+    sceneObjects.push({
+      id: `police_car_${shot.index}`,
+      kind: 'police_car',
+      x: Math.max(-5.2, Math.min(5.2, anchorX + 3.6)),
+      z: anchorZ - 2.6,
+      scale: 0.92,
+      rotY: -0.38,
+    });
+  }
+  if (/\b(embarrassed|ashamed)\b/i.test(narrationText) && actors.length > 0 && !shootAction && !signAction) {
+    actors[0].mode = 'sit';
+    actors[0].action = 'sit';
+    actors[0].expression = 'sad';
+    actors[0].sweatDrop = true;
+    if (!sceneObjects.some((o) => o.kind === 'bench' || o.kind === 'chair')) {
+      sceneObjects.push({
+        id: `bench_${shot.index}`,
+        kind: 'bench',
+        x: actors[0].x,
+        z: Number((actors[0].z - 0.24).toFixed(2)),
+      });
+    }
+  }
+  if (/\b(bribe|suitcase\s+of\s+cash|handed\s+over\s+the\s+money|envelope)\b/i.test(narrationText) && !sceneObjects.some((o) => o.kind === 'crate' || o.kind === 'pickup_item')) {
+    sceneObjects.push({
+      id: `cash_case_${shot.index}`,
+      kind: 'crate',
+      x: Number(((actors[0]?.x ?? anchorX) + 0.95).toFixed(2)),
+      z: Number(((actors[0]?.z ?? anchorZ) + 0.35).toFixed(2)),
+      scale: 0.55,
+      label: 'Cash Briefcase',
+    });
   }
 
   // 5. Repair marine vehicles (warships / boats) with separated echelon 3/4 broadside angles in open water
@@ -1648,6 +1710,9 @@ export function repairShotWithVisualAnalysis(
   const totalCrowd = crowds.reduce((s, c) => s + Math.max(0, c.count || 0), 0);
   const needsMarchingArmy = analysis.requiredVisuals.includes('crowd:marching_army');
   const needsSidewalkCivilians = analysis.requiredVisuals.includes('crowd:sidewalk_civilians');
+  const civGroupMatch = narrationText.match(
+    /\b(three|four|five|six|seven|eight|dozen|second\s+group\s+of|group\s+of)\s+(?:[a-z]+\s+)?(dealers?|merchants?|buyers?|reporters?|customers?|citizens?|workers?|onlookers?|villagers?)\b/i
+  );
 
   if (needsMarchingArmy) {
     if (totalCrowd < 60 || crowds.length < 2) {
@@ -1720,6 +1785,40 @@ export function repairShotWithVisualAnalysis(
         });
       }
     }
+  } else if (civGroupMatch && !crowds.some((c) => c.role === 'civilian')) {
+    const NUM_WORDS: Record<string, number> = {
+      three: 3,
+      four: 4,
+      five: 5,
+      six: 6,
+      seven: 7,
+      eight: 8,
+      dozen: 10,
+    };
+    const qTok = (civGroupMatch[1] || '').toLowerCase();
+    const count = NUM_WORDS[qTok] ?? 5;
+    const noun = civGroupMatch[2] || 'civilians';
+    const [cx, cz] = sanitizeActorPosition(anchorX + 3.2, anchorZ - 2.2, biome);
+    crowds.push({
+      id: `civ_group_${shot.index}`,
+      label: `${noun}`,
+      faction: 'neutral',
+      role: 'civilian',
+      formation: 'scatter',
+      scaleCategory: 'small_group',
+      count,
+      originX: cx,
+      originZ: cz,
+      dirX: -1,
+      dirZ: 0.2,
+      rows: 2,
+      spacingX: 1.0,
+      spacingZ: 1.05,
+      mode: 'stand',
+      view: 'front',
+      prop: null,
+      expression: 'calm',
+    });
   } else if (analysis.requiredVisuals.includes('crowd:two_armies')) {
     if (crowds.length < 2) {
       const f1 = (analysis.factions[0] as CrowdFormationSpec['faction']) || 'american';
@@ -1908,8 +2007,15 @@ export function repairShotWithVisualAnalysis(
       } else if (st === 'eiffel_tower') {
         sceneObjects.push({ id: `eiffel_tower_${shot.index}`, kind: 'eiffel_tower', x: 3.8, z: -42, scale: 1.05 });
       } else if (st === 'train') {
+        if (!sceneObjects.some((o) => o.kind === 'train_track')) {
+          const trackZ = Number((objAnchorZ - 2.4).toFixed(2));
+          sceneObjects.push(
+            { id: `train_track_a_${shot.index}`, kind: 'train_track', x: Number((objAnchorX - 1.8).toFixed(2)), z: trackZ, rotY: Math.PI / 2 },
+            { id: `train_track_b_${shot.index}`, kind: 'train_track', x: Number((objAnchorX + 2.2).toFixed(2)), z: trackZ, rotY: Math.PI / 2 }
+          );
+        }
         const track = sceneObjects.find((o) => o.kind === 'train_track');
-        const tx = track ? track.x + 0.4 : objAnchorX + 0.6;
+        const tx = track ? track.x + 0.6 : objAnchorX + 0.6;
         const tz = track ? track.z : objAnchorZ - 2.4;
         const trot = track?.rotY ?? Math.PI / 2;
         sceneObjects.push({ id: `train_${shot.index}`, kind: 'train', x: Number(tx.toFixed(2)), z: Number(tz.toFixed(2)), scale: 0.82, rotY: trot });
@@ -2051,6 +2157,29 @@ export function repairShotWithVisualAnalysis(
     collisionCheckedObjects.push(safeObj);
   }
 
+  // Synthesize motivated SFX cues when missing so pasted/deterministic scripts never render silent SFX
+  if (sfxCues.length === 0) {
+    const durSec = Math.max(0.8, ((shot.endFrame || 90) - (shot.startFrame || 0)) / 30);
+    const midOff = Number(Math.min(Math.max(0.25, durSec * 0.4), 1.4).toFixed(2));
+    if (analysis.actions.some((a) => a.action === 'run') || collisionCheckedObjects.some((o) => o.kind === 'train')) {
+      sfxCues.push({ kind: 'whoosh', offsetSec: 0.25 });
+    } else if (/\b(bribe|paid|money|cash|sold|coins?)\b/i.test(narrationText)) {
+      sfxCues.push({ kind: 'clink', offsetSec: midOff });
+    } else if (/\b(papers?|newspaper|forged|signature|signed|read)\b/i.test(narrationText)) {
+      sfxCues.push({ kind: 'tap', offsetSec: midOff });
+    } else if (/\b(famous|twice|celebrat|cheer|triumph)\b/i.test(narrationText)) {
+      sfxCues.push({ kind: 'ting', offsetSec: midOff });
+    } else if (shot.lighting === 'night' || /\b(night|quiet|embarrassed|dark)\b/i.test(narrationText)) {
+      sfxCues.push({ kind: 'crickets', offsetSec: 0.15 });
+    } else if (analysis.actions.some((a) => a.action === 'walk' || a.action === 'march')) {
+      sfxCues.push({ kind: 'step_soft', offsetSec: 0.2 });
+    } else if (shot.lighting === 'morning') {
+      sfxCues.push({ kind: 'bird_chirps', offsetSec: 0.2 });
+    } else {
+      sfxCues.push({ kind: 'breeze', offsetSec: 0.15 });
+    }
+  }
+
   const repaired: ShotSpec = {
     ...shot,
     environment: biome,
@@ -2072,9 +2201,15 @@ export function repairShotWithVisualAnalysis(
   const sanitized = sanitizeShotSpec(repaired, characters, biome);
   const hasWarships = (sanitized.sceneObjects || []).some((o) => o.kind === 'warship' || o.kind === 'boat');
   if (hasWarships || (totalCrowdAfter >= 20 && !angleText.includes('close'))) {
+    const isElevated =
+      sanitized.camStartPos[1] > 9.5 ||
+      (biome === 'historic_street' && sanitized.camStartPos[1] >= 5.5);
     return {
       ...sanitized,
-      shotType: 'wide',
+      shotType: isElevated ? 'high_angle' : 'wide',
+      ...(isElevated && !/\b(high|aerial|overhead)\b/i.test(sanitized.cameraAngle || '')
+        ? { cameraAngle: hasWarships ? 'High-angle coastal fleet view' : 'High-angle crowd overlook' }
+        : {}),
     };
   }
 
@@ -2260,10 +2395,27 @@ export function diversifyPlanCameras(
   const deliberateWideIndices = selectDeliberateWideIndices();
   const out: ShotSpec[] = [];
 
+  const allSameLighting = shots.length >= 4 && new Set(shots.map((s) => s.lighting || 'day')).size === 1;
+  const lightingBase = shots[0]?.lighting || 'day';
+
   for (let idx = 0; idx < shots.length; idx++) {
     let cur = { ...shots[idx] };
     const prev = idx > 0 ? out[idx - 1] : undefined;
     const biome = cur.environment || defaultBiome || 'town_square';
+
+    // Break monochrome all-'day' plans only when every shot in the sequence was stamped with the identical lighting preset
+    if (allSameLighting && idx > 0) {
+      const txt = `${cur.narration || ''} ${cur.sceneDescription || ''}`;
+      if (/\b(night|quiet|secret|hotel|meeting|behind\s+closed|bribe|suspicio|flicker)\b/i.test(txt)) {
+        cur.lighting = 'night';
+      } else if (/\b(morning|1925|spring|paris|arrived|newspaper|dawn)\b/i.test(txt)) {
+        cur.lighting = 'morning';
+      } else if (/\b(embarrassed|twice|train|vienna|sunset|golden|escape|years?\s+later|remember)\b/i.test(txt)) {
+        cur.lighting = 'golden';
+      } else if (idx === shots.length - 1 && lightingBase === 'day') {
+        cur.lighting = 'golden';
+      }
+    }
 
     const explicitShotType = cur.shotType;
     let inferredShotType = resolveStoryShotType(cur);
@@ -2404,11 +2556,17 @@ export function diversifyPlanCameras(
           cur.camStartPos[1] - prev.camStartPos[1],
           cur.camStartPos[2] - prev.camStartPos[2]
         ) < 0.45;
+      const prevStoryType = resolveStoryShotType(prev);
+      const repeatedMediumRun =
+        (inferredShotType === 'medium' || inferredShotType === 'two_shot') &&
+        (prevStoryType === 'medium' || prevStoryType === 'two_shot');
+      const sameSideAngle = Math.sign(azCur || 1) === Math.sign(azPrev || 1) && Math.abs(azCur - azPrev) < 0.35;
       const sameScaleAndAngle =
-        Math.abs(dCur - dPrev) < 1.1 && Math.abs(azCur - azPrev) < 0.14;
+        (Math.abs(dCur - dPrev) < 1.1 && Math.abs(azCur - azPrev) < 0.14) ||
+        (repeatedMediumRun && sameSideAngle);
       const sameMove = cur.cameraMovement === prev.cameraMovement;
 
-      if (samePos || sameMove || sameScaleAndAngle) {
+      if (samePos || sameMove || sameScaleAndAngle || repeatedMediumRun) {
         let nextMv: ShotSpec['cameraMovement'] = cur.cameraMovement;
         if (sameMove) {
           nextMv = presets[idx % presets.length];
@@ -2416,37 +2574,52 @@ export function diversifyPlanCameras(
             nextMv = presets[(idx + 1) % presets.length];
           }
         }
-        const needScaleContrast = samePos || sameScaleAndAngle;
+        const needScaleContrast = samePos || sameScaleAndAngle || repeatedMediumRun;
         const canPushClose =
           needScaleContrast &&
           cur.actors.length === 1 &&
           cur.actors[0].moveToX === undefined &&
-          dPrev > 5.5 &&
-          idx % 2 === 1;
-        const sideSign = idx % 2 === 0 ? -1 : 1;
-        const sideShift = needScaleContrast ? sideSign * (canPushClose ? 0.75 : 1.35) : 0;
-        const vx = cur.camStartPos[0] - cur.camStartLook[0];
-        const vz = cur.camStartPos[2] - cur.camStartLook[2];
-        const scaleMult = canPushClose ? 0.68 : needScaleContrast ? (dPrev < 7.5 ? 1.24 : 0.86) : 1.0;
+          (idx % 2 === 1 || prevStoryType === 'medium');
+        const canPromoteOts =
+          needScaleContrast &&
+          !canPushClose &&
+          cur.actors.length >= 2 &&
+          prevStoryType !== 'ots';
+        const sideSign = azPrev >= 0 ? -1 : 1;
+        const baseVx = cur.camStartPos[0] - cur.camStartLook[0];
+        const baseVz = cur.camStartPos[2] - cur.camStartLook[2];
+        const rXZ = Math.hypot(baseVx, baseVz) || 4.0;
+        const targetAz = sameSideAngle ? sideSign * 0.44 : azCur;
+        const scaleMult = canPushClose ? 0.65 : needScaleContrast ? (dPrev < 7.5 ? 1.18 : 0.86) : 1.0;
+        const newR = rXZ * scaleMult;
+        const newStartX = sameSideAngle ? cur.camStartLook[0] + Math.sin(targetAz) * newR : cur.camStartLook[0] + baseVx * scaleMult + sideSign * (canPushClose ? 0.65 : 1.1);
+        const newStartZ = sameSideAngle ? cur.camStartLook[2] + Math.cos(targetAz) * newR : cur.camStartLook[2] + baseVz * scaleMult;
 
         cur = sanitizeShotSpec(
           {
             ...cur,
+            shotType: canPushClose
+              ? (idx % 3 === 1 ? 'closeup' : 'reaction')
+              : canPromoteOts
+                ? 'ots'
+                : cur.shotType,
             cameraMovement: nextMv,
             cameraAngle: canPushClose
               ? 'Intimate Close-Up'
-              : needScaleContrast && scaleMult > 1.1
-              ? '3/4 Medium Wide'
-              : cur.cameraAngle,
+              : canPromoteOts
+                ? 'Over-the-shoulder shot'
+                : needScaleContrast && scaleMult > 1.1
+                  ? '3/4 Medium Wide'
+                  : cur.cameraAngle,
             camStartPos: [
-              cur.camStartLook[0] + vx * scaleMult + sideShift,
-              canPushClose ? Math.max(1.35, cur.camStartPos[1] - 0.2) : cur.camStartPos[1],
-              cur.camStartLook[2] + vz * scaleMult,
+              newStartX,
+              canPushClose ? Math.max(1.22, cur.camStartPos[1]) : cur.camStartPos[1],
+              newStartZ,
             ],
             camEndPos: [
-              cur.camEndPos[0] - sideShift * 0.45,
+              sameSideAngle ? cur.camEndLook[0] + Math.sin(targetAz * 0.85) * (newR * 0.88) : cur.camEndPos[0] - sideSign * 0.45,
               cur.camEndPos[1],
-              cur.camEndPos[2] - (canPushClose ? 0.4 : 0.6),
+              sameSideAngle ? cur.camEndLook[2] + Math.cos(targetAz * 0.85) * (newR * 0.88) : cur.camEndPos[2] - (canPushClose ? 0.4 : 0.6),
             ],
             fovStart: canPushClose ? Math.min(cur.fovStart || 38, 35) : cur.fovStart,
             fovEnd: canPushClose ? Math.min(cur.fovEnd || 36, 33) : cur.fovEnd,

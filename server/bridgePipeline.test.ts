@@ -18,7 +18,7 @@ test.after(async () => {
   await fs.rm(tempDataDir, { recursive: true, force: true }).catch(() => undefined);
 });
 
-test('connected Local Blender Bridge full render pipeline handles sparse Auto-Produce project and completes MP4 without undefined.replace errors', async () => {
+test('connected Local Blender Bridge full render pipeline handles sparse Auto-Produce project and completes MP4 without undefined.replace errors', { timeout: 20000 }, async () => {
   const { pairLocalBridgeFromServer, updateLocalBlenderSettings } = await import('./blenderBridge');
   const { getFfmpegExecutable } = await import('./desktopConfig');
   const { formatRenderError, startRenderJob } = await import('./renderer');

@@ -286,6 +286,136 @@ export function buildTimings(
   };
 }
 
+export interface ShotPhraseWindow {
+  index: number;
+  text: string;
+  startFrame: number;
+  endFrame: number;
+}
+
+const SENTENCE_TERMINATOR_RE = /[.!?]["'”’)\]]*$/;
+
+/**
+ * Coalesces comma/semicolon/dash sub-clauses and micro-fragments from TimingSummary.phrases
+ * into cohesive narrative shot beats (~2.2s–6.5s) so pasted scripts never shatter into
+ * 3-frame flicker shots or context-starved fragments like "In 1925," or "twice.".
+ */
+export function coalescePhraseWindowsForShots(
+  phrases: PhraseTiming[] | undefined | null,
+  totalFrames: number,
+  fps = 30
+): ShotPhraseWindow[] {
+  if (!phrases || phrases.length === 0) return [];
+  const safeFps = Math.max(1, fps || 30);
+  const maxVoiceFrame = Math.max(
+    phrases.length,
+    totalFrames,
+    phrases[phrases.length - 1]?.f1 || 0
+  );
+
+  const bounds: number[] = [0];
+  for (let i = 1; i < phrases.length; i++) {
+    const mid = Math.round((phrases[i - 1].f1 + phrases[i].f0) * 0.5);
+    bounds.push(Math.max(bounds[i - 1] + 1, mid));
+  }
+  bounds.push(Math.max(bounds[phrases.length - 1] + 1, maxVoiceFrame));
+
+  const raw: ShotPhraseWindow[] = phrases.map((p, idx) => ({
+    index: idx,
+    text: String(p.text || '').trim(),
+    startFrame: bounds[idx],
+    endFrame: bounds[idx + 1],
+  }));
+
+  const countWords = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
+
+  // Pass 1: Merge sub-clauses belonging to the same sentence (.!? terminates a sentence).
+  // Only keep a mid-sentence split when BOTH halves are substantial independent clauses
+  // (>= 2.2s and >= 6 words) and merging them would exceed ~6.2s.
+  const merged: ShotPhraseWindow[] = [];
+  for (const w of raw) {
+    if (!merged.length) {
+      merged.push({ ...w });
+      continue;
+    }
+    const prev = merged[merged.length - 1];
+    const prevEndsSentence = SENTENCE_TERMINATOR_RE.test(prev.text);
+    if (!prevEndsSentence) {
+      const prevDurSec = (prev.endFrame - prev.startFrame) / safeFps;
+      const curDurSec = (w.endFrame - w.startFrame) / safeFps;
+      const combinedDurSec = (w.endFrame - prev.startFrame) / safeFps;
+      const prevWords = countWords(prev.text);
+      const curWords = countWords(w.text);
+      const keepSplit =
+        curWords > 2 &&
+        combinedDurSec > 6.2 &&
+        prevDurSec >= 2.2 &&
+        curDurSec >= 2.2 &&
+        prevWords >= 6 &&
+        curWords >= 6;
+      if (!keepSplit) {
+        prev.text = `${prev.text} ${w.text}`.trim();
+        prev.endFrame = Math.max(prev.endFrame, w.endFrame);
+        continue;
+      }
+    }
+    merged.push({ ...w });
+  }
+
+  // Pass 2: Merge any surviving ultra-short micro-fragments (< 0.55s, or <= 2 words & < 0.9s)
+  // so no visual shot flickers faster than viewers can read/perceive.
+  let changed = true;
+  while (changed && merged.length > 1) {
+    changed = false;
+    for (let i = 0; i < merged.length; i++) {
+      const w = merged[i];
+      const durSec = (w.endFrame - w.startFrame) / safeFps;
+      const words = countWords(w.text);
+      const isMicro = durSec < 0.55 || (words <= 2 && durSec < 0.9);
+      if (!isMicro) continue;
+
+      if (i > 0 && (!SENTENCE_TERMINATOR_RE.test(merged[i - 1].text) || i === merged.length - 1)) {
+        merged[i - 1].text = `${merged[i - 1].text} ${w.text}`.trim();
+        merged[i - 1].endFrame = w.endFrame;
+        merged.splice(i, 1);
+        changed = true;
+        break;
+      } else if (i + 1 < merged.length) {
+        const prevDur = i > 0 ? merged[i - 1].endFrame - merged[i - 1].startFrame : Infinity;
+        const nextDur = merged[i + 1].endFrame - merged[i + 1].startFrame;
+        if (i > 0 && prevDur <= nextDur && (w.endFrame - merged[i - 1].startFrame) / safeFps <= 7.0) {
+          merged[i - 1].text = `${merged[i - 1].text} ${w.text}`.trim();
+          merged[i - 1].endFrame = w.endFrame;
+        } else {
+          merged[i + 1].text = `${w.text} ${merged[i + 1].text}`.trim();
+          merged[i + 1].startFrame = w.startFrame;
+        }
+        merged.splice(i, 1);
+        changed = true;
+        break;
+      }
+    }
+  }
+
+  // Enforce clean monotonic frame coverage and re-index
+  const minFrames = Math.min(18, Math.max(4, Math.floor(maxVoiceFrame / Math.max(1, merged.length))));
+  for (let i = 0; i < merged.length; i++) {
+    merged[i].index = i;
+    if (i === 0) merged[i].startFrame = 0;
+    else merged[i].startFrame = merged[i - 1].endFrame;
+
+    if (i === merged.length - 1) {
+      merged[i].endFrame = Math.max(merged[i].startFrame + minFrames, maxVoiceFrame);
+    } else {
+      const remainingMin = (merged.length - 1 - i) * minFrames;
+      const ceiling = Math.max(merged[i].startFrame + minFrames, maxVoiceFrame - remainingMin);
+      merged[i].endFrame = Math.max(merged[i].startFrame + minFrames, Math.min(merged[i].endFrame, ceiling));
+    }
+  }
+
+  return merged;
+}
+
 export interface TimedWord {
   word: string;
   start: number;

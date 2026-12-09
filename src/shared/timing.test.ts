@@ -5,11 +5,13 @@ import {
   buildSubtitleChunks,
   buildTimings,
   captionStyleForPlan,
+  coalescePhraseWindowsForShots,
   detectSpeechSegments,
   getSubtitleAtFrame,
   phrasesOf,
   syl,
 } from './timing';
+import { mapWordsToTimingSummary } from '../../server/audioSynth';
 import { wordPopScale } from '../engine/subtitles';
 
 test('syllable counter handles single and multi-syllable words', () => {
@@ -93,3 +95,74 @@ test('captionStyleForPlan, buildSubtitleChunks 4th arg, ActiveSubtitle.age, and 
   assert.ok(wordPopScale(0.049, true) > 1.1);
   assert.ok(wordPopScale(0.2, true) >= 1.05 && wordPopScale(0.2, true) <= 1.1);
 });
+
+test('coalescePhraseWindowsForShots merges comma micro-fragments and 1-2 word tails into cohesive shots', () => {
+  const script =
+    'In 1925, a con man named Victor Lustig sold the Eiffel Tower. He did it twice. Reading a newspaper, he saw the scrap steel plan, and he acted immediately.';
+  const rawList = phrasesOf(script);
+  // Simulate ElevenLabs/TTS timings with micro comma & tail fragments
+  let cursor = 0;
+  const timedPhrases = rawList.map((p) => {
+    const wc = p.text.split(/\s+/).filter(Boolean).length;
+    const frames = Math.max(10, wc * 9);
+    const f0 = cursor;
+    const f1 = cursor + frames;
+    cursor = f1 + 2;
+    return {
+      text: p.text,
+      f0,
+      f1,
+      start: f0 / 30,
+      end: f1 / 30,
+      segments: [0, 1] as [number, number],
+    };
+  });
+  const totalFrames = timedPhrases[timedPhrases.length - 1].f1;
+  const coalesced = coalescePhraseWindowsForShots(timedPhrases, totalFrames, 30);
+
+  assert.ok(coalesced.length < timedPhrases.length, `Expected coalesced windows (${coalesced.length}) < raw phrases (${timedPhrases.length})`);
+  assert.equal(coalesced[0].startFrame, 0);
+  assert.equal(coalesced[coalesced.length - 1].endFrame, totalFrames);
+  // Every resulting shot is at least 18 frames (>=0.6s) and preserves complete narration text
+  for (const w of coalesced) {
+    assert.ok(w.endFrame - w.startFrame >= 18, `Shot "${w.text}" too short: ${w.endFrame - w.startFrame}f`);
+    assert.ok(w.text.split(/\s+/).length >= 3 || coalesced.length === 1);
+  }
+  const rejoined = coalesced.map((w) => w.text).join(' ').replace(/\s+/g, ' ');
+  assert.ok(rejoined.includes('Victor Lustig') && rejoined.includes('twice.'));
+});
+
+test('mapWordsToTimingSummary aligns numeric script tokens ("1925") to expanded Whisper tokens ("nineteen twenty five") without drift', () => {
+  const script = 'In 1925 Victor Lustig sold the Eiffel Tower today.';
+  const alignedWords = [
+    { word: 'In', start: 0.0, end: 0.18 },
+    { word: 'nineteen', start: 0.2, end: 0.55 },
+    { word: 'twenty', start: 0.56, end: 0.85 },
+    { word: 'five', start: 0.86, end: 1.18 },
+    { word: 'Victor', start: 1.25, end: 1.6 },
+    { word: 'Lustig', start: 1.62, end: 2.0 },
+    { word: 'sold', start: 2.05, end: 2.35 },
+    { word: 'the', start: 2.36, end: 2.5 },
+    { word: 'Eiffel', start: 2.52, end: 2.9 },
+    { word: 'Tower', start: 2.92, end: 3.3 },
+    { word: 'today', start: 3.35, end: 4.0 },
+  ];
+
+  const timing = mapWordsToTimingSummary(alignedWords, script, 4.1, 30, 'whisper');
+  assert.ok(timing);
+  assert.ok(timing.phrases.length >= 1);
+  const words = timing.words;
+  assert.equal(words.length, 9);
+
+  const victor = words.find((w) => w.word === 'Victor');
+  const lustig = words.find((w) => w.word === 'Lustig');
+  const today = words.find((w) => w.word.startsWith('today'));
+  assert.ok(victor && Math.abs(victor.start - 1.25) < 0.08, `Expected Victor aligned ~1.25s, got ${victor?.start}`);
+  assert.ok(lustig && Math.abs(lustig.start - 1.62) < 0.08, `Expected Lustig aligned ~1.62s, got ${lustig?.start}`);
+  assert.ok(today && Math.abs(today.start - 3.35) < 0.08, `Expected today aligned ~3.35s, got ${today?.start}`);
+  for (let i = 0; i < words.length; i++) {
+    assert.ok(words[i].end >= words[i].start);
+    if (i > 0) assert.ok(words[i].start >= words[i - 1].start);
+  }
+});
+
